@@ -44,7 +44,9 @@ class MarketplaceRPCWrapper {
       if (isNaN(timeout) || timeout < 0) return console.error(`Websocket closed. Invalid reconnection interval ${timeout}`)
 
       this._reconnectTimeout = clearTimeout(this._reconnectTimeout)
-      this._reconnectTimeout = setTimeout(() => this.connect(), timeout)
+      this._reconnectTimeout = setTimeout(() => {
+        this.connect().catch(error => console.error('Marketplace websocket reconnection failed', error))
+      }, timeout)
     })
   }
 

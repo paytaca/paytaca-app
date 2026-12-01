@@ -58,7 +58,6 @@ export function constructSignData(config, version) {
   }
 
   if (baseData === null || baseData === undefined) baseData = ''
-  if (customSignData) console.log('Custom sign data before', baseData)
 
   let data = Buffer.from(`${baseData}${timestamp}`, 'utf-8').toString('hex')
   if (version === 'v2') {
@@ -72,7 +71,7 @@ export function constructSignData(config, version) {
       String(timestamp),
       baseData,
     ].join('\n')
-    data = Buffer.from(payload, 'utf-8').toHex();
+    data = Buffer.from(payload, 'utf-8').toString('hex');
   }
 
   return { data, customSignData, timestamp, version };

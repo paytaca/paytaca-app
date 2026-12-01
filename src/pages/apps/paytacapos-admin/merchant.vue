@@ -452,6 +452,7 @@ import MerchantInfoDialog from 'src/components/paytacapos/MerchantInfoDialog.vue
 import MerchantTokenOptionsFormDialog from 'src/components/paytacapos/MerchantTokenOptionsFormDialog.vue'
 import PosDeviceFormDialog from 'src/components/paytacapos/PosDeviceFormDialog.vue'
 import { loadWallet } from 'src/wallet'
+import SecurityCheckDialog from 'src/components/SecurityCheckDialog.vue'
 import PosDeviceLinkDialog from 'src/components/paytacapos/PosDeviceLinkDialog.vue'
 import PosDeviceActionsSheet from 'src/components/paytacapos/PosDeviceActionsSheet.vue'
 import SalesReportDialog from 'src/components/paytacapos/SalesReportDialog.vue'
@@ -913,11 +914,17 @@ function marketplaceInviteErrorMessage(error) {
     return $t('MarketplaceInviteTooManyAttempts', {}, 'Too many attempts. Try again in a minute.')
   }
   if (response?.status === 400 && data?.detail) {
-    return $t(
-      'MarketplaceInviteVerificationFailed',
-      {},
-      'Could not verify this wallet as the shop owner.',
-    )
+    const detail = String(data.detail)
+    // DRF uses `detail` for many error categories, so only map the ones that
+    // actually describe a failed ownership/signature verification.
+    if (/verif|signature|owner/i.test(detail)) {
+      return $t(
+        'MarketplaceInviteVerificationFailed',
+        {},
+        'Could not verify this wallet as the shop owner.',
+      )
+    }
+    return $t('FailedToCreateInviteLink', {}, 'Failed to create invite link')
   }
   if (response?.status === 400 && data && typeof data === 'object') {
     const fields = Object.keys(data).join(', ')
@@ -952,6 +959,20 @@ async function resolveMerchantWalletDetails() {
   return { index: Number(record?.index) || 0, pubkey: String(record?.pubkey || '').toLowerCase() }
 }
 
+/**
+ * Asks for the wallet PIN/biometric before the merchant key is touched.
+ * Rejects when the user dismisses the dialog so no signature is produced.
+ */
+function requestMarketplaceInviteAuthorization() {
+  return new Promise((resolve, reject) => {
+    $q.dialog({
+      component: SecurityCheckDialog,
+    })
+      .onOk(resolve)
+      .onCancel(() => reject(new Error('MarketplaceInviteAuthorizationCancelled')))
+  })
+}
+
 async function mintMarketplaceInvite() {
   const branchId = marketplaceInviteDialog.value?.branchId
   if (!branchId) return
@@ -982,6 +1003,15 @@ async function mintMarketplaceInvite() {
       ))
     }
 
+    // Signing the bootstrap invite grants shop admin access, so require an
+    // explicit PIN/biometric confirmation before deriving the key.
+    try {
+      await requestMarketplaceInviteAuthorization()
+    } catch {
+      resetMarketplaceInviteDialog()
+      return
+    }
+
     let privkey
     try {
       privkey = await wallet.value.BCH.getPrivateKey(addressPath)
@@ -996,13 +1026,16 @@ async function mintMarketplaceInvite() {
     const roles = ['shop_admin']
     const nonce = generateMarketplaceInviteNonce()
     const timestamp = Date.now()
-    const message = buildMarketplaceInviteMessage({ branchId, roles, pubkey, nonce, timestamp })
+    // The signed message lowercases the pubkey, so the wire payload must use the
+    // same canonical form or the server reconstructs a different message.
+    const canonicalPubkey = String(pubkey).toLowerCase()
+    const message = buildMarketplaceInviteMessage({ branchId, roles, pubkey: canonicalPubkey, nonce, timestamp })
     const signature = signMessage(privkey, message)
 
     const response = await marketplaceBackend.post('users/shop-bootstrap-admin/', {
       watchtower_branch_id: branchId,
       roles,
-      pubkey,
+      pubkey: canonicalPubkey,
       nonce,
       timestamp,
       signature,

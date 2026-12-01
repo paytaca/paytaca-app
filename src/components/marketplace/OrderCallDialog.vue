@@ -394,8 +394,9 @@ export default defineComponent({
     function onWebsocketClose(...args) {
       console.log('Websocket closed', ...args)
       if (manager.value?.members?.length) {
-        manager.value?.signaller.connectWs()
         console.log('Connecting signaller websocket')
+        manager.value?.signaller.connectWs()
+          .catch(error => console.error('Failed to reconnect signaller websocket', error))
       }
     }
     watch(() => manager.value?.signaller?._websocket, (newVal, prevVal) => {
@@ -411,7 +412,8 @@ export default defineComponent({
 
       if (!newVal && manager.value?.members?.length) {
         console.log('Reconnecting signaller websocket')
-        manager.value?.signaller.connectWs() 
+        manager.value?.signaller.connectWs()
+          .catch(error => console.error('Failed to reconnect signaller websocket', error))
       }
     })
 
@@ -459,10 +461,16 @@ export default defineComponent({
 
     async function startCall() {
       await initManager()
-      await Promise.all([
-        initWebsocket(),
-        loadLocalStream(),
-      ])
+      try {
+        await Promise.all([
+          initWebsocket(),
+          loadLocalStream(),
+        ])
+      } catch (error) {
+        // Signaller ws auth may be unavailable (e.g. ws-auth-token outage).
+        console.error('Failed to start order call', error)
+        return
+      }
       
       manager.value.joinRoom()
       runSignallerPing()

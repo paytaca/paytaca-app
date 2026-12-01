@@ -40,8 +40,16 @@ export async function buildAuthenticatedWebsocketUrl(baseUrl, opts={}) {
         return appendQueryParams(baseUrl, { ws_auth_token: token })
       }
     } catch(error) {
-      // Endpoint may not be deployed yet or the auth may have been rejected.
-      console.log('Websocket auth token request failed', error?.response?.status)
+      const status = error?.response?.status
+      // 404/405 are the only statuses that mean "endpoint not deployed yet",
+      // where the legacy query auth below is the expected path. Anything else
+      // (401/5xx/network) is a regression: log it and abort instead of silently
+      // downgrading the socket to legacy auth.
+      if (![404, 405].includes(status)) {
+        console.error('Websocket auth token request failed, not falling back to legacy auth', status, error)
+        throw error
+      }
+      console.warn('Websocket auth token endpoint unavailable, falling back to legacy auth', status)
     }
   }
 

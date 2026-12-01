@@ -156,8 +156,14 @@ export async function refetchCustomerRef(context) {
     .then(response => {
       const data = response.data;
       if (!data) return Promise.reject({ response });
-      console.log(customer, data);
-      if (data?.id && customer?.id !== data?.id) {
+      // Also refresh when the same customer swapped its paytaca wallet, otherwise
+      // the cached verifying pubkey stays stale (e.g. wallet restored elsewhere).
+      const cached = customer?.raw?.paytaca_wallet || {}
+      const fetched = data?.paytaca_wallet || {}
+      const walletChanged = fetched.wallet_hash !== cached.wallet_hash ||
+        fetched.verifying_pubkey !== cached.verifying_pubkey ||
+        fetched.verifying_pubkey_index !== cached.verifying_pubkey_index
+      if (data?.id && (customer?.id !== data?.id || walletChanged)) {
         context.commit('setCustomerData', null);
         context.commit('clearCustomerLocations');
         context.commit('setCustomerData', data);
@@ -169,6 +175,7 @@ export async function refetchCustomerRef(context) {
         context.commit('clearCustomerLocations');
         return;
       }
+      return Promise.reject(error)
     })
 
 }

@@ -161,7 +161,7 @@ import { useMarketplaceLocationManager } from 'src/composables/marketplace/sessi
 import { useQuasar } from 'quasar'
 import { useRouter, useRoute } from 'vue-router'
 import { useStore } from 'vuex'
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import CartItemFormDialog from 'src/components/marketplace/CartItemFormDialog.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import CartItemsList from 'src/components/marketplace/product/CartItemsList.vue'
@@ -214,8 +214,10 @@ export default {
           loadingApp.value = true
 
           loadAppMsg.value = 'Loading customer data'
+          // A failed lookup (5xx/network) must not abort boot: fall back to the
+          // cached customer and let the signer checks below re-authenticate.
           await $store.dispatch('marketplace/refetchCustomerRef')
-          await nextTick();
+            .catch(error => console.error('Failed to refresh marketplace customer', error))
           loadAppMsg.value = 'Authenticating'
           const signerData = await getSignerData()
           const walletHash = signerData?.value?.split(':')[0]

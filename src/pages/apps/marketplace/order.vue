@@ -1783,7 +1783,11 @@ watch(() => [props.orderId], () => {
 onActivated(() => subscribeUpdatesToRpc())
 onDeactivated(() => unsubscribeUpdatesToRpc())
 async function subscribeUpdatesToRpc() {
-  if (!marketplaceRpc.isConnected()) await marketplaceRpc.connect()
+  if (!marketplaceRpc.isConnected()) {
+    await marketplaceRpc.connect()
+      .catch(error => console.error('Failed to connect marketplace notifications websocket', error))
+  }
+  if (!marketplaceRpc.isConnected()) return
   marketplaceRpc.client.call('subscribe', [rpcEventNames.orderUpdate, { id: parseInt(props.orderId) }])
   marketplaceRpc.client.call('subscribe', [rpcEventNames.paymentUpdate, { order_id: parseInt(props.orderId) }])
 

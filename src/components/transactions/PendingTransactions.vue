@@ -369,10 +369,17 @@ export default {
 		const currentWalletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
 		if (!currentWalletHash) return
 
+		// Refresh the cached customer before trusting `verifyingPubkey`: the server
+		// can swap it (e.g. wallet restored on another device), so a stale cache
+		// would let a mismatched signer pass the checks below.
+		await this.$store.dispatch('marketplace/refetchCustomerRef')
+
+		const customer = this.$store.getters['marketplace/customer']
+		if (!customer?.id) return
+		const customerPubkey = customer?.paytacaWallet?.verifyingPubkey
+
 		const signerData = await getSignerData()
 		const [signerWalletHash, privkey] = signerData?.value?.split(':') || []
-		const customer = this.$store.getters['marketplace/customer']
-		const customerPubkey = customer?.paytacaWallet?.verifyingPubkey
 
 		let signerPubkey = ''
 		try {
@@ -382,14 +389,10 @@ export default {
 		}
 
 		const signerWalletMatches = signerWalletHash === currentWalletHash
-		const signerPubkeyMatches = !customer?.id || !customerPubkey || signerPubkey === customerPubkey
+		const signerPubkeyMatches = !customerPubkey || signerPubkey === customerPubkey
 		if (signerData?.value && privkey && signerWalletMatches && signerPubkeyMatches) return
 
-		await this.$store.dispatch('marketplace/refetchCustomerRef')
-
-		const refreshedCustomer = this.$store.getters['marketplace/customer']
-		const paytacaWallet = refreshedCustomer?.paytacaWallet
-		if (!refreshedCustomer?.id) return
+		const paytacaWallet = customer?.paytacaWallet
 		if (paytacaWallet?.walletHash !== currentWalletHash) return
 
 		const verifyingIndex = paytacaWallet?.verifyingPubkeyIndex
