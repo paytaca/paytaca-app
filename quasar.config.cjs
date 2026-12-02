@@ -42,7 +42,6 @@ module.exports = defineConfig((ctx) => {
       'qrcodereader',
       'clipboard',
       'footer',
-      'websocket',
       'walletconnect',
       'keyboard',
       'deep-link',
