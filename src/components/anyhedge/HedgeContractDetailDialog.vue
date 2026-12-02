@@ -500,6 +500,7 @@ import SecurityCheckDialog from 'src/components/SecurityCheckDialog.vue'
 import { getAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink, getExplorerAddressLink } from 'src/utils/send-page-utils'
+import { sanitizeHtml } from 'src/boot/sanitize-html'
 import { useI18n } from 'vue-i18n'
 
 const $t = useI18n().t
@@ -881,7 +882,7 @@ async function completeFunding() {
         progress: false,
         html: true,
         title: $t('CompletingFundingProposalError'),
-        message: message,
+        message: sanitizeHtml(message),
       })
     })
     .finally(() => {

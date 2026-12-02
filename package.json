@@ -74,6 +74,7 @@
     "client-zip": "^2.4.5",
     "core-js": "^3.6.5",
     "date-fns": "^2.29.3",
+    "dompurify": "^3.5.0",
     "eciesjs": "^0.4.16",
     "html2canvas": "^1.4.1",
     "js-sha256": "^0.9.0",

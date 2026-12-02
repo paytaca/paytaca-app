@@ -555,7 +555,7 @@
 
       <div class="q-px-xs q-pt-sm q-pb-md" @click="toggleAmountsDisplay">
         <q-banner v-if="aggregatedCashback?.parsedMessage" rounded class="bg-grad q-mb-md">
-          <span v-html="aggregatedCashback?.parsedMessage"></span>
+          <span v-html="$sanitizeHtml(aggregatedCashback?.parsedMessage)"></span>
         </q-banner>
 
         <div class="row items-start text-subtitle2">

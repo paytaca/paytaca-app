@@ -48,6 +48,7 @@ module.exports = defineConfig((ctx) => {
       'deep-link',
       'nostr-chat',
       'directives',
+      'sanitize-html',
     ],
 
     // https://quasar.dev/quasar-cli/quasar-conf-js#Property%3A-css

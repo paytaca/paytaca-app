@@ -55,15 +55,21 @@ export async function getCashbackAmount (payload) {
 export function parseCashbackMessage (message, amountBchUnformatted, amountFiat, merchantName) {
   let message1 = ''
   let message2 = ''
-  const amountBch = formatWithLocale(amountBchUnformatted, { min: 0, max: 8 })
+  const amountBch = escapeHtml(formatWithLocale(amountBchUnformatted, { min: 0, max: 8 }))
 
+  // `message` comes from the backend and is interpolated into an HTML string
+  // that callers render through `v-html`, so anything not in the known set is
+  // dropped rather than passed through to `$t` (which throws on undefined).
   if (message === 'ALL_LIMITS_REACHED') {
     return $t(
-      CASHBACK_LIMIT_MESSAGES[message],
+      CASHBACK_LIMIT_MESSAGES.ALL_LIMITS_REACHED,
       'Sorry, this transaction did not qualify for a cashback as it exceeds limits set by the campaign.'
     )
+  } else if (!CASHBACK_LIMIT_MESSAGES[message]) {
+    return ''
   } else {
     const safeMerchantName = escapeHtml(merchantName)
+    const safeAmountFiat = escapeHtml(amountFiat)
     message1 = $t(
       CASHBACK_LIMIT_MESSAGES.WITH_LIMIT_MERCHANT_NAME,
       { merchantName: safeMerchantName },
@@ -71,8 +77,8 @@ export function parseCashbackMessage (message, amountBchUnformatted, amountFiat,
     )
     message2 = $t(
       CASHBACK_LIMIT_MESSAGES[message],
-      { amountBch, amountFiat },
-      `${FALLBACK_CASHBACK_LIMIT_MESSAGES[message]}`
+      { amountBch, amountFiat: safeAmountFiat },
+      `${FALLBACK_CASHBACK_LIMIT_MESSAGES[message] || ''}`
     )
   }
 
