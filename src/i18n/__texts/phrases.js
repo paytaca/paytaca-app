@@ -919,6 +919,16 @@ const phrases = {
       SorryFailedToSendBch: 'Sorry, failed to send BCH...',
       RampInvalidAddressErrMsg1: 'You\'ve entered an invalid Refund Address. Please try again.',
       RampInvalidAddressErrMsg2: 'You\'ve entered an invalid Receiving Address. Please try again.',
+      PairNotAvailable: 'This pair is not available right now. Choose another coin.',
+      RampBackendUnreachable: 'Couldn\'t reach our server. Check your internet connection and try again.',
+      RampBalanceInsufficient: 'Wallet balance is not enough',
+      RampConnectionError: 'Couldn\'t connect to the internet. Check your connection and try again.',
+      RampQuoteNetworkError: 'Couldn\'t reach SideShift. Check your internet connection and try again.',
+      RampQuoteUnavailable: 'This amount is outside the allowed range for this pair.',
+      RampServiceUnavailable: 'SideShift is temporarily unavailable. Please try again in a moment.',
+      RampShiftCreationFailed: 'Our server couldn\'t create the exchange order. Please try again.',
+      RampTooManyRequests: 'Too many requests. Please wait a moment and try again.',
+      RampWalletUnavailable: 'Could not access your wallet. Please try again.',
       DepositAmount: 'Deposit Amount',
       ReceivingAmount: 'Receiving Amount',
       DateCompleted: 'Date Completed',
@@ -3247,6 +3257,11 @@ const phrases = {
     {
       EliteShortfall: '{amount} short',
       EliteCountThisMonth: '{count} this month'
+    },
+    // ===== Ramp (dynamic) =====
+    {
+      RampMinimumAmount: 'Minimum {amount} {coin}',
+      RampMaximumAmount: 'Maximum {amount} {coin}'
     }
   ]
 }
