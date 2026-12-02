@@ -136,6 +136,7 @@ const phrases = {
       FailedToCreateUnlinkRequest: "Failed to create unlink request",
       FailedToRemoveDevice: "Failed to remove device",
       FailedToSendBch: 'Failed to send BCH',
+      FailedToSignTransaction: 'Failed to sign the transaction. Please try again.',
       FilterSalesReport: "Filter sales report",
       GeneratingRandomSignature: "Generating random signature",
       GasFee: "Gas fee",

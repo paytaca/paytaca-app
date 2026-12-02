@@ -1177,6 +1177,7 @@ export default {
   FailedToImportWalletFromQR: "Failed to import wallet from QR code",
   FailedToInitializeVestingContract: "Failed to initialize the vesting contract. Please try again later.",
   FailedToLoadMessages: "Failed to load messages",
+  FailedToSignTransaction: "Failed to sign the transaction. Please try again.",
   FailedToLoadSubscriptions: "Failed to load subscription details",
   FailedToLoadTransaction: "Failed to load transaction",
   FailedToRemoveDevice: "Failed to remove device",
