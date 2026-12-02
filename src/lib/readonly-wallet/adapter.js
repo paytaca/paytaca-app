@@ -11,7 +11,12 @@
  */
 
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { UNKNOWN_MASTER_FINGERPRINT, toFullDerivationPath } from './readonly-wallet'
+import {
+  UNKNOWN_MASTER_FINGERPRINT,
+  toFullDerivationPath,
+  READONLY_WALLET_GAP_LIMIT,
+  READONLY_WALLET_INITIAL_SCAN_LIMIT
+} from './readonly-wallet'
 
 const projectId = {
   mainnet: process.env.WATCHTOWER_PROJECT_ID,
@@ -58,13 +63,7 @@ export class ReadOnlyBchWallet {
 
   getNewAddressSet (addressIndex) {
     const addressSet = this._wallet.getAddressSet(addressIndex, this.network)
-    const data = {
-      addresses: addressSet,
-      projectId: this.projectId,
-      walletHash: this.walletHash,
-      addressIndex
-    }
-    return this.watchtower.subscribe(data).then(result => {
+    return this._wallet.subscribeAddressSet(addressSet, addressIndex, this.network).then(result => {
       if (result?.success) {
         return { addresses: addressSet }
       }
@@ -73,19 +72,7 @@ export class ReadOnlyBchWallet {
   }
 
   getLastAddressIndex (opts = {}) {
-    const params = {
-      with_tx: opts?.with_tx || false,
-      exclude_pos: opts?.exclude_pos || false,
-      posid: opts?.posid || undefined
-    }
-    return this.watchtower.BCH._api.get(
-      `last-address-index/wallet/${this.walletHash}/`,
-      { params }
-    ).then(apiResponse => {
-      if (Number.isInteger(apiResponse?.data?.address?.address_index)) {
-        return apiResponse.data.address.address_index
-      }
-    })
+    return this._wallet.getLastAddressIndex(opts, this.network)
   }
 
   scanUtxos (opts = {}) {
@@ -129,16 +116,11 @@ export class ReadOnlyBchWallet {
       addressSets.push({ address_index: addressIndex, addresses })
     }
 
-    const data = {
-      address_sets: addressSets,
-      wallet_hash: this.walletHash,
-      project_id: this.projectId
-    }
-
-    return this.watchtower.BCH._api.post('wallet/address-scan/', data)
-      .then(apiResponse => {
-        response.success = true
-        response.subscriptionResponses = apiResponse.data
+    return this._wallet.subscribeAddressSets(addressSets, this.network)
+      .then(result => {
+        response.success = result?.success !== false
+        response.subscriptionResponses = result
+        if (!response.success) response.error = result?.error || 'subscription_failed'
         return response
       })
       .catch(error => {
@@ -159,9 +141,9 @@ export class ReadOnlyBchWallet {
    */
   async discoverAddresses (opts = {}) {
     const {
-      gapLimit = 20,
+      gapLimit = READONLY_WALLET_GAP_LIMIT,
       batchSize = 50,
-      maxScans = 500
+      maxScans = READONLY_WALLET_INITIAL_SCAN_LIMIT
     } = opts
 
     const result = {
@@ -243,18 +225,25 @@ export class ReadOnlyBchWallet {
     result.scanned = totalScanned
 
     const highestIndex = Math.max(result.highestReceivingIndex, result.highestChangeIndex)
-    if (highestIndex >= 0) {
-      try {
-        const subscribePayload = {
-          address_sets: scanAddressSets.slice(0, highestIndex + 1),
-          wallet_hash: this.walletHash,
-          project_id: this.projectId
-        }
-        await this.watchtower.BCH._api.post('wallet/address-scan/', subscribePayload)
-        result.subscribed = highestIndex + 1
-      } catch (error) {
-        result.error = error?.message || String(error)
+    const subscribeSets = highestIndex >= 0
+      ? scanAddressSets.slice(0, highestIndex + 1)
+      : [{
+          address_index: 0,
+          addresses: this._wallet.getAddressSet(0, this.network)
+        }]
+
+    try {
+      const subscription = await this._wallet.subscribeAddressSets(subscribeSets, this.network)
+      if (subscription?.success === false) {
+        result.error = subscription?.error || 'subscription_failed'
+        result.success = false
+        return result
       }
+      result.subscribed = subscribeSets.length
+    } catch (error) {
+      result.error = error?.message || String(error)
+      result.success = false
+      return result
     }
 
     result.success = true

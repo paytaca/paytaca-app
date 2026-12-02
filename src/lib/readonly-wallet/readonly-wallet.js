@@ -50,6 +50,19 @@ import {
 export const BCH_DERIVATION_PATH = "m/44'/145'/0'"
 
 /**
+ * Number of consecutive unused addresses used when discovering a read-only
+ * wallet's initial address range.
+ */
+export const READONLY_WALLET_GAP_LIMIT = 20
+
+/**
+ * Maximum number of address indices scanned during read-only wallet import
+ * and wallet-not-found recovery. This is the "first 20" behavior, not a full
+ * gap scan; the exhaustive scan can override it with a larger maxScans.
+ */
+export const READONLY_WALLET_INITIAL_SCAN_LIMIT = 20
+
+/**
  * Placeholder master fingerprint for an xpub whose true master fingerprint is
  * unknown. A fingerprint cannot be derived from an xpub, so PSBT BIP-32
  * derivation fields use this "unknown" value instead of a plausible-looking
@@ -149,6 +162,7 @@ export default class ReadOnlyWallet {
     this._xpubNode = null
     this._walletHashes = {}
     this._wallets = {}
+    this._bootstrapPromises = {}
   }
 
   get network () {
@@ -194,27 +208,13 @@ export default class ReadOnlyWallet {
   }
 
   /**
-   * Upper-case hex locking bytecode of the first address (0/0).
-   * @param {'mainnet'|'chipnet'} [network]
-   * @returns {string}
-   */
-  getWalletUUID (network = this.network) {
-    const address = this.getAddressAt('0/0', network)
-    const lockingBytecode = cashAddressToLockingBytecode(address)
-    if (typeof lockingBytecode === 'string') throw new Error(lockingBytecode)
-    return binToHex(lockingBytecode.bytecode)
-  }
-
-  /**
-   * Stable watchtower wallet hash derived from the first address locking
-   * bytecode. Mirrors MultisigWallet.getWalletHash().
+   * Stable watchtower wallet hash: SHA256 of the account xpub's 33-byte
+   * compressed public key. This is the identity the v2 subscription proof
+   * verifies.
    * @returns {string}
    */
   getWalletHash () {
-    if (!this._walletHashes[this.network]) {
-      this._walletHashes[this.network] = binToHex(sha256.hash(hexToBin(this.getWalletUUID(this.network))))
-    }
-    return this._walletHashes[this.network]
+    return this.walletHashFor(this.network)
   }
 
   /**
@@ -224,7 +224,7 @@ export default class ReadOnlyWallet {
    */
   walletHashFor (network) {
     if (!this._walletHashes[network]) {
-      this._walletHashes[network] = binToHex(sha256.hash(hexToBin(this.getWalletUUID(network))))
+      this._walletHashes[network] = binToHex(sha256.hash(this.getXPubNode().publicKey))
     }
     return this._walletHashes[network]
   }
@@ -327,6 +327,91 @@ export default class ReadOnlyWallet {
   }
 
   /**
+   * Address sets for the initial read-only wallet scan.
+   * @param {'mainnet'|'chipnet'} [network]
+   * @returns {Array<{address_index: number, addresses: {receiving: string, change: string}}>}
+   */
+  getInitialAddressSets (network = this.network) {
+    const addressSets = []
+    for (let addressIndex = 0; addressIndex < READONLY_WALLET_INITIAL_SCAN_LIMIT; addressIndex++) {
+      addressSets.push({
+        address_index: addressIndex,
+        addresses: this.getAddressSet(addressIndex, network)
+      })
+    }
+    return addressSets
+  }
+
+  /**
+   * Subscribe one address index through the v2 endpoint. The server
+   * re-derives every provided address from the xpub; receiving and change may
+   * be sent independently.
+   * @param {{receiving?: string, change?: string}} addresses
+   * @param {number} addressIndex
+   * @param {'mainnet'|'chipnet'} [network]
+   */
+  async subscribeAddressSet (addresses, addressIndex, network = this.network) {
+    const payload = {
+      xpub: this.xpub,
+      wallet_hash: this.walletHashFor(network),
+      address_index: addressIndex,
+      addresses
+    }
+    const project = projectId[network]
+    if (project) payload.project_id = project
+
+    try {
+      const response = await this.watchtowerFor(network).BCH._api.post('v2/subscription/', payload)
+      return response.data
+    } catch (error) {
+      return error?.response?.data || {
+        success: false,
+        error: error?.message || 'subscription_failed'
+      }
+    }
+  }
+
+  /**
+   * Subscribe a batch of address sets through the v2 endpoint. The server caps
+   * each request at 100 sets, so larger scans are chunked.
+   * @param {Array<{address_index: number, addresses: {receiving?: string, change?: string}}>} addressSets
+   * @param {'mainnet'|'chipnet'} [network]
+   */
+  async subscribeAddressSets (addressSets, network = this.network) {
+    const sets = Array.isArray(addressSets) ? addressSets : []
+    if (!sets.length) return { success: true, results: [] }
+
+    const project = projectId[network]
+    const api = this.watchtowerFor(network).BCH._api
+    const chunkSize = 100
+    const responses = []
+
+    try {
+      for (let index = 0; index < sets.length; index += chunkSize) {
+        const payload = {
+          xpub: this.xpub,
+          wallet_hash: this.walletHashFor(network),
+          address_sets: sets.slice(index, index + chunkSize)
+        }
+        if (project) payload.project_id = project
+        const response = await api.post('v2/subscription/', payload)
+        responses.push(response.data)
+      }
+    } catch (error) {
+      return error?.response?.data || {
+        success: false,
+        error: error?.message || 'subscription_failed'
+      }
+    }
+
+    if (responses.length === 1) return responses[0]
+    return {
+      success: responses.every(response => response?.success === true),
+      results: responses
+    }
+  }
+
+  /**
    * Subscribe the receive (and optionally change) address at an index.
    * @param {number} addressIndex
    * @param {'pair'|'deposit'|'change'} [type='pair']
@@ -340,13 +425,131 @@ export default class ReadOnlyWallet {
     if (type === 'deposit') delete addresses.change
     if (type === 'change') delete addresses.receiving
 
-    const data = {
-      addresses,
-      projectId: projectId[network],
-      walletHash: this.walletHashFor(network),
-      addressIndex
+    return this.subscribeAddressSet(addresses, addressIndex, network)
+  }
+
+  /**
+   * Check history for the first {@link READONLY_WALLET_INITIAL_SCAN_LIMIT}
+   * indices. This endpoint is read-only and does not require a wallet row.
+   * @param {'mainnet'|'chipnet'} [network]
+   * @returns {Promise<{highestIndex: number}>}
+   */
+  async discoverInitialAddresses (network = this.network) {
+    const addressSets = this.getInitialAddressSets(network).map(({ address_index, addresses }) => ({
+      address_index,
+      receiving: addresses.receiving,
+      change: addresses.change
+    }))
+    const payload = {
+      address_sets: addressSets,
+      wallet_hash: this.walletHashFor(network)
     }
-    return this.watchtowerFor(network).subscribe(data)
+    const project = projectId[network]
+    if (project) payload.project_id = project
+
+    const response = await this.watchtowerFor(network).BCH._api.post(
+      'wallet/address-discover/',
+      payload
+    )
+    const results = response?.data?.results
+    if (!Array.isArray(results)) {
+      throw new Error('Address discovery returned an invalid response')
+    }
+
+    const resultsByIndex = new Map(results.map(result => [result.address_index, result]))
+    let highestIndex = -1
+    for (const addressSet of addressSets) {
+      const result = resultsByIndex.get(addressSet.address_index)
+      if (!result) {
+        throw new Error(`Address discovery returned no result for index ${addressSet.address_index}`)
+      }
+      for (const chain of ['receiving', 'change']) {
+        const detail = result[chain]
+        if (!detail || typeof detail.has_history !== 'boolean') {
+          throw new Error(`Address discovery returned no ${chain} history for index ${addressSet.address_index}`)
+        }
+        if (detail.has_history && addressSet.address_index > highestIndex) {
+          highestIndex = addressSet.address_index
+        }
+      }
+    }
+    return { highestIndex }
+  }
+
+  /**
+   * Create the wallet and subscribe its initial address range. If history is
+   * found, subscribe through the highest used index; otherwise subscribe index
+   * 0 so the wallet row exists.
+   * @param {'mainnet'|'chipnet'} [network]
+   */
+  async bootstrapWallet (network = this.network) {
+    if (this._bootstrapPromises[network]) {
+      return this._bootstrapPromises[network]
+    }
+
+    const promise = (async () => {
+      let highestIndex = -1
+      try {
+        const discovery = await this.discoverInitialAddresses(network)
+        highestIndex = discovery.highestIndex
+      } catch (error) {
+        // Treat discovery failure as unknown, not as "no history"; index 0
+        // still needs to be subscribed so the wallet row is created.
+        console.warn('[ReadOnlyWallet] Initial address discovery failed:', error)
+      }
+
+      const addressSets = highestIndex >= 0
+        ? this.getInitialAddressSets(network).slice(0, highestIndex + 1)
+        : [{
+            address_index: 0,
+            addresses: this.getAddressSet(0, network)
+          }]
+      const result = await this.subscribeAddressSets(addressSets, network)
+      if (result?.success === false) {
+        throw new Error(result?.error || 'subscription_failed')
+      }
+      return {
+        success: true,
+        highestIndex,
+        subscribed: addressSets.length
+      }
+    })()
+
+    this._bootstrapPromises[network] = promise
+    try {
+      return await promise
+    } finally {
+      delete this._bootstrapPromises[network]
+    }
+  }
+
+  /**
+   * True when a wallet-scoped read failed because the server has no wallet
+   * row yet.
+   * @param {*} error
+   * @returns {boolean}
+   */
+  isWalletNotFoundError (error) {
+    if (error?.response?.status !== 404) return false
+    const detail = error?.response?.data?.detail || error?.response?.data?.error
+    return !detail || /wallet not found/i.test(String(detail))
+  }
+
+  /**
+   * Retry a wallet-scoped read once after bootstrapping a missing wallet.
+   * @template T
+   * @param {() => Promise<T>} read
+   * @param {'mainnet'|'chipnet'} [network]
+   * @returns {Promise<T>}
+   */
+  async retryAfterBootstrap (read, network = this.network) {
+    try {
+      return await read()
+    } catch (error) {
+      if (!this.isWalletNotFoundError(error)) throw error
+      await this.bootstrapWallet(network)
+      return read()
+    }
   }
 
   /**
@@ -355,18 +558,20 @@ export default class ReadOnlyWallet {
    * @param {string} [network=this.network]
    */
   async getLastAddressIndex (opts = {}, network = this.network) {
-    const params = {
-      with_tx: Boolean(opts?.with_tx),
-      exclude_pos: Boolean(opts?.exclude_pos),
-      posid: opts?.posid
-    }
-    const apiResponse = await this.watchtowerFor(network).BCH._api.get(
-      `last-address-index/wallet/${this.walletHashFor(network)}/`,
-      { params }
-    )
-    if (Number.isInteger(apiResponse?.data?.address?.address_index)) {
-      return apiResponse.data.address.address_index
-    }
+    return this.retryAfterBootstrap(async () => {
+      const params = {
+        with_tx: Boolean(opts?.with_tx),
+        exclude_pos: Boolean(opts?.exclude_pos),
+        posid: opts?.posid
+      }
+      const apiResponse = await this.watchtowerFor(network).BCH._api.get(
+        `last-address-index/wallet/${this.walletHashFor(network)}/`,
+        { params }
+      )
+      if (Number.isInteger(apiResponse?.data?.address?.address_index)) {
+        return apiResponse.data.address.address_index
+      }
+    }, network)
   }
 
   /**
@@ -471,24 +676,28 @@ export default class ReadOnlyWallet {
   }
 
   async getWalletTransactionHistory (opts = {}, network = this.network) {
-    const walletHash = this.walletHashFor(network)
-    return this.watchtowerFor(network).Wallet.getHistory({
-      walletHash,
-      tokenId: opts?.tokenId,
-      page: opts?.page,
-      recordType: opts?.recordType,
-      txSearchReference: opts?.txSearchReference
-    })
+    return this.retryAfterBootstrap(() => {
+      const walletHash = this.walletHashFor(network)
+      return this.watchtowerFor(network).Wallet.getHistory({
+        walletHash,
+        tokenId: opts?.tokenId,
+        page: opts?.page,
+        recordType: opts?.recordType,
+        txSearchReference: opts?.txSearchReference
+      })
+    }, network)
   }
 
   async getBalance (opts = {}, network = this.network) {
-    const walletHash = this.walletHashFor(network)
-    return this.watchtowerFor(network).Wallet.getBalance({
-      walletHash,
-      tokenId: opts?.tokenId,
-      txid: opts?.txid,
-      index: opts?.index
-    })
+    return this.retryAfterBootstrap(() => {
+      const walletHash = this.walletHashFor(network)
+      return this.watchtowerFor(network).Wallet.getBalance({
+        walletHash,
+        tokenId: opts?.tokenId,
+        txid: opts?.txid,
+        index: opts?.index
+      })
+    }, network)
   }
 
   async getTokenDetails (tokenId, network = this.network) {

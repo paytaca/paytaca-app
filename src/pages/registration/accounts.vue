@@ -1960,18 +1960,29 @@ export default {
       const mainnetWallet = new ReadOnlyWallet(walletConfig, { network: 'mainnet' })
       const chipnetWallet = new ReadOnlyWallet(walletConfig, { network: 'chipnet' })
 
-      // Derive and subscribe address set at index 0 for both networks
-      const addressSetMainnet = mainnetWallet.getAddressSet(0, 'mainnet')
-      const addressSetChipnet = chipnetWallet.getAddressSet(0, 'chipnet')
+      // Discover and subscribe the initial address range for both networks.
+      // A fresh read-only hash has no wallet row yet, so index 0 is always
+      // subscribed when no history is found.
       const subscriptions = await Promise.allSettled([
-        mainnetWallet.subscribeWalletAddressIndex(0, 'pair', 'mainnet'),
-        chipnetWallet.subscribeWalletAddressIndex(0, 'pair', 'chipnet')
+        mainnetWallet.bootstrapWallet('mainnet'),
+        chipnetWallet.bootstrapWallet('chipnet')
       ])
       subscriptions.forEach(result => {
         if (result.status === 'rejected') {
           console.error('[ReadOnlyWallet] Failed to subscribe addresses:', result.reason)
         }
       })
+
+      const mainnetHighestIndex = subscriptions[0].status === 'fulfilled'
+        ? subscriptions[0].value.highestIndex
+        : -1
+      const chipnetHighestIndex = subscriptions[1].status === 'fulfilled'
+        ? subscriptions[1].value.highestIndex
+        : -1
+      const lastAddressIndexMainnet = mainnetHighestIndex >= 0 ? mainnetHighestIndex : 0
+      const lastAddressIndexChipnet = chipnetHighestIndex >= 0 ? chipnetHighestIndex : 0
+      const addressSetMainnet = mainnetWallet.getAddressSet(lastAddressIndexMainnet, 'mainnet')
+      const addressSetChipnet = chipnetWallet.getAddressSet(lastAddressIndexChipnet, 'chipnet')
 
       const bchWalletHash = mainnetWallet.walletHashFor('mainnet')
       const chipnetWalletHash = chipnetWallet.walletHashFor('chipnet')
@@ -1984,7 +1995,7 @@ export default {
           xPubKey: cleanedXpub,
           lastAddress: addressSetMainnet.receiving,
           lastChangeAddress: addressSetMainnet.change,
-          lastAddressIndex: 0
+          lastAddressIndex: lastAddressIndexMainnet
         },
         slp: {
           walletHash: '',
@@ -2003,7 +2014,7 @@ export default {
           xPubKey: cleanedXpub,
           lastAddress: addressSetChipnet.receiving,
           lastChangeAddress: addressSetChipnet.change,
-          lastAddressIndex: 0
+          lastAddressIndex: lastAddressIndexChipnet
         },
         slp: {
           walletHash: '',

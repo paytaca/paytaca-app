@@ -18,6 +18,8 @@ export {
   isValidXpub,
   getXpubNetwork,
   UNKNOWN_MASTER_FINGERPRINT,
+  READONLY_WALLET_GAP_LIMIT,
+  READONLY_WALLET_INITIAL_SCAN_LIMIT,
   toFullDerivationPath,
   derivePublicKeyFromXpub
 } from './readonly-wallet'
