@@ -392,6 +392,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseCashbackMessage } from 'src/utils/engagementhub-utils/engagementhub-utils'
 import { shortenAddressForDisplay } from 'src/utils/address-utils'
 import { convertToFiatAmount } from 'src/utils/send-page-utils'
+import { sanitizeHtml } from 'src/boot/sanitize-html'
 
 import SelectChangeAddress from 'src/components/SelectChangeAddress.vue'
 import KeyboardTooltip from 'src/components/KeyboardTooltip.vue'
@@ -789,7 +790,7 @@ export default {
       )
       const merchantName = this.inputExtras.cashbackData.merchant_name
 
-      return parseCashbackMessage(message, amountBch, amountFiat, merchantName)
+      return sanitizeHtml(parseCashbackMessage(message, amountBch, amountFiat, merchantName))
     },
     openSelectChangeAddressDialog () {
       const vm = this

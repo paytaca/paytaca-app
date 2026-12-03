@@ -33,7 +33,7 @@
                       flat padding="none"
                       no-caps
                       :label="$t('ViewTransaction')"
-                      :href="escrowContract?.settlementTxLink"
+                      :href="settlementTxLink"
                       target="_blank"
                       class="text-underline button button-text-primary"
                       :class="getDarkModeClass(darkMode)"
@@ -50,7 +50,7 @@
                       flat padding="none"
                       no-caps
                       :label="$t('ViewTransaction')"
-                      :href="escrowContract?.fundingTxLink"
+                      :href="fundingTxLink"
                       target="_blank"
                       class="text-underline button button-text-primary"
                       :class="getDarkModeClass(darkMode)"
@@ -280,6 +280,7 @@ import { useDialogPluginComponent, useQuasar } from 'quasar'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { useStore } from 'vuex'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { safeHref } from 'src/utils/encoding'
 import { useI18n } from "vue-i18n"
 
 export default defineComponent({
@@ -348,6 +349,9 @@ export default defineComponent({
       return `${props.escrowContract?.address}?amount=${props.escrowContract?.bchAmounts?.total}`
     })
 
+    const settlementTxLink = computed(() => safeHref(props.escrowContract?.settlementTxLink))
+    const fundingTxLink = computed(() => safeHref(props.escrowContract?.fundingTxLink))
+
     function copyToClipboard(value, message='') {
       this.$copyText(value)
         .then(() => {
@@ -373,6 +377,8 @@ export default defineComponent({
       toggleAmountsDisplay,
 
       qrCodeData,
+      settlementTxLink,
+      fundingTxLink,
 
       copyToClipboard,
     }
