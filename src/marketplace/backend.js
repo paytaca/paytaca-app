@@ -47,9 +47,11 @@ function isMarketplaceRequest(config) {
 export function constructSignData(config, version) {
   let baseData = config.data
   let timestamp = Date.now()
-  try {
-    baseData = JSON.stringify(baseData)
-  } catch(error) {}
+  if (typeof baseData !== 'string') {
+    try {
+      baseData = JSON.stringify(baseData)
+    } catch(error) {}
+  }
 
   let customSignData
   if (config.signData) {
@@ -61,13 +63,16 @@ export function constructSignData(config, version) {
 
   let data = Buffer.from(`${baseData}${timestamp}`, 'utf-8').toString('hex')
   if (version === 'v2') {
-    const url = new URL(axios.getUri(config));
+    const uri = axios.getUri(config)
+    const queryIndex = uri.indexOf('?')
+    const rawQuery = queryIndex === -1 ? '' : uri.slice(queryIndex + 1)
+    const pathname = decodeURIComponent(new URL(uri).pathname)
 
     const payload = [
       'connecta:customer-auth:v2',
       config.method?.toUpperCase?.() ?? 'GET',
-      decodeURIComponent(url.pathname),
-      decodeURIComponent(url.searchParams.toString()),
+      pathname,
+      rawQuery,
       String(timestamp),
       baseData,
     ].join('\n')

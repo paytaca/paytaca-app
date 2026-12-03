@@ -46,7 +46,7 @@ export async function buildAuthenticatedWebsocketUrl(baseUrl, opts={}) {
       // (401/5xx/network) is a regression: log it and abort instead of silently
       // downgrading the socket to legacy auth.
       if (![404, 405].includes(status)) {
-        console.error('Websocket auth token request failed, not falling back to legacy auth', status, error)
+        console.error('Websocket auth token request failed, not falling back to legacy auth', status, error?.message)
         throw error
       }
       console.warn('Websocket auth token endpoint unavailable, falling back to legacy auth', status)
@@ -58,7 +58,7 @@ export async function buildAuthenticatedWebsocketUrl(baseUrl, opts={}) {
       const legacyAuthToken = await opts.getLegacyAuthToken()
       if (legacyAuthToken) return appendQueryParams(baseUrl, { token: legacyAuthToken })
     } catch(error) {
-      console.error('Failed to get legacy websocket auth token', error)
+      console.error('Failed to get legacy websocket auth token', error?.message)
     }
   }
 
@@ -67,7 +67,7 @@ export async function buildAuthenticatedWebsocketUrl(baseUrl, opts={}) {
       const customerSignature = await opts.getLegacyCustomerSignature()
       if (customerSignature) return appendQueryParams(baseUrl, { paytaca_customer_sig: customerSignature })
     } catch(error) {
-      console.error('Failed to get legacy websocket customer signature', error)
+      console.error('Failed to get legacy websocket customer signature', error?.message)
     }
   }
 
