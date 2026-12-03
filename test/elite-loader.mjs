@@ -16,9 +16,11 @@ const MODULE_STUBS = {
   'src/wallet/pos': new URL('./mocks/pos.mjs', import.meta.url).href,
   'src/utils/wallet-storage': new URL('./mocks/wallet-storage.mjs', import.meta.url).href,
   // `elite-program.js` imports the LIFT category from here; the retry spec
-  // never reads it, so avoid pulling in watchtower-cash-js.
+  // never reads it, so avoid pulling in watchtower-cash-js. `shared.js` also
+  // reads the decimals, so keep both exports for the other specs.
   'src/utils/subscription-utils': dataModule(
-    "export const LIFT_TOKEN_CATEGORY = '5932b2fd4915d6a75d3ec53282cd49118149a2176ee67ed68b1111ff0786f7fc'"
+    "export const LIFT_TOKEN_CATEGORY = '5932b2fd4915d6a75d3ec53282cd49118149a2176ee67ed68b1111ff0786f7fc'\n" +
+    'export const LIFT_TOKEN_DECIMALS = 2'
   ),
   // `display-rates.js` -> `denomination-utils.js` touches these at load.
   // `phase3-loader.mjs` needs the same two stubs for the hub modules, so both
