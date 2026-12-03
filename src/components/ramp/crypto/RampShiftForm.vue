@@ -179,11 +179,13 @@
       type="confirmation"
       v-on:close="updateState('form')"
       v-on:confirmed="shiftCreated"
-      v-on:retry="updateState('form')"
     />
   </div>
   <div class="text-center col q-mt-sm pt-internet-required" v-if="error">
-    {{ $t('BackendDown') }} &#128533;
+    <div class="q-px-lg">{{ pageErrorMsg }} &#128533;</div>
+    <div class="q-pt-lg text-center">
+      <q-btn color="blue-9" :label="$t('TryAgain')" @click="retryTokenList"></q-btn>
+    </div>
   </div>
 
   <div v-if="state === 'deposit'">
@@ -209,7 +211,6 @@
 import RampShiftTokenSelectDialog from './RampShiftTokenSelectDialog.vue'
 import RampDisplayConfirmation from './RampDisplayConfirmation.vue'
 import RampDepositInfo from './RampDepositInfo.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import CustomKeyboard from 'src/components/CustomKeyboard.vue'
 import QrScanner from 'src/components/qr-scanner.vue'
 import { debounce } from 'quasar'
@@ -218,7 +219,6 @@ import { iconSrc } from 'src/utils/encoding'
 import { formatWithLocale } from 'src/utils/denomination-utils'
 import KeyboardTooltip from 'src/components/KeyboardTooltip.vue'
 import { useKeyboardTooltip } from 'src/composables/useKeyboardTooltip'
-import { isConformingNamespaces } from '@walletconnect/utils'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
@@ -251,7 +251,6 @@ const NATIVE_COINS = { ethereum: 'eth', tron: 'trx', bsc: 'bnb' }
 
 export default {
   components: {
-    ProgressLoader,
     RampDisplayConfirmation,
     RampDepositInfo,
     CustomKeyboard,
@@ -287,9 +286,11 @@ export default {
   data () {
     return {
       error: false,
+      pageErrorMsg: '',
       pairUnavailable: false,
       hasError: false,
       errorMsg: '',
+      rateErrorMessage: '',
       invalidAmount: false,
       isloaded: false,
       state: 'form', // confirmation, deposit,
@@ -384,8 +385,7 @@ export default {
       }
     },
     setAmount (key) {      
-      let receiveAmount, finalAmount, tempAmountFormatted = ''
-      let proceed = false
+      let receiveAmount, finalAmount
       receiveAmount = this.shiftAmount
 
       receiveAmount = receiveAmount === null ? '' : receiveAmount
@@ -585,7 +585,9 @@ export default {
       const vm = this
       const min = parseFloat(vm.minimum)
       const max = parseFloat(vm.maximum)
+      const amount = parseFloat(vm.shiftAmount)
       vm.errorMsg = ''
+      vm.hasError = false
 
       if (vm.pairUnavailable) {
         vm.errorMsg = vm.$t('PairNotAvailable', {}, 'This pair is not available right now. Choose another coin.')
@@ -594,21 +596,21 @@ export default {
         return
       }
 
-      if (vm.invalidAmount) {
-        vm.errorMsg = 'Not a valid amount, please try again.'
+      if (vm.rateErrorMessage) {
+        vm.errorMsg = vm.rateErrorMessage
+      } else if (vm.invalidAmount) {
+        vm.errorMsg = vm.$t('InvalidAmount', {}, 'Invalid amount')
+      } else if (!isNaN(min) && !isNaN(amount) && min > amount) {
+        vm.errorMsg = vm.$t('RampMinimumAmount', { amount: formatWithLocale(vm.minimum, { max: 8 }), coin: vm.deposit.coin }, 'Minimum {amount} {coin}')
+      } else if (!isNaN(max) && !isNaN(amount) && max < amount) {
+        vm.errorMsg = vm.$t('RampMaximumAmount', { amount: formatWithLocale(vm.maximum, { max: 8 }), coin: vm.deposit.coin }, 'Maximum {amount} {coin}')
       }
-      const amount = parseFloat(vm.shiftAmount)
-      if (min > amount) {
-        vm.errorMsg = 'Minimum ' + formatWithLocale(vm.minimum, { max: 8 }) + ' ' + vm.deposit.coin
-      }
-      if (max < amount) {
-        vm.errorMsg = 'Maximum ' + formatWithLocale(vm.maximum, { max: 8 }) + ' ' + vm.deposit.coin
-      }
+
       // balance checking - compare with dynamically generated address
-      if (vm.deposit.coin === 'BCH') {
+      if (!vm.errorMsg && vm.deposit.coin === 'BCH') {
         const bchAddress = await vm.getBchAddress()
         if (bchAddress && amount > vm.bchBalance && vm.refundAddress === bchAddress) {
-          vm.errorMsg = 'Wallet Balance not enough'
+          vm.errorMsg = vm.$t('RampBalanceInsufficient', {}, 'Wallet balance is not enough')
         }
       }
 
@@ -621,55 +623,58 @@ export default {
       const vm = this
       vm.invalidAmount = false
       vm.pairUnavailable = false
+      vm.rateErrorMessage = ''
       vm.amountLoaded = false
       vm.hasError = false
-      vm.error = false
-      // vm.errorMsg = ''
+      vm.minimum = '~'
+      vm.maximum = '~'
 
       //check if valid amount
       if (vm.shiftAmount) {        
         if (vm.isAmountValid(vm.shiftAmount)) {
-          vm.invalidAmount = false
           vm.convertionRate = 0.0
 
           // check exchange rate
-          const url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network
+          const amount = String(vm.shiftAmount).replace(/,/g, '')
+          const url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network + '?amount=' + amount
           const resp = await vm.$axios.get(url).catch(function (err) {
-            // A rejected pair answers 400 with an error body; a transport failure has no response
-            if (err && err.response) {
-              vm.pairUnavailable = true
+            const response = err && err.response
+            if (!response) {
+              vm.rateErrorMessage = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
             } else {
-              vm.error = true
+              const body = response.data || {}
+              const sideShiftError = body.error || {}
+              if (response.status === 400 && sideShiftError.code === 'QUOTE_UNAVAILABLE') {
+                if (sideShiftError.depositRangeMin) vm.minimum = sideShiftError.depositRangeMin
+                if (sideShiftError.depositRangeMax) vm.maximum = sideShiftError.depositRangeMax
+                if (!sideShiftError.depositRangeMin && !sideShiftError.depositRangeMax) {
+                  vm.rateErrorMessage = sideShiftError.message || vm.$t('RampQuoteUnavailable', {}, 'This amount is outside the allowed range for this pair.')
+                }
+              } else if (response.status === 400) {
+                vm.pairUnavailable = true
+              } else if (response.status === 429) {
+                vm.rateErrorMessage = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
+              } else {
+                vm.rateErrorMessage = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
+              }
             }
-            vm.amountLoaded = true // Set to true even on error to stop skeleton loader
+            vm.convertionRate = ''
+            vm.settleAmount = ''
+            vm.amountLoaded = true
             return null
           })
 
-          if (resp && !vm.error) {
-            if (resp.status === 200 || resp.status === 201) {
-              vm.convertionRate = parseFloat(resp.data.rate)
-              const shift = parseFloat(vm.shiftAmount)
+          if (resp) {
+            vm.convertionRate = parseFloat(resp.data.rate)
+            const shift = parseFloat(vm.shiftAmount)
 
-              vm.settleAmount = shift * vm.convertionRate
-              vm.settleAmount = vm.settleAmount.toFixed(8)
-              vm.minimum = resp.data.min
-              vm.maximum = resp.data.max
+            vm.settleAmount = shift * vm.convertionRate
+            vm.settleAmount = vm.settleAmount.toFixed(8)
+            vm.minimum = resp.data.min
+            vm.maximum = resp.data.max
 
-              vm.amountLoaded = true
-            } else {
-              // Non-200/201 status - set amountLoaded to true to stop skeleton loader
-              vm.amountLoaded = true
-              // Clear conversion rate and settle amount to prevent displaying misleading 0.00000000 rate
-              vm.convertionRate = ''
-              vm.settleAmount = ''
-            }
-          } else if (vm.error) {
-            // Error case - ensure amountLoaded is true to stop skeleton loader
             vm.amountLoaded = true
-            // Clear conversion rate and settle amount to prevent displaying misleading 0.00000000 rate
-            vm.convertionRate = ''
-            vm.settleAmount = ''
-          }          
+          }
         } else {
           vm.invalidAmount = true
           vm.settleAmount = ''
@@ -725,6 +730,12 @@ export default {
         }
       }
     },
+    networkRequiresMemo (coinData, network) {
+      if (!coinData) return false
+      const memoNetworks = Array.isArray(coinData.networksWithMemo) ? coinData.networksWithMemo : []
+      if (memoNetworks.length) return memoNetworks.includes(network)
+      return coinData.hasMemo === true
+    },
     checkCoinOffline (network, coinData) {
       let depositOffline, settleOffline
       if (typeof coinData.depositOffline === 'boolean') {
@@ -740,16 +751,34 @@ export default {
       }
       return depositOffline || settleOffline
     },
+    retryTokenList () {
+      this.error = false
+      this.pageErrorMsg = ''
+      this.isloaded = false
+      this.getTokenList()
+    },
     async getTokenList () {
       const vm = this
       const url = 'https://sideshift.ai/api/v2/coins'
 
-      const resp = await vm.$axios.get(url).catch(function () { 
+      vm.tokenList = []
+      vm.error = false
+
+      const resp = await vm.$axios.get(url).catch(function (err) {
+        const response = err && err.response
+        if (!response) {
+          vm.pageErrorMsg = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
+        } else if (response.status === 429) {
+          vm.pageErrorMsg = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
+        } else {
+          vm.pageErrorMsg = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
+        }
         vm.error = true
+        vm.isloaded = true
         return null
       })
 
-      if (resp && (resp.status === 200 || resp.status === 201)) {
+      if (resp) {
         for (const item in resp.data) {
           const coinData = resp.data[item]
 
@@ -768,7 +797,7 @@ export default {
               }
             }
 
-            if (cont) {
+            if (cont && !this.networkRequiresMemo(coinData, coinData.networks[item2])) {
               const network = coinData.networks[item2]
               const temp = {
                 coin: coinData.coin,

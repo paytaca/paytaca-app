@@ -5,6 +5,11 @@
 const phrases = {
   static: [
     {
+      CheckYourPaymentDetails: 'Check your payment details',
+      OrderCreationPaymentDetailsReminder: 'Before creating this order, please confirm that your payment methods have the correct account name, account number, and other payment details. If anything is incorrect, update your payment methods before proceeding.',
+      OrderPaymentDetailsReminder: 'Before continuing with this order, please confirm that your payment methods have the correct account name, account number, and other payment details. If anything is incorrect, update your payment methods before proceeding.',
+      PaymentDetailsReminderDoNotShowAgain: 'Do not show this again',
+      ReviewPaymentMethods: 'Review payment methods',
       ID: 'ID',
       View: 'View',
       Edit: 'Edit',
@@ -136,6 +141,7 @@ const phrases = {
       FailedToCreateUnlinkRequest: "Failed to create unlink request",
       FailedToRemoveDevice: "Failed to remove device",
       FailedToSendBch: 'Failed to send BCH',
+      FailedToSignTransaction: 'Failed to sign the transaction. Please try again.',
       FilterSalesReport: "Filter sales report",
       GeneratingRandomSignature: "Generating random signature",
       GasFee: "Gas fee",
@@ -919,6 +925,16 @@ const phrases = {
       SorryFailedToSendBch: 'Sorry, failed to send BCH...',
       RampInvalidAddressErrMsg1: 'You\'ve entered an invalid Refund Address. Please try again.',
       RampInvalidAddressErrMsg2: 'You\'ve entered an invalid Receiving Address. Please try again.',
+      PairNotAvailable: 'This pair is not available right now. Choose another coin.',
+      RampBackendUnreachable: 'Couldn\'t reach our server. Check your internet connection and try again.',
+      RampBalanceInsufficient: 'Wallet balance is not enough',
+      RampConnectionError: 'Couldn\'t connect to the internet. Check your connection and try again.',
+      RampQuoteNetworkError: 'Couldn\'t reach SideShift. Check your internet connection and try again.',
+      RampQuoteUnavailable: 'This amount is outside the allowed range for this pair.',
+      RampServiceUnavailable: 'SideShift is temporarily unavailable. Please try again in a moment.',
+      RampShiftCreationFailed: 'Our server couldn\'t create the exchange order. Please try again.',
+      RampTooManyRequests: 'Too many requests. Please wait a moment and try again.',
+      RampWalletUnavailable: 'Could not access your wallet. Please try again.',
       DepositAmount: 'Deposit Amount',
       ReceivingAmount: 'Receiving Amount',
       DateCompleted: 'Date Completed',
@@ -2756,8 +2772,11 @@ const phrases = {
       Upload: 'Upload',
       UploadPartialSignatureToCoordinationServer: 'Upload partial signature to coordination server',
       UploadPartialSignatureToCoordinationServerHint: 'Upload your signature to the coordination server',
+      UploadProposalAlreadyUploaded: 'This proposal is already on the coordination server.',
+      UploadProposalRequiresDeviceSigner: "Disabled: Import at least one signer's wallet on this device to enable upload. A signer is required to authenticate the upload.",
       UploadProposalToCoordinatorServer: 'Upload proposal to coordinator server',
       UploadProposalToCoordinatorServerHint: 'Upload the transaction proposal to the coordination server',
+      UploadProposalWalletNotUploaded: 'Upload this multisig wallet to the coordination server first.',
       UploadToCoordinatorServer: 'Upload to coordinator server',
       UploadWalletToServerDescription: 'Upload wallet configuration to coordination server',
       WalletConnectReservedFunds: 'WalletConnect reserved funds',
@@ -3247,6 +3266,11 @@ const phrases = {
     {
       EliteShortfall: '{amount} short',
       EliteCountThisMonth: '{count} this month'
+    },
+    // ===== Ramp (dynamic) =====
+    {
+      RampMinimumAmount: 'Minimum {amount} {coin}',
+      RampMaximumAmount: 'Maximum {amount} {coin}'
     }
   ]
 }
