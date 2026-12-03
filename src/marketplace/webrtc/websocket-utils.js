@@ -106,7 +106,7 @@ export async function connectWebsocket(url='', reconnectOpts={maxAttempts:5, bas
     }
   }
 
-  if (lastError) console.error(lastError)
+  if (lastError) console.error(lastError?.message)
   return Promise.reject('Max connections reached')
 }
 

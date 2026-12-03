@@ -4,6 +4,9 @@ import { setupCache } from 'src/utils/axios-cache'
 import axios from 'axios'
 import { getCurrentWalletStorageKey, getWalletStorageKey } from 'src/utils/wallet-storage'
 import { requestManager } from 'src/utils/request-manager'
+import { constructSignData } from './sign-data'
+
+export { constructSignData }
 
 const API_VERSION = 'v2'
 export const backend = axios.create({
@@ -38,52 +41,6 @@ function isMarketplaceRequest(config) {
   if (!/^https?:\/\//i.test(url)) return true
   try { return new URL(url).origin === MARKETPLACE_ORIGIN } catch { return false }
 }
-
-/**
- * @param {import('axios').AxiosRequestConfig} config 
- * @param {'v1' | 'v2'} [version='v1'] 
- * @returns {{ data: string, customSignData: string, timestamp: Number }}
- */
-export function constructSignData(config, version) {
-  let baseData = config.data
-  let timestamp = Date.now()
-  try {
-    baseData = JSON.stringify(baseData)
-  } catch(error) {}
-
-  let customSignData
-  if (config.signData) {
-    baseData = config.signData
-    customSignData = config.signData
-  }
-
-  if (baseData === null || baseData === undefined) baseData = ''
-
-  let data = Buffer.from(`${baseData}${timestamp}`, 'utf-8').toString('hex')
-  if (version === 'v2') {
-    const url = new URL(axios.getUri(config));
-
-    // Backend contract
-    // - path is percent-decoded (Django request.path)
-    // - query is raw wire bytes (request QUERY_STRING)
-    // Do not re-encode the path or decode the query
-    const path = decodeURIComponent(url.pathname)
-    const query = decodeURIComponent(url.searchParams.toString())
-
-    const payload = [
-      'connecta:customer-auth:v2',
-      config.method?.toUpperCase?.() ?? 'GET',
-      path,
-      query,
-      String(timestamp),
-      baseData,
-    ].join('\n')
-    data = Buffer.from(payload, 'utf-8').toString('hex');
-  }
-
-  return { data, customSignData, timestamp, version };
-}
-
 
 export async function sigAuthInterceptor(config) {
   // if (['get', 'option'].indexOf(config.method) >= 0 && !config.forceSign) return config
