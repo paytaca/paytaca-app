@@ -63,6 +63,7 @@ export function parseCashbackMessage (message, amountBchUnformatted, amountFiat,
   if (message === 'ALL_LIMITS_REACHED') {
     return $t(
       CASHBACK_LIMIT_MESSAGES.ALL_LIMITS_REACHED,
+      {},
       'Sorry, this transaction did not qualify for a cashback as it exceeds limits set by the campaign.'
     )
   } else if (!CASHBACK_LIMIT_MESSAGES[message]) {

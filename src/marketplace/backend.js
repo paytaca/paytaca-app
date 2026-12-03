@@ -47,11 +47,9 @@ function isMarketplaceRequest(config) {
 export function constructSignData(config, version) {
   let baseData = config.data
   let timestamp = Date.now()
-  if (typeof baseData !== 'string') {
-    try {
-      baseData = JSON.stringify(baseData)
-    } catch(error) {}
-  }
+  try {
+    baseData = JSON.stringify(baseData)
+  } catch(error) {}
 
   let customSignData
   if (config.signData) {
@@ -63,16 +61,20 @@ export function constructSignData(config, version) {
 
   let data = Buffer.from(`${baseData}${timestamp}`, 'utf-8').toString('hex')
   if (version === 'v2') {
-    const uri = axios.getUri(config)
-    const queryIndex = uri.indexOf('?')
-    const rawQuery = queryIndex === -1 ? '' : uri.slice(queryIndex + 1)
-    const pathname = decodeURIComponent(new URL(uri).pathname)
+    const url = new URL(axios.getUri(config));
+
+    // Backend contract
+    // - path is percent-decoded (Django request.path)
+    // - query is raw wire bytes (request QUERY_STRING)
+    // Do not re-encode the path or decode the query
+    const path = decodeURIComponent(url.pathname)
+    const query = decodeURIComponent(url.searchParams.toString())
 
     const payload = [
       'connecta:customer-auth:v2',
       config.method?.toUpperCase?.() ?? 'GET',
-      pathname,
-      rawQuery,
+      path,
+      query,
       String(timestamp),
       baseData,
     ].join('\n')
