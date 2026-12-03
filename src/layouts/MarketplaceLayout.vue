@@ -228,8 +228,8 @@ export default {
               console.error(error)
               return $store.dispatch('marketplace/updateCustomerVerifyingPubkey')
             })
-            await $store.dispatch('marketplace/refetchCustomerData');
           }
+          await $store.dispatch('marketplace/refetchCustomerData');
 
           loadAppMsg.value = 'Updating address'
           await $store.dispatch('marketplace/refetchCustomerLocations')?.catch(console.error)
