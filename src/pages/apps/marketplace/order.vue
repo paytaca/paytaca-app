@@ -85,13 +85,13 @@
           <template v-slot:bottom>
             <div v-if="order?.isStorePickup && order?.isReadyForPickup">
               <q-btn
-                v-if="storefront?.location?.gmapsDirectionUrl"
+                v-if="directionsUrl"
                 padding="xs sm"
                 no-caps
                 target="_blank"
                 color="pt-primary1"
                 class="float-right q-mt-sm q-mx-sm"
-                :href="storefront?.location?.gmapsDirectionUrl"
+                :href="directionsUrl"
               >
                 <q-icon name="directions" size="1.1em" class="q-mr-xs"/>
                 <span>Directions</span>
@@ -282,7 +282,7 @@
                 <q-menu class="pt-card-2 text-bow" :class="getDarkModeClass(darkMode)">
                   <q-item
                     clickable v-close-popup
-                    :href="`tel:${order?.assignedStaff?.phoneNumber}`"
+                    :href="staffPhoneHref"
                   >
                     <q-item-section>
                       <q-item-label caption>Staff</q-item-label>
@@ -291,7 +291,7 @@
                   </q-item>
                   <q-item
                     clickable v-close-popup
-                    :href="`tel:${order?.assignedStaff?.phoneNumber}`"
+                    :href="storePhoneHref"
                   >
                     <q-item-section>
                       <q-item-label caption>Shop</q-item-label>
@@ -301,12 +301,12 @@
                 </q-menu>
               </q-btn>
               <q-btn
-                v-else-if="order?.assignedStaff?.phoneNumber || storefront?.phoneNumber"
+                v-else-if="staffPhoneHref || storePhoneHref"
                 flat
                 padding="sm"
                 icon="phone"
                 class="float-right"
-                :href="`tel:${order?.assignedStaff?.phoneNumber || storefront?.phoneNumber}`"
+                :href="staffPhoneHref || storePhoneHref"
               >
               </q-btn>
               <div class="row items-start no-wrap">
@@ -350,13 +350,13 @@
                 <div>{{ storefront?.location?.formatted }}</div>
               </div>
               <q-btn
-                v-if="storefront?.location?.gmapsDirectionUrl"
+                v-if="directionsUrl"
                 flat
                 padding="sm"
                 icon="directions"
                 target="_blank"
                 @click.stop
-                :href="storefront?.location?.gmapsDirectionUrl"
+                :href="directionsUrl"
               />
             </div>
           </q-card>
@@ -413,12 +413,12 @@
                 <img :src="riderLocationPin" style="height:1.9rem;" class="q-mb-xs q-mr-xs"/>
                 <div class="q-space">
                   <q-btn
-                    v-if="delivery?.rider?.id && delivery?.rider?.phoneNumber"
+                    v-if="delivery?.rider?.id && riderPhoneHref"
                     flat
                     padding="sm"
                     icon="phone"
                     class="float-right"
-                    :href="`tel:${delivery?.rider?.phoneNumber}`"
+                    :href="riderPhoneHref"
                   />
                   <div class="text-subtitle2 text-weight-medium">
                     Rider
@@ -749,6 +749,7 @@ import OrderDisputeFormDialog from 'src/components/marketplace/order/OrderDisput
 import { loadWallet, Wallet } from 'src/wallet'
 import { TransactionListener, asyncSleep } from 'src/wallet/transaction-listener'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { safeHref } from 'src/utils/encoding'
 import { getChangeAddress as getFreshChangeAddress } from 'src/utils/send-page-utils'
 
 import customerLocationPin from 'src/assets/marketplace/customer_map_marker.png'
@@ -926,6 +927,11 @@ function fetchStorefront() {
       return response
     })
 }
+
+const directionsUrl = computed(() => safeHref(storefront.value?.location?.gmapsDirectionUrl))
+const staffPhoneHref = computed(() => safeHref(`tel:${order.value?.assignedStaff?.phoneNumber || ''}`))
+const storePhoneHref = computed(() => safeHref(`tel:${storefront.value?.phoneNumber || ''}`))
+const riderPhoneHref = computed(() => safeHref(`tel:${delivery.value?.rider?.phoneNumber || ''}`))
 
 const trackRiderInterval = ref(null)
 function stopTrackRider () {
