@@ -1867,7 +1867,11 @@ export default {
       // slow server must never hold up the restore. Each batch is bounded and
       // swallows its own errors, so nothing rejects in the background.
       for (let i = 0; i < walletInfo.length; i++) {
-        this.subscribeRestoreAddressRange(walletTypes[i].wallet, walletInfo[i].lastAddressIndex)
+        this.subscribeRestoreAddressRange(
+          walletTypes[i].wallet,
+          walletInfo[i].lastAddressIndex,
+          walletTypes[i].type
+        )
       }
 
       return {
@@ -1922,9 +1926,11 @@ export default {
      *
      * @param {Object} networkWallet
      * @param {number} lastAddressIndex
+     * @param {'bch'|'slp'} [walletType]
      */
-    async subscribeRestoreAddressRange (networkWallet, lastAddressIndex) {
+    async subscribeRestoreAddressRange (networkWallet, lastAddressIndex, walletType) {
       const batchSize = 50
+      const walletHash = networkWallet?.walletHash || 'unknown'
       let subscribedAny = false
       for (let start = 0; start <= lastAddressIndex; start += batchSize) {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
@@ -1933,20 +1939,25 @@ export default {
           const responses = Array.isArray(result?.subscriptionResponses)
             ? result.subscriptionResponses
             : []
-          const responseError = responses.find(response => response?.error)?.error
+          const responseError =
+            responses.find(response => response?.error === 'address_already_owned')?.error ||
+            responses.find(response => response?.error)?.error
           const subscriptionError = responseError || result?.error || null
 
-          if (subscriptionError === 'address_already_owned' && !this._addressAlreadyOwnedWarned) {
-            this._addressAlreadyOwnedWarned = true
-            this.$q.notify({
-              type: 'warning',
-              message: this.$t(
-                'AddressAlreadyOwned',
-                {},
-                'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
-              ),
-              timeout: 10000
-            })
+          if (subscriptionError === 'address_already_owned') {
+            if (!this._addressAlreadyOwnedWarned) this._addressAlreadyOwnedWarned = new Set()
+            if (!this._addressAlreadyOwnedWarned.has(walletHash)) {
+              this._addressAlreadyOwnedWarned.add(walletHash)
+              this.$q.notify({
+                type: 'warning',
+                message: this.$t(
+                  'AddressAlreadyOwned',
+                  {},
+                  'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
+                ),
+                timeout: 10000
+              })
+            }
           }
 
           if (!result?.success) {
@@ -1974,10 +1985,29 @@ export default {
 
           // The initial scan can miss history beyond its window. Discover and
           // subscribe it so creating the wallet row does not mask used addresses.
+          let discovery = null
           try {
-            await networkWallet.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
+            discovery = await networkWallet.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
           } catch (discoveryError) {
             console.warn('[Restore] Address discovery failed:', discoveryError)
+          }
+
+          const isActiveNetwork =
+            Boolean(networkWallet.isChipnet) ===
+            Boolean(this.$store.getters['global/isChipnet'])
+          const currentWalletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
+          if (
+            walletType === 'bch' &&
+            isActiveNetwork &&
+            currentWalletHash === walletHash &&
+            discovery?.success === true &&
+            discovery.highestReceivingIndex >= 0
+          ) {
+            try {
+              await this.$store.dispatch('global/loadWalletLastAddressIndex')
+            } catch (indexError) {
+              console.warn('[Restore] Failed to refresh last address index:', indexError)
+            }
           }
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)

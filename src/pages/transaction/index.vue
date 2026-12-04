@@ -1766,21 +1766,25 @@ export default {
         id = vm.selectedAsset.id
       }
       vm.transactionsPageHasNext = false
+      const recoveryWalletType = String(id).startsWith('slp/') ? 'slp' : 'bch'
+      const recoveryWallet = getWalletByNetwork(vm.wallet, recoveryWalletType)
+      const recoveryWalletHash = recoveryWallet?.walletHash || 'unknown'
       try {
         await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+        if (vm._balanceErrorNotified) vm._balanceErrorNotified.clear()
       } catch (error) {
         let subscriptionError = null
         if (error?.response?.status === 404) {
-          const bchWallet = getWalletByNetwork(vm.wallet, 'bch')
-          const walletHash = bchWallet?.walletHash || 'unknown'
           try {
-            const recovery = await recoverWalletOnce(walletHash, async () => {
-              const subscription = await bchWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
+            const recovery = await recoverWalletOnce(recoveryWalletHash, async () => {
+              const subscription = await recoveryWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
               const rawResponses = subscription?.subscriptionResponses
               const responses = Array.isArray(rawResponses)
                 ? rawResponses
                 : (rawResponses?.results || [])
-              const responseError = responses.find(response => response?.error)?.error
+              const responseError =
+                responses.find(response => response?.error === 'address_already_owned')?.error ||
+                responses.find(response => response?.error)?.error
               const subscribedAny = Array.isArray(rawResponses)
                 ? responses.some(response => response?.success === true)
                 : subscription?.success === true
@@ -1790,12 +1794,12 @@ export default {
                 // The v1 address-scan endpoint is a no-op when none of the
                 // scanned addresses have history. Subscribe the first address
                 // explicitly so a brand-new wallet gets a Watchtower wallet row.
-                created = await bchWallet?.getNewAddressSet?.(0)
+                created = await recoveryWallet?.getNewAddressSet?.(0)
                 if (created) {
                   // The initial scan may have missed funded addresses beyond
                   // its window; do not let the new wallet row mask them.
                   try {
-                    await bchWallet?.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
+                    await recoveryWallet?.discoverAddresses?.({ gapLimit: 20, maxScans: 200 })
                   } catch (discoveryError) {
                     console.warn('[Balance] Address discovery failed:', discoveryError)
                   }
@@ -1811,6 +1815,7 @@ export default {
             if (recovery?.success === true) {
               try {
                 await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                if (vm._balanceErrorNotified) vm._balanceErrorNotified.clear()
                 return
               } catch (retryError) {
                 console.warn('[Balance] Retry after subscription failed:', retryError)
@@ -1830,11 +1835,17 @@ export default {
             'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history cannot be indexed until those addresses are released.'
           )
           : vm.$t('UnableToGetBalance', {}, 'Unable to get balance from server. Please refresh later.')
-        vm.$q.notify({
-          type: 'error',
-          message,
-          timeout: 10000
-        })
+
+        if (!vm._balanceErrorNotified) vm._balanceErrorNotified = new Set()
+        const notifyKey = `${recoveryWalletHash}:${subscriptionError || 'balance'}`
+        if (!vm._balanceErrorNotified.has(notifyKey)) {
+          vm._balanceErrorNotified.add(notifyKey)
+          vm.$q.notify({
+            type: 'error',
+            message,
+            timeout: 10000
+          })
+        }
       } finally {
         vm.balanceLoaded = true
       }
