@@ -1,3 +1,5 @@
+import axios from 'axios'
+
 /**
  * Centralized in-flight HTTP request manager.
  *
@@ -86,16 +88,19 @@ class RequestManager {
    * @param {import('axios').AxiosInstance} axiosInstance
    */
   attachTo (axiosInstance) {
-    const adapter = axiosInstance.defaults.adapter
-    if (typeof adapter === 'function') {
-      axiosInstance.defaults.adapter = function (config) {
-        const previous = skippableDispatch
-        skippableDispatch = config.skipAbortManager === true
-        try {
-          return adapter.call(this, config)
-        } finally {
-          skippableDispatch = previous
-        }
+    // axios 1.x defaults `defaults.adapter` to an ordered list of names
+    // (`['xhr', 'http', 'fetch']`) and resolves it per dispatch, so unwrap it
+    // here; a bare `typeof adapter === 'function'` check would miss it.
+    const adapter = axios.getAdapter(
+      axiosInstance.defaults.adapter || axios.defaults.adapter
+    )
+    axiosInstance.defaults.adapter = function (config) {
+      const previous = skippableDispatch
+      skippableDispatch = config.skipAbortManager === true
+      try {
+        return adapter(config)
+      } finally {
+        skippableDispatch = previous
       }
     }
   }

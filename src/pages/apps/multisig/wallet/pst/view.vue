@@ -283,15 +283,15 @@
         </q-btn>
         <template v-else-if="canSign && !showActionConfirmationSlider">
           <q-btn
-            v-if="signersWhoCanSign.length === 1 || selectedSigner"
+            v-if="signersWhoCanSign.length === 1"
             color="primary"
             unelevated
             rounded
             class="full-width q-py-md"
-            @click="initiateSignTransaction(selectedSigner || signerWhoCanSign)"
+            @click="initiateSignTransaction(signerWhoCanSign)"
           >
             <q-icon name="draw" class="q-mr-sm"></q-icon>
-            {{ $t('SignAs', {}, 'Sign as') }} {{ (selectedSigner || signerWhoCanSign)?.name }}
+            {{ $t('SignAs', {}, 'Sign as') }} {{ signerWhoCanSign?.name }}
           </q-btn>
           <div v-else class="column items-center q-gutter-y-sm">
             <div class="text-body2 text-center">{{ $t('SelectSignerToSign', {}, 'Select a signer to sign with') }}</div>
@@ -302,7 +302,7 @@
               unelevated
               rounded
               class="full-width q-py-sm"
-              @click="selectedSigner = signer"
+              @click="initiateSignTransaction(signer)"
             >
               <q-icon name="draw" class="q-mr-sm"></q-icon>
               {{ $t('SignAs', {}, 'Sign as') }} {{ signer.name }}
@@ -398,7 +398,6 @@ const route = useRoute()
 const router = useRouter()
 const showActionConfirmationSlider = ref(false)
 const signingInitiatedBy = ref()
-const selectedSigner = ref(null)
 const isBroadcasting = ref(false)
 const broadcastSuccessDialogShown = ref(false)
 const wallet = ref()
@@ -473,9 +472,7 @@ const signerWhoCanSign = computed(() => {
 })
 
 const activeSigner = computed(() => {
-  if (signingInitiatedBy.value) return signingInitiatedBy.value
-  if (selectedSigner.value) return selectedSigner.value
-  return null
+  return signingInitiatedBy.value || null
 })
 
 const tokenCategories = computed(() => {
@@ -727,9 +724,17 @@ const cancelActionConfirmationSlider = () => {
 
 const commitSignTransaction = async () => {
   if (!signingInitiatedBy.value) return
-  await pst.value.sign(signingInitiatedBy.value.xprv)
-  signingInitiatedBy.value = null
-  selectedSigner.value = null
+  try {
+    await pst.value.sign(signingInitiatedBy.value.xprv)
+  } catch (error) {
+    console.error('Error signing transaction:', error)
+    $q.notify({
+      type: 'negative',
+      message: error?.message || $t('FailedToSignTransaction', {}, 'Failed to sign the transaction. Please try again.')
+    })
+  } finally {
+    signingInitiatedBy.value = null
+  }
 }
 
 const showBroadcastSuccessDialog = async (txid) => {
@@ -789,16 +794,15 @@ const broadcastTransaction = async () => {
 
 const onConfirmSliderSwiped = async (reset) => {
   showActionConfirmationSlider.value = false
-  await new Promise((resolve, reject) => {
+  await new Promise((resolve) => {
     $q.dialog({ component: SecurityCheckDialog })
-    .onOk(() => {
+    .onOk(async () => {
       showActionConfirmationSlider.value = false
-      commitSignTransaction()
+      await commitSignTransaction()
       resolve(true)
     })
     .onDismiss(() => {
       signingInitiatedBy.value = null
-      selectedSigner.value = null
       reset?.()
       resolve(false)
     })

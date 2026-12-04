@@ -237,12 +237,13 @@
   </q-dialog>
 </template>
 <script>
-import { backend, signPaytacaCustomerData } from 'src/marketplace/backend'
+import { backend, getPaytacaCustomerWebsocketSignature } from 'src/marketplace/backend'
 import { OrderCallSession } from 'src/marketplace/objects'
 import { useDialogPluginComponent } from 'quasar'
 import { useStore } from 'vuex'
 import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { WebRtcCallManager } from 'src/marketplace/webrtc'
+import { buildAuthenticatedWebsocketUrl } from 'src/marketplace/webrtc/websocket-utils'
 import { AVMedia } from 'vue-audio-visual'
 import { errorParser } from 'src/marketplace/utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
@@ -376,20 +377,15 @@ export default defineComponent({
         constraints: constraints.value,
         signaller: {
           url: async (callId) => {
-            const timestamp = Date.now()
-            const data = Buffer.from(`${timestamp}`).toString('hex')
-            const signResponse = await signPaytacaCustomerData(data)
-            const paytacaCustomerSig = [
-              signResponse.walletHash, timestamp, signResponse.signature
-            ].join(':')
-            const encodedPaytacaCustomerSig = encodeURIComponent(paytacaCustomerSig)
-
             const backendUrl = new URL(backend.defaults.baseURL)
             const host = backendUrl.host
             const scheme = backendUrl.protocol === 'https:' ? 'wss' : 'ws'
-            const url = `${scheme}://${host}/ws/connecta/order-call-signaller/${callId}/?paytaca_customer_sig=${encodedPaytacaCustomerSig}`
+            const baseUrl = `${scheme}://${host}/ws/connecta/order-call-signaller/${callId}/`
 
-            return url
+            return await buildAuthenticatedWebsocketUrl(baseUrl, {
+              backend,
+              getLegacyCustomerSignature: () => getPaytacaCustomerWebsocketSignature(),
+            })
           }
         }
       })
@@ -398,8 +394,9 @@ export default defineComponent({
     function onWebsocketClose(...args) {
       console.log('Websocket closed', ...args)
       if (manager.value?.members?.length) {
-        manager.value?.signaller.connectWs()
         console.log('Connecting signaller websocket')
+        manager.value?.signaller.connectWs()
+          .catch(error => console.error('Failed to reconnect signaller websocket', error))
       }
     }
     watch(() => manager.value?.signaller?._websocket, (newVal, prevVal) => {
@@ -415,7 +412,8 @@ export default defineComponent({
 
       if (!newVal && manager.value?.members?.length) {
         console.log('Reconnecting signaller websocket')
-        manager.value?.signaller.connectWs() 
+        manager.value?.signaller.connectWs()
+          .catch(error => console.error('Failed to reconnect signaller websocket', error))
       }
     })
 
@@ -463,10 +461,16 @@ export default defineComponent({
 
     async function startCall() {
       await initManager()
-      await Promise.all([
-        initWebsocket(),
-        loadLocalStream(),
-      ])
+      try {
+        await Promise.all([
+          initWebsocket(),
+          loadLocalStream(),
+        ])
+      } catch (error) {
+        // Signaller ws auth may be unavailable (e.g. ws-auth-token outage).
+        console.error('Failed to start order call', error)
+        return
+      }
       
       manager.value.joinRoom()
       runSignallerPing()

@@ -5,6 +5,11 @@
 const phrases = {
   static: [
     {
+      CheckYourPaymentDetails: 'Check your payment details',
+      OrderCreationPaymentDetailsReminder: 'Before creating this order, please confirm that your payment methods have the correct account name, account number, and other payment details. If anything is incorrect, update your payment methods before proceeding.',
+      OrderPaymentDetailsReminder: 'Before continuing with this order, please confirm that your payment methods have the correct account name, account number, and other payment details. If anything is incorrect, update your payment methods before proceeding.',
+      PaymentDetailsReminderDoNotShowAgain: 'Do not show this again',
+      ReviewPaymentMethods: 'Review payment methods',
       ID: 'ID',
       View: 'View',
       Edit: 'Edit',
@@ -136,6 +141,7 @@ const phrases = {
       FailedToCreateUnlinkRequest: "Failed to create unlink request",
       FailedToRemoveDevice: "Failed to remove device",
       FailedToSendBch: 'Failed to send BCH',
+      FailedToSignTransaction: 'Failed to sign the transaction. Please try again.',
       FilterSalesReport: "Filter sales report",
       GeneratingRandomSignature: "Generating random signature",
       GasFee: "Gas fee",
@@ -942,6 +948,16 @@ const phrases = {
       SorryFailedToSendBch: 'Sorry, failed to send BCH...',
       RampInvalidAddressErrMsg1: 'You\'ve entered an invalid Refund Address. Please try again.',
       RampInvalidAddressErrMsg2: 'You\'ve entered an invalid Receiving Address. Please try again.',
+      PairNotAvailable: 'This pair is not available right now. Choose another coin.',
+      RampBackendUnreachable: 'Couldn\'t reach our server. Check your internet connection and try again.',
+      RampBalanceInsufficient: 'Wallet balance is not enough',
+      RampConnectionError: 'Couldn\'t connect to the internet. Check your connection and try again.',
+      RampQuoteNetworkError: 'Couldn\'t reach SideShift. Check your internet connection and try again.',
+      RampQuoteUnavailable: 'This amount is outside the allowed range for this pair.',
+      RampServiceUnavailable: 'SideShift is temporarily unavailable. Please try again in a moment.',
+      RampShiftCreationFailed: 'Our server couldn\'t create the exchange order. Please try again.',
+      RampTooManyRequests: 'Too many requests. Please wait a moment and try again.',
+      RampWalletUnavailable: 'Could not access your wallet. Please try again.',
       DepositAmount: 'Deposit Amount',
       ReceivingAmount: 'Receiving Amount',
       DateCompleted: 'Date Completed',
@@ -1245,6 +1261,10 @@ const phrases = {
       RemoveImage: "Remove image",
       ReplaceImage: "Replace image",
       SelectImage: "Select image",
+      SelectPhoto: "Select photo",
+      TakePicture: "Take picture",
+      UnableToAccessPhotoSelector: "Unable to access photo selector",
+      UnsupportedImageFormat: "That image couldn't be processed. Please choose a JPEG or PNG photo.",
       FirstName: "First name",
       LastName: "Last name",
       PhoneNumber: "Phone Number",
@@ -2430,6 +2450,94 @@ const phrases = {
       CreateAPIKeyDescription: 'Create an API key to use Paytaca AI <br> in any coding agent.',
       CreateSessionDescription: 'Purchase a session to use Paytaca AI <br> models in any coding agent.',
       DescribeImagePlaceholder: 'Describe the image you want to generate...'
+    },
+    // =========================
+    //   Paytaca Elite Program
+    // =========================
+    {
+      PaytacaEliteProgram: 'Paytaca Elite Program',
+      EliteCheckingEligibility: 'Checking elite eligibility…',
+      EliteEarningDescription: "You're earning LIFT cashbacks on every eligible OTC and marketplace purchase.",
+      EliteCashbackThisMonth: 'Cashback this month',
+      EliteTransactionsThisMonth: 'Transactions this month',
+      EliteTransactionThisMonth: 'Transaction this month',
+      EliteOnHoldNotice: 'Your Elite Program is on hold while we review your account. No cashbacks will be provided while it is on hold.',
+      EliteLockedPromise: "Start earning LIFT cashbacks when you transact at Paytaca's verified merchants.",
+      ElitePausedPromise: "Get back to earning LIFT cashbacks when you transact at Paytaca's verified merchants.",
+      EliteEnrollmentSuccessTitle: "Congratulations! You're now eligible!",
+      EliteEnrollmentSuccessDescription: "You can now earn LIFT cashbacks when you transact at Paytaca's verified merchants.",
+      EliteViewProgram: 'View Elite Program',
+      EliteProgramLoadingError: 'Unable to load your elite program status. Please try again later.',
+      EliteLookupKeyRejected: 'Watchtower rejected the new lookup key. Please try again later or contact Paytaca.',
+      EliteJoinError: 'Unable to join the Elite Program. Please try again later.',
+      EliteLookupKeyStillExists: 'A lookup key still exists for this wallet. Please try again later.',
+      EliteReconnectError: 'Unable to reconnect the Elite Program. Please try again later.',
+      EliteLookupKeyExists: 'A lookup key already exists for this wallet. Contact Paytaca to have it revoked.',
+      EliteProgramDataError: 'Failed to load Elite program data. Please try again later.',
+      EliteThresholdsLoadError: 'Unable to load balance thresholds.',
+      EliteViewMonthlyHistory: 'View Monthly History',
+      EliteFindMerchants: 'Find merchants on the map',
+      EliteRateFallbackNotice: 'Live exchange rates are unavailable right now, so some amounts are shown in Philippine pesos (PHP).',
+      CapResetsAtUtc: 'Resets {utc}',
+      CapResetsAt: 'Resets {utc} ({local})',
+      EliteTotalEligibleTransactions: 'Total eligible transactions',
+      EliteTotalEligibleTransaction: 'Total eligible transaction',
+      EliteTotalTopUpTransactions: 'Total top-up transactions',
+      EliteTotalTopUpTransaction: 'Total top-up transaction',
+      EliteTotalCashbackValue: 'Total cashback value',
+      EliteTotalBCHTopUps: 'Total BCH top-ups',
+      EliteTotalLIFTCashback: 'Total LIFT cashback',
+      EliteTotalLIFTTopUps: 'Total LIFT top-ups',
+      EliteHistoryLoadError: 'Failed to load Elite history. Please try again later.',
+      EliteMonthlyHistoryDescription: 'Months with no recorded transactions or cashback are shown as 0.',
+      EliteMonthlyHistoryLoadError: 'Unable to load monthly history.',
+      EliteNoMonthlyHistory: 'No monthly history yet',
+      EliteNoMonthlyHistoryDescription: 'Your monthly cashback and transaction totals will appear here.',
+      InsufficientWalletBalance: 'Insufficient Wallet Balance',
+      EliteNotEligible: 'Oops! You are not yet eligible for the Paytaca Elite Program.',
+      EliteBelowThreshold: 'Oops! Your wallet balances fell below the threshold. Restore them to resume earning cashbacks.',
+      EliteUnlockRequirement: 'To unlock, your wallet needs:',
+      EliteCurrentVsRequirement: 'Current vs. requirement:',
+      ReconnectEliteProgram: 'Reconnect Elite Program',
+      EliteReconnectDescription: "This wallet's connection to the Elite Program is out of date. Reconnecting creates a new secure link so your balances can be checked again. Your balances and history are not affected.",
+      EliteNoEligibleTransactions: 'No eligible transactions yet',
+      EliteNoEligibleTransactionsDescription: 'Your LIFT cashbacks from eligible OTC and marketplace purchases will appear here.',
+      EliteNoTopUps: 'No top-ups yet',
+      EliteNoTopUpsDescription: 'Your BCH and LIFT top-ups that qualify for the program will appear here.',
+      EliteNoEligibleTransactionsThisMonth: 'No eligible transactions this month',
+      EliteNoEligibleTransactionsThisMonthDescription: 'Your LIFT cashbacks from eligible OTC and marketplace purchases this month will appear here.',
+      EliteNoTopUpsThisMonth: 'No top-ups this month',
+      EliteNoTopUpsThisMonthDescription: 'Your BCH and LIFT top-ups that qualify for the program this month will appear here.',
+      WelcomeToPaytacaEliteProgram: 'Welcome to the Paytaca Elite Program',
+      EliteProgramIntro: "The Paytaca Elite Program seeks to acknowledge and motivate Paytaca's most active users.",
+      EliteMerchantCashbackHelp: 'Every merchant transaction, whether an over-the-counter purchase or a Marketplace order, earns LIFT token cashback.',
+      EliteProgramOverview: 'Elite Program Overview',
+      EliteOverviewHelp: 'The overview displays the LIFT cashback you have received, the number of eligible transactions, and your cashback limit. These figures are calculated monthly and reset at the beginning of each month.',
+      PreviousMonthsHistory: 'Previous Months History',
+      PreviousMonthsHistoryHelp: 'To view your previous monthly details, press the View Monthly History button. This will show your eligible transactions, LIFT cashback received, and the corresponding fiat value for each month.',
+      EliteBalanceRequirementsHelp: 'You can see the LIFT and BCH balance needed to maintain the Paytaca Elite Program and the current balances of your wallet.',
+      EliteBalanceCheckHelp: 'Balance checks are done every 7 days. If either of your balances falls under the threshold, your status will be paused.',
+      FindPaytacaMerchants: 'Find Paytaca Merchants',
+      FindPaytacaMerchantsHelp: 'Pressing this button will take you to the Paytaca Map, where you can find nearby Paytaca merchants and transact with them.',
+      EliteEligibleTransactionsHelp: 'Your 5 most recent eligible transactions from this month are shown here. Use View All to see your complete transaction history.',
+      EliteTopUpsHelp: 'Your 5 most recent wallet top-ups from this month are shown here. Use View All to see your complete top-up history.',
+      EliteProgramRecognition: 'The program aims to recognize and incentivize highly engaged Paytaca users by rewarding merchant engagements with LIFT token cashbacks.',
+      EliteProgramJoinHelp: 'To join the program, your wallet must first have the necessary BCH and LIFT balances.'
+    },
+    // Quick actions, address book, cauldron
+    {
+      QuickActions: 'Quick Actions',
+      AddToAddressBook: 'Add to Address Book',
+      ViewOnCauldron: 'View on Cauldron'
+    },
+    // App pinning
+    {
+      DropToUnpin: 'Drop here to unpin',
+      NoAppsFound: 'No apps found',
+      // "Pin" is already taken by the Personal Identification Number, so the
+      // pin action uses its own key with the same English label.
+      PinAction: 'Pin',
+      Unpin: 'Unpin'
     }
   ],
   dynamic: [
@@ -2691,8 +2799,11 @@ const phrases = {
       Upload: 'Upload',
       UploadPartialSignatureToCoordinationServer: 'Upload partial signature to coordination server',
       UploadPartialSignatureToCoordinationServerHint: 'Upload your signature to the coordination server',
+      UploadProposalAlreadyUploaded: 'This proposal is already on the coordination server.',
+      UploadProposalRequiresDeviceSigner: "Disabled: Import at least one signer's wallet on this device to enable upload. A signer is required to authenticate the upload.",
       UploadProposalToCoordinatorServer: 'Upload proposal to coordinator server',
       UploadProposalToCoordinatorServerHint: 'Upload the transaction proposal to the coordination server',
+      UploadProposalWalletNotUploaded: 'Upload this multisig wallet to the coordination server first.',
       UploadToCoordinatorServer: 'Upload to coordinator server',
       UploadWalletToServerDescription: 'Upload wallet configuration to coordination server',
       WalletConnectReservedFunds: 'WalletConnect reserved funds',
@@ -3177,6 +3288,16 @@ const phrases = {
       OwnershipTransferred: 'Ownership transferred to {name}',
       RemoveMemberConfirm: 'Remove {name} from this group? They will no longer be able to read or send messages.',
       TransferOwnershipConfirm: 'Transfer group ownership to {name}? You will become a regular member.',
+    },
+    // ===== Paytaca Elite Program (dynamic) =====
+    {
+      EliteShortfall: '{amount} short',
+      EliteCountThisMonth: '{count} this month'
+    },
+    // ===== Ramp (dynamic) =====
+    {
+      RampMinimumAmount: 'Minimum {amount} {coin}',
+      RampMaximumAmount: 'Maximum {amount} {coin}'
     }
   ]
 }

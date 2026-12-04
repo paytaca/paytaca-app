@@ -376,7 +376,7 @@
             </div>
           </q-banner>
           <q-banner v-if="cashback?.parsedMessage" rounded class="bg-grad q-mb-md">
-            <span v-html="cashback?.parsedMessage"></span>
+            <span v-html="$sanitizeHtml(cashback?.parsedMessage)"></span>
           </q-banner>
           <div class="row items-center q-my-sm">
             <div>{{ $t('PaymentMethod') }}</div>

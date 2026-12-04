@@ -280,7 +280,12 @@ import {
   SigningSerializationTypeBch,
   readBytes,
   binsAreEqual,
-  utf8ToBin
+  utf8ToBin,
+  decodeHdPrivateKey,
+  decodeHdPublicKey,
+  deriveHdPathRelative,
+  base64ToBin,
+  binToUtf8
 } from 'bitauth-libauth-v3'
 import Big from 'big.js'
 import { createTemplate } from './template.js'

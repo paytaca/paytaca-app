@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { escapeHtml, iconSrc } from '../src/utils/encoding.js'
+import { escapeHtml, iconSrc, safeHref } from '../src/utils/encoding.js'
 
 describe('escapeHtml', () => {
   it('escapes every HTML metacharacter', () => {
@@ -57,5 +57,40 @@ describe('iconSrc', () => {
     assert.equal(iconSrc(null), '')
     assert.equal(iconSrc(undefined), '')
     assert.equal(iconSrc({}), '')
+  })
+})
+
+describe('safeHref', () => {
+  it('keeps absolute URLs with allowed schemes', () => {
+    assert.equal(safeHref('https://example.com/x?a=1'), 'https://example.com/x?a=1')
+    assert.equal(safeHref('http://example.com'), 'http://example.com/')
+    assert.equal(safeHref('tel:+63 912 345 6789'), 'tel:+63 912 345 6789')
+    assert.equal(safeHref('mailto:a@b.com'), 'mailto:a@b.com')
+  })
+
+  it('rejects schemes that could execute', () => {
+    for (const value of [
+      'javascript:alert(1)',
+      'JaVaScRiPt:alert(1)',
+      '  javascript:alert(1)  ',
+      'java\tscript:alert(1)',
+      'java\nscript:alert(1)',
+      '\u0000javascript:alert(1)',
+      'vbscript:msgbox(1)',
+      'data:text/html,<script>alert(1)</script>',
+    ]) {
+      assert.equal(safeHref(value), '', value)
+    }
+  })
+
+  it('rejects relative, malformed and empty values', () => {
+    for (const value of ['', '   ', '//evil.com', 'www.example.com', 'tel:', 'mailto:', null, undefined]) {
+      assert.equal(safeHref(value), '', String(value))
+    }
+  })
+
+  it('honours a custom allowlist', () => {
+    assert.equal(safeHref('tel:+1', ['http:', 'https:']), '')
+    assert.equal(safeHref('https://example.com', ['https:']), 'https://example.com/')
   })
 })
