@@ -1,6 +1,6 @@
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 
-const balanceFetchMap = { /** `${id}:${walletHash}`: Promise */ }
+const balanceFetchMap = { /** `${id}:${walletHash}:${network}`: Promise */ }
 
 function getAssetWalletType (id) {
   // BCH and CashToken balances are both scoped to the BCH wallet; SLP has its
@@ -12,7 +12,10 @@ function getCurrentWalletHash (store, walletType) {
   return store?.getters?.['global/getWallet']?.(walletType)?.walletHash || null
 }
 
-function isCurrentWallet (store, walletType, walletHash) {
+function isCurrentWallet (store, walletType, walletHash, network) {
+  if (Boolean(store?.getters?.['global/isChipnet']) !== (network === 'chipnet')) {
+    return false
+  }
   if (!walletHash || walletHash === 'unknown') return true
   const currentHash = getCurrentWalletHash(store, walletType)
   // Fail closed once a wallet hash was captured: a missing current hash means
@@ -22,25 +25,28 @@ function isCurrentWallet (store, walletType, walletHash) {
 
 export async function updateAssetBalanceOnLoad(id, wallet, store) {
   const walletType = getAssetWalletType(id)
-  const walletHash = getWalletByNetwork(wallet, walletType)?.walletHash || 'unknown'
-  const key = `${id}:${walletHash}`
+  const networkWallet = getWalletByNetwork(wallet, walletType)
+  const walletHash = networkWallet?.walletHash || 'unknown'
+  const network = networkWallet?.isChipnet ? 'chipnet' : 'mainnet'
+  const key = `${id}:${walletHash}:${network}`
   if (!balanceFetchMap[key]) {
     balanceFetchMap[key] = _updateAssetBalanceOnLoad(id, wallet, store, {
       walletType,
-      walletHash
+      walletHash,
+      network
     }).finally(() => delete balanceFetchMap[key])
   }
   return balanceFetchMap[key]
 }
 
-async function _updateAssetBalanceOnLoad (id, wallet, store, { walletType, walletHash }) {
+async function _updateAssetBalanceOnLoad (id, wallet, store, { walletType, walletHash, network }) {
   const tokenId = id.split('/')[1]
   const updateAssetBalance = 'assets/updateAssetBalance'
   const commit = (data) => {
-    // A wallet switch/import can happen while the previous wallet's balance
-    // request is still in flight. Never let that late response overwrite the
-    // newly active wallet's balance.
-    if (!isCurrentWallet(store, walletType, walletHash)) return
+    // A wallet/network switch can happen while the previous balance request is
+    // still in flight. Never let that late response overwrite the newly active
+    // wallet's balance.
+    if (!isCurrentWallet(store, walletType, walletHash, network)) return
     store.commit(updateAssetBalance, data)
   }
 

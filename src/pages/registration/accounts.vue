@@ -1936,9 +1936,10 @@ export default {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
         try {
           const result = await networkWallet.scanAddresses({ startIndex: start, count })
-          const responses = Array.isArray(result?.subscriptionResponses)
-            ? result.subscriptionResponses
-            : []
+          const rawResponses = result?.subscriptionResponses
+          const responses = Array.isArray(rawResponses)
+            ? rawResponses
+            : (Array.isArray(rawResponses?.results) ? rawResponses.results : [])
           const responseError =
             responses.find(response => response?.error === 'address_already_owned')?.error ||
             responses.find(response => response?.error)?.error
@@ -1948,15 +1949,17 @@ export default {
             if (!this._addressAlreadyOwnedWarned) this._addressAlreadyOwnedWarned = new Set()
             if (!this._addressAlreadyOwnedWarned.has(walletHash)) {
               this._addressAlreadyOwnedWarned.add(walletHash)
-              this.$q.notify({
-                type: 'warning',
-                message: this.$t(
-                  'AddressAlreadyOwned',
-                  {},
-                  'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
-                ),
-                timeout: 10000
-              })
+              if (!this._unmounted) {
+                this.$q.notify({
+                  type: 'warning',
+                  message: this.$t(
+                    'AddressAlreadyOwned',
+                    {},
+                    'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
+                  ),
+                  timeout: 10000
+                })
+              }
             }
           }
 
@@ -3271,6 +3274,7 @@ export default {
     }
   },
   beforeUnmount () {
+    this._unmounted = true
     // Drop the seed phrase and backup phrase references so they can be garbage collected
     this.mnemonic = ''
     this.seedPhraseBackup = null
