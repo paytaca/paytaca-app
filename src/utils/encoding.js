@@ -49,6 +49,27 @@ export function iconSrc (icon) {
   return ''
 }
 
+const SAFE_HREF_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:']
+
+export function safeHref (value, allowedProtocols = SAFE_HREF_PROTOCOLS) {
+  if (value == null) return ''
+  const raw = String(value).trim()
+  if (!raw) return ''
+
+  let parsed
+  try {
+    parsed = new URL(raw)
+  } catch {
+    return ''
+  }
+
+  if (!allowedProtocols.includes(parsed.protocol)) return ''
+  const rest = raw.slice(parsed.protocol.length).replace(/^\/+/, '').trim()
+  if (!rest) return ''
+
+  return parsed.href
+}
+
 export function hexToBytes(hex) {
   const bytes = new Uint8Array(hex.length / 2)
   for (let i = 0; i < hex.length; i += 2) {
