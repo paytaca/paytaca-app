@@ -491,6 +491,19 @@ import { convertIpfsUrl } from 'src/wallet/cashtokens'
 
 const INITIAL_VISIBLE_TOKEN_COUNT = 3
 
+const walletRecoveryMap = new Map()
+
+function recoverWalletOnce (walletHash, task) {
+  if (!walletHash || walletHash === 'unknown') return task()
+  if (!walletRecoveryMap.has(walletHash)) {
+    walletRecoveryMap.set(
+      walletHash,
+      task().finally(() => walletRecoveryMap.delete(walletHash))
+    )
+  }
+  return walletRecoveryMap.get(walletHash)
+}
+
 export default {
   name: 'Transaction-page',
   components: {
@@ -1758,25 +1771,52 @@ export default {
       } catch (error) {
         let subscriptionError = null
         if (error?.response?.status === 404) {
+          const bchWallet = getWalletByNetwork(vm.wallet, 'bch')
+          const walletHash = bchWallet?.walletHash || 'unknown'
           try {
-            const bchWallet = getWalletByNetwork(vm.wallet, 'bch')
-            const subscription = await bchWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
-            const responses = Array.isArray(subscription?.subscriptionResponses)
-              ? subscription.subscriptionResponses
-              : []
-            const subscribedAny = responses.some(response => response?.success === true)
-            let created = null
-            if (subscription?.success === true && !subscribedAny) {
-              // The v1 address-scan endpoint is a no-op when none of the
-              // scanned addresses have history. Subscribe the first address
-              // explicitly so a brand-new wallet gets a Watchtower wallet row.
-              created = await bchWallet?.getNewAddressSet?.(0)
+            const recovery = await recoverWalletOnce(walletHash, async () => {
+              const subscription = await bchWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
+              const rawResponses = subscription?.subscriptionResponses
+              const responses = Array.isArray(rawResponses)
+                ? rawResponses
+                : (rawResponses?.results || [])
+              const responseError = responses.find(response => response?.error)?.error
+              const subscribedAny = Array.isArray(rawResponses)
+                ? responses.some(response => response?.success === true)
+                : subscription?.success === true
+
+              let created = null
+              if (subscription?.success === true && !subscribedAny) {
+                // The v1 address-scan endpoint is a no-op when none of the
+                // scanned addresses have history. Subscribe the first address
+                // explicitly so a brand-new wallet gets a Watchtower wallet row.
+                created = await bchWallet?.getNewAddressSet?.(0)
+                if (created) {
+                  // The initial scan may have missed funded addresses beyond
+                  // its window; do not let the new wallet row mask them.
+                  try {
+                    await bchWallet?.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
+                  } catch (discoveryError) {
+                    console.warn('[Balance] Address discovery failed:', discoveryError)
+                  }
+                }
+              }
+
+              return {
+                success: subscription?.success === true && (subscribedAny || Boolean(created)),
+                error: responseError || subscription?.error || null
+              }
+            })
+
+            if (recovery?.success === true) {
+              try {
+                await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                return
+              } catch (retryError) {
+                console.warn('[Balance] Retry after subscription failed:', retryError)
+              }
             }
-            if (subscription?.success === true && (subscribedAny || created)) {
-              await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
-              return
-            }
-            subscriptionError = subscription?.error || null
+            subscriptionError = recovery?.error || null
           } catch (subscriptionFailure) {
             console.warn('[Balance] Re-subscribe/retry failed:', subscriptionFailure)
           }

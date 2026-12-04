@@ -3,6 +3,8 @@ import { getWalletByNetwork } from 'src/wallet/chipnet'
 const balanceFetchMap = { /** `${id}:${walletHash}`: Promise */ }
 
 function getAssetWalletType (id) {
+  // BCH and CashToken balances are both scoped to the BCH wallet; SLP has its
+  // own wallet hash.
   return String(id).startsWith('slp/') ? 'slp' : 'bch'
 }
 
@@ -13,7 +15,9 @@ function getCurrentWalletHash (store, walletType) {
 function isCurrentWallet (store, walletType, walletHash) {
   if (!walletHash || walletHash === 'unknown') return true
   const currentHash = getCurrentWalletHash(store, walletType)
-  return !currentHash || currentHash === walletHash
+  // Fail closed once a wallet hash was captured: a missing current hash means
+  // the store is between wallet states, so a late response must not be applied.
+  return Boolean(currentHash) && currentHash === walletHash
 }
 
 export async function updateAssetBalanceOnLoad(id, wallet, store) {

@@ -1930,26 +1930,30 @@ export default {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
         try {
           const result = await networkWallet.scanAddresses({ startIndex: start, count })
-          if (!result?.success) {
-            console.warn('[Restore] Address subscription failed:', result?.error)
-            if (result?.error === 'address_already_owned' && !this._addressAlreadyOwnedWarned) {
-              this._addressAlreadyOwnedWarned = true
-              this.$q.notify({
-                type: 'warning',
-                message: this.$t(
-                  'AddressAlreadyOwned',
-                  {},
-                  'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
-                ),
-                timeout: 10000
-              })
-            }
-            return
-          }
-
           const responses = Array.isArray(result?.subscriptionResponses)
             ? result.subscriptionResponses
             : []
+          const responseError = responses.find(response => response?.error)?.error
+          const subscriptionError = responseError || result?.error || null
+
+          if (subscriptionError === 'address_already_owned' && !this._addressAlreadyOwnedWarned) {
+            this._addressAlreadyOwnedWarned = true
+            this.$q.notify({
+              type: 'warning',
+              message: this.$t(
+                'AddressAlreadyOwned',
+                {},
+                'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
+              ),
+              timeout: 10000
+            })
+          }
+
+          if (!result?.success) {
+            console.warn('[Restore] Address subscription failed:', subscriptionError)
+            return
+          }
+
           if (responses.some(response => response?.success === true)) subscribedAny = true
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)
@@ -1963,7 +1967,18 @@ export default {
       if (!subscribedAny) {
         try {
           const created = await networkWallet.getNewAddressSet?.(lastAddressIndex)
-          if (!created) console.warn('[Restore] Address subscription failed: no wallet row created')
+          if (!created) {
+            console.warn('[Restore] Address subscription failed: no wallet row created')
+            return
+          }
+
+          // The initial scan can miss history beyond its window. Discover and
+          // subscribe it so creating the wallet row does not mask used addresses.
+          try {
+            await networkWallet.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
+          } catch (discoveryError) {
+            console.warn('[Restore] Address discovery failed:', discoveryError)
+          }
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)
         }
