@@ -1932,6 +1932,7 @@ export default {
       const batchSize = 50
       const walletHash = networkWallet?.walletHash || 'unknown'
       let subscribedAny = false
+      let scanFailed = false
       for (let start = 0; start <= lastAddressIndex; start += batchSize) {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
         try {
@@ -1943,7 +1944,12 @@ export default {
           const responseError =
             responses.find(response => response?.error === 'address_already_owned')?.error ||
             responses.find(response => response?.error)?.error
-          const subscriptionError = responseError || result?.error || null
+          const subscriptionError =
+            responseError ||
+            result?.error?.response?.data?.error ||
+            result?.error?.message ||
+            result?.error ||
+            null
 
           if (subscriptionError === 'address_already_owned') {
             if (!this._addressAlreadyOwnedWarned) this._addressAlreadyOwnedWarned = new Set()
@@ -1965,20 +1971,23 @@ export default {
 
           if (!result?.success) {
             console.warn('[Restore] Address subscription failed:', subscriptionError)
-            return
+            scanFailed = true
+            break
           }
 
           if (responses.some(response => response?.success === true)) subscribedAny = true
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)
-          return
+          scanFailed = true
+          break
         }
       }
 
       // v1 address-scan only subscribes address sets up to the highest one with
       // history. A brand-new wallet has none, so explicitly subscribe its
-      // current address to create the Watchtower wallet row.
-      if (!subscribedAny) {
+      // current address to create the Watchtower wallet row. A partially failed
+      // scan also needs the fallback so higher addresses are not skipped.
+      if (!subscribedAny || scanFailed) {
         try {
           const created = await networkWallet.getNewAddressSet?.(lastAddressIndex)
           if (!created) {
@@ -1993,6 +2002,23 @@ export default {
             discovery = await networkWallet.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
           } catch (discoveryError) {
             console.warn('[Restore] Address discovery failed:', discoveryError)
+          }
+
+          if (discovery?.hitScanLimit === true && !this._unmounted) {
+            this.$q.notify({
+              type: 'warning',
+              message: this.$t(
+                'ExhaustiveScanIncomplete',
+                {
+                  scanned: discovery.scanned,
+                  total:
+                    (discovery.discoveredReceiving?.length || 0) +
+                    (discovery.discoveredChange?.length || 0)
+                },
+                'Address discovery reached its scan limit. Some addresses may still be unscanned.'
+              ),
+              timeout: 10000
+            })
           }
 
           const isActiveNetwork =

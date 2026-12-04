@@ -460,6 +460,7 @@ import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
 import { getBackendWsUrl, backend } from 'src/exchange/backend'
 import { WebSocketManager } from 'src/exchange/websocket/manager'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { withTimeout } from 'src/utils/async-utils'
 import { debounce } from 'quasar'
 import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
@@ -1773,9 +1774,11 @@ export default {
       const recoveryKey = recoveryWalletHash === 'unknown'
         ? null
         : `${recoveryWalletHash}:${recoveryNetwork}`
+      const storedRecoveryWallet =
+        vm.$store.getters['global/getWallet']?.(recoveryWalletType)
       const recoveryLastAddressIndex = Math.max(
         0,
-        Number(vm.$store.getters['global/getLastAddressIndex'](recoveryWalletType)) || 0
+        Number(storedRecoveryWallet?.lastAddressIndex) || 0
       )
       try {
         await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
@@ -1783,7 +1786,7 @@ export default {
         let subscriptionError = null
         if (error?.response?.status === 404) {
           try {
-            const recovery = await recoverWalletOnce(recoveryKey, async () => {
+            const recovery = await withTimeout(recoverWalletOnce(recoveryKey, async () => {
               const subscription = await recoveryWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
               const rawResponses = subscription?.subscriptionResponses
               const responses = Array.isArray(rawResponses)
@@ -1797,6 +1800,7 @@ export default {
                 : subscription?.success === true
 
               let created = null
+              let discovery = null
               if (subscription?.success === true && !subscribedAny) {
                 // The v1 address-scan endpoint is a no-op when none of the
                 // scanned addresses have history. Subscribe the wallet's
@@ -1814,7 +1818,7 @@ export default {
                   Math.min(recoveryLastAddressIndex + 1, 500)
                 )
                 try {
-                  await recoveryWallet?.discoverAddresses?.({
+                  discovery = await recoveryWallet?.discoverAddresses?.({
                     gapLimit: recoveryGapLimit,
                     maxScans: Math.max(200, recoveryGapLimit + 20)
                   })
@@ -1825,13 +1829,42 @@ export default {
 
               return {
                 success: subscription?.success === true && (subscribedAny || Boolean(created)),
-                error: responseError || subscription?.error || null
+                error:
+                  responseError ||
+                  subscription?.error?.response?.data?.error ||
+                  subscription?.error?.message ||
+                  subscription?.error ||
+                  null,
+                incomplete:
+                  recoveryLastAddressIndex > 500 ||
+                  discovery?.hitScanLimit === true,
+                scanned: discovery?.scanned || null,
+                discovered: discovery
+                  ? (discovery.discoveredReceiving?.length || 0) +
+                    (discovery.discoveredChange?.length || 0)
+                  : null
               }
-            })
+            }), 30000, 'Wallet recovery timed out')
 
             if (recovery?.success === true) {
               try {
                 await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                if (recovery.incomplete && !vm._unmounted) {
+                  vm.$q.notify({
+                    type: 'warning',
+                    message: vm.$t(
+                      'ExhaustiveScanIncomplete',
+                      {
+                        scanned:
+                          Number(recovery.scanned) ||
+                          Math.min(recoveryLastAddressIndex + 1, 500),
+                        total: Number(recovery.discovered) || 0
+                      },
+                      'Address discovery reached its scan limit. Some addresses may still be unscanned.'
+                    ),
+                    timeout: 10000
+                  })
+                }
                 return
               } catch (retryError) {
                 console.warn('[Balance] Retry after subscription failed:', retryError)
