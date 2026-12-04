@@ -1925,17 +1925,47 @@ export default {
      */
     async subscribeRestoreAddressRange (networkWallet, lastAddressIndex) {
       const batchSize = 50
+      let subscribedAny = false
       for (let start = 0; start <= lastAddressIndex; start += batchSize) {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
         try {
           const result = await networkWallet.scanAddresses({ startIndex: start, count })
           if (!result?.success) {
             console.warn('[Restore] Address subscription failed:', result?.error)
+            if (result?.error === 'address_already_owned' && !this._addressAlreadyOwnedWarned) {
+              this._addressAlreadyOwnedWarned = true
+              this.$q.notify({
+                type: 'warning',
+                message: this.$t(
+                  'AddressAlreadyOwned',
+                  {},
+                  'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
+                ),
+                timeout: 10000
+              })
+            }
             return
           }
+
+          const responses = Array.isArray(result?.subscriptionResponses)
+            ? result.subscriptionResponses
+            : []
+          if (responses.some(response => response?.success === true)) subscribedAny = true
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)
           return
+        }
+      }
+
+      // v1 address-scan only subscribes address sets up to the highest one with
+      // history. A brand-new wallet has none, so explicitly subscribe its
+      // current address to create the Watchtower wallet row.
+      if (!subscribedAny) {
+        try {
+          const created = await networkWallet.getNewAddressSet?.(lastAddressIndex)
+          if (!created) console.warn('[Restore] Address subscription failed: no wallet row created')
+        } catch (error) {
+          console.warn('[Restore] Address subscription failed:', error)
         }
       }
     },
@@ -2245,8 +2275,10 @@ export default {
             index: existingIndex,
             asset: emptyAssets
           })
-          this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         }
+        // Always point the active asset state at this wallet, even when the
+        // assets vault entry already existed.
+        this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         return
       }
       
@@ -2267,8 +2299,8 @@ export default {
           index: newWalletIndex,
           asset: emptyAssets
         })
-        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
       }
+      this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
     },
     choosePreferedSecurity () {
       this.checkFingerprintAuthEnabled()
@@ -2728,6 +2760,17 @@ export default {
         
         // Update current wallet to load the updated data
         this.$store.commit('global/updateCurrentWallet', existingIndex)
+
+        const existingAssetsVault = this.$store.getters['assets/getRemovedAssetIds']
+        if (!existingAssetsVault[existingIndex]) {
+          const emptyAssets = getAllAssets(initialAssetState())
+          emptyAssets.removedAssetIds = []
+          this.$store.commit('assets/updateVault', {
+            index: existingIndex,
+            asset: emptyAssets
+          })
+        }
+        this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         return
       }
       
@@ -2750,7 +2793,6 @@ export default {
           index: newWalletIndex,
           asset: emptyAssets
         })
-        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
       }
       
       // Update wallet index to the newly created wallet
@@ -2761,6 +2803,7 @@ export default {
       
       // Update walletIndex in component
       this.walletIndex = newWalletIndex
+      this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
     },
     async createWalletsInBackground () {
       // This runs in background - no UI updates needed

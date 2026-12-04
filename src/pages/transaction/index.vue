@@ -1753,8 +1753,51 @@ export default {
         id = vm.selectedAsset.id
       }
       vm.transactionsPageHasNext = false
-      await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
-      vm.balanceLoaded = true
+      try {
+        await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+      } catch (error) {
+        let subscriptionError = null
+        if (error?.response?.status === 404) {
+          try {
+            const bchWallet = getWalletByNetwork(vm.wallet, 'bch')
+            const subscription = await bchWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
+            const responses = Array.isArray(subscription?.subscriptionResponses)
+              ? subscription.subscriptionResponses
+              : []
+            const subscribedAny = responses.some(response => response?.success === true)
+            let created = null
+            if (subscription?.success === true && !subscribedAny) {
+              // The v1 address-scan endpoint is a no-op when none of the
+              // scanned addresses have history. Subscribe the first address
+              // explicitly so a brand-new wallet gets a Watchtower wallet row.
+              created = await bchWallet?.getNewAddressSet?.(0)
+            }
+            if (subscription?.success === true && (subscribedAny || created)) {
+              await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+              return
+            }
+            subscriptionError = subscription?.error || null
+          } catch (subscriptionFailure) {
+            console.warn('[Balance] Re-subscribe/retry failed:', subscriptionFailure)
+          }
+        }
+
+        console.warn('[Balance] Failed to load balance:', error)
+        const message = subscriptionError === 'address_already_owned'
+          ? vm.$t(
+            'AddressAlreadyOwned',
+            {},
+            'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history cannot be indexed until those addresses are released.'
+          )
+          : vm.$t('UnableToGetBalance', {}, 'Unable to get balance from server. Please refresh later.')
+        vm.$q.notify({
+          type: 'error',
+          message,
+          timeout: 10000
+        })
+      } finally {
+        vm.balanceLoaded = true
+      }
     },
     resetAndRefetchData () {
       this.assets.map((asset) => {
