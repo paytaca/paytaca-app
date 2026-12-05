@@ -533,10 +533,10 @@ export default {
         },
         {
           id: 'cauldron',
-          name: 'Cauldron DEX',
-          description: this.$t('Apps.CauldronDEX.Description', {}, 'Swap or provide CashTokens liquidity on Cauldron DEX'),
-          iconName: 'img:cauldron-logo.svg',
-          path: '/apps/cauldron',
+          name: 'DEX',
+          description: this.$t('DexMarketsDescription'),
+          iconName: 'swap_horiz',
+          path: '/apps/dex',
           iconStyle: 'width:45%; height: 45%;',
           active: !this.$store.getters['global/isChipnet'],
           category: 'trade-defi'

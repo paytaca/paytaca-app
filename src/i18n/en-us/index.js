@@ -2,6 +2,15 @@
 // UPDATE ON i18n/translate.js and follow steps there to apply changes
 
 export default {
+  DexTokenPrecisionUnavailable: 'Could not verify the token decimals. Try again later.',
+  DexOtherTierPrice: 'No pool at the selected fee yet. Use Pool Pricing applies the Guanaco {tier} reference price.',
+  DexMainnetOnly: 'DEX is available on mainnet.',
+  BuyOnDex: 'Buy on DEX',
+  DexMarketsDescription: 'Swap and manage liquidity on Guanaco and Cauldron',
+  DexFeeTier: 'Pool fee',
+  DexSingleLiquidity: 'Available BCH liquidity · {dex} only',
+  CombinedDexLiquidity: 'Combined BCH liquidity · Guanaco + Cauldron',
+  SwapMarketUnavailable: 'No available liquidity for {categoryId}.',
   "(disabled)": "(disabled)",
   ADS: "ADS",
   AIAdmin: "AI Admin",
@@ -366,6 +375,7 @@ export default {
   BuyBCHWithLocalCurrency: "Buy BCH with Local Currency",
   BuyLIFTTokens: "Buy LIFT Tokens",
   BuyNow: "Buy Now",
+  GuanacoPoolReserves: 'Guanaco pool reserves: {amount} BCH',
   BuyOnCauldron: "Buy on Cauldron",
   Buyer: "Buyer",
   By: "by",

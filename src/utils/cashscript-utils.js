@@ -1,5 +1,5 @@
 import { placeholder } from "@cashscript/utils";
-import { SignatureAlgorithm, SignatureTemplate, Output } from "cashscript";
+import { SignatureAlgorithm, SignatureTemplate } from "cashscript";
 import { createInputScript, getInputSize, getOutputSize } from "cashscript/dist/utils";
 
 /**
@@ -11,7 +11,7 @@ export function calculateInputSize(transaction) {
   const redeemScript = transaction.redeemScript || transaction.contract?.redeemScript
 
   const args = transaction.args || transaction.encodedFunctionArgs;
-  const placeholderArgs = args.map((arg) => (isSignatureTemplate(arg) ? signaturePlaceholder(65) : arg));
+  const placeholderArgs = args.map((arg) => (isSignatureTemplate(arg) ? signaturePlaceholder(arg) : arg));
   // Create a placeholder input script for size calculation using the placeholder
   // arguments and correctly sized placeholder preimage
   const placeholderScript = createInputScript(redeemScript, placeholderArgs, transaction.selector);
@@ -37,7 +37,7 @@ function isSignatureTemplate(obj) {
 /**
  * Compute the network fee of a contract transaction.
  * @param {Transaction} tx the transaction used to compute the input size
- * @param {Output[]} outputs the outputs of the transaction
+ * @param {import("cashscript").Output[]} outputs the outputs of the transaction
  * @param {number} inputLen the length of the input
  * @param {number} outputLen the length of the output
  * @param {number} feeRate the fee rate to be used for the computation (default 1 sats/byte)

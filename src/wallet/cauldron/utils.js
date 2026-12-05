@@ -60,6 +60,27 @@ export function microPoolToPoolV0(pool) {
 }
 
 
+export function isFungibleFundingUtxo(row, category) {
+  if (!row || !/^[a-f0-9]{64}$/.test(row.txid) || !Number.isInteger(row.vout) ||
+    row.vout < 0 || row.vout > 0xffffffff || !/^[01]\/[0-9]{1,10}$/.test(row.address_path) ||
+    row.capability != null || row.nft_capability != null || row.commitment != null || row.nft ||
+    row.is_cashtoken_nft || row.is_slp || row.is_frozen || row.is_reserved || row.is_spent) return false
+  const validAmount = (value, max) => (Number.isSafeInteger(value) || typeof value === 'string') &&
+    /^[1-9][0-9]{0,18}$/.test(String(value)) && BigInt(value) <= max
+  if (!validAmount(row.value, 2100000000000000n)) return false
+  if (category == null) return !row.tokenid && !row.is_cashtoken
+  return /^[a-f0-9]{64}$/.test(category) && row.is_cashtoken === true && row.tokenid === category &&
+    validAmount(row.amount, 0x7fffffffffffffffn)
+}
+
+export function selectFundingUtxos(bchRows, tokenRows, category) {
+  const rows = [...bchRows.filter(row => isFungibleFundingUtxo(row)),
+    ...tokenRows.filter(row => category && isFungibleFundingUtxo(row, category))]
+  const unique = new Map(rows.map(row => [row.txid + ':' + row.vout, row]))
+  if (unique.size !== rows.length) throw new Error('Duplicate wallet input')
+  return rows
+}
+
 /**
  * @param {Object} opts
  * @param {import('src/utils/utxo-utils').WatchtowerUtxo[]} opts.utxos
