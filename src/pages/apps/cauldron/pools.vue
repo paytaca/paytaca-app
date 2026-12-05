@@ -5,21 +5,34 @@
     @refresh="refreshPage"
   >
 <HeaderNav
-      title="Cauldron Pools"
+      title="DEX"
       backnavpath="/apps"
       class="apps-header"
     />
     
     <div class="q-pa-md text-bow" :class="getDarkModeClass(darkMode)">
       <CauldronHeaderMenu class="q-mb-md" />
-      <!-- Loading State -->
-      <div v-if="fetchingPools && pools.length === 0" class="text-center q-pa-lg">
+<div class="row items-start q-col-gutter-sm q-mb-md">
+        <div class="col">
+          <q-select v-model="dex" label="DEX" outlined dense emit-value map-options :disable="chipnet"
+            :options="[{ label: 'Guanaco', value: 'guanaco' }, { label: 'Cauldron', value: 'cauldron' }]" />
+        </div>
+        <div v-if="dex === 'guanaco'" class="col">
+          <q-select v-model="feeLevel" :label="$t('DexFeeTier')" outlined dense emit-value map-options
+            :options="[{ label: $t('All'), value: null }, ...feeTiers]" :display-value="feeTiers.find(t => t.value === feeLevel)?.label || $t('All')" />
+        </div>
+      </div>
+      <q-banner v-if="chipnet">{{ $t('DexMainnetOnly', {}, 'DEX is available on mainnet.') }}</q-banner>
+      <div v-else-if="poolError" class="text-center q-pa-md">
+        {{ $t('NetworkError') }} <q-btn flat icon="refresh" @click="fetchMicroPools" />
+      </div>
+      <div v-else-if="fetchingPools && poolsWithTokenData.length === 0" class="text-center q-pa-lg">
         <q-spinner size="3em" color="primary" />
         <div class="q-mt-md text-grey">{{ $t('LoadingPools') }}</div>
       </div>
 
       <!-- Empty State -->
-      <div v-else-if="pools.length === 0" class="text-center q-pa-lg">
+      <div v-else-if="poolsWithTokenData.length === 0" class="text-center q-pa-lg">
         <q-icon name="water_drop" size="80px" color="grey-5" />
         <div class="text-h6 q-mt-md q-mb-sm">{{ $t('NoPoolsFound') }}</div>
         <q-btn
@@ -27,21 +40,21 @@
           :label="$t('AddPool')"
           color="primary"
           rounded
-          :to="{ name: 'app-cauldron-add-pool' }"
+          :to="{ name: 'app-cauldron-add-pool', query: { dex, feeLevel: feeLevel ?? undefined } }"
         />
       </div>
 
       <!-- Pools List -->
       <div v-else>
         <div class="row items-center q-mb-md">
-          <div class="text-h6">{{ $t('YourLiquidityPools') }} ({{ pools.length }})</div>
+          <div class="text-h6">{{ $t('YourLiquidityPools') }} ({{ poolsWithTokenData.length }})</div>
           <q-space/>
           <q-btn
             no-caps
             :label="$t('AddPool')"
             color="primary"
             rounded
-            :to="{ name: 'app-cauldron-add-pool' }"
+            :to="{ name: 'app-cauldron-add-pool', query: { dex, feeLevel: feeLevel ?? undefined } }"
           />
         </div>
         <q-slide-transition>
@@ -61,18 +74,19 @@
                 <div class="row items-center q-mb-md">
                   <img
                     v-if="pool.tokenData?.bcmr?.uris?.icon"
-                    :src="getTokenImage(pool.tokenData.bcmr.uris.icon)"
+                    :src="getTokenImage(pool.tokenData.bcmr.uris.icon, pool.token_id)"
                     height="40"
                     width="40"
                     class="q-mr-sm br-4"
-                    @error="onImgError"
+                    @error="onImgError($event, pool.token_id)"
                   />
                   <div class="col">
                     <div class="text-weight-bold text-h6">
                       {{ pool.tokenData?.bcmr?.token?.symbol || $t('Unknown') }}
                     </div>
                     <div class="text-caption text-grey">
-                      {{ pool.tokenData?.bcmr?.name || '' }}
+                      {{ pool.tokenData?.bcmr?.name || pool.token_id.slice(0, 10) }}
+                      <span v-if="pool.dex === 'guanaco'"> · Guanaco {{ feeTiers.find(t => t.value === pool.feeLevel)?.label }}</span>
                     </div>
                   </div>
                   <q-space/>
@@ -108,6 +122,7 @@
                           </q-item-section>
                         </q-item>
                         <q-item
+                          v-if="dex === 'cauldron'"
                           clickable
                           v-close-popup
                           :to="{
@@ -187,18 +202,20 @@
   </q-pull-to-refresh>
 </template>
 <script>
-import { fetchWalletPools, generateWithdrawPoolTx, pkhashToPoolAddress } from "src/wallet/cauldron/wallet-pool";
+import { broadcastDexTransaction } from 'src/utils/crypto'
+import { fetchWalletPools, generateWithdrawPoolTx, PoolWithdrawalNeedsBch, pkhashToPoolAddress } from "src/wallet/cauldron/wallet-pool";
+import { selectFundingUtxos, watchtowerUtxosToSpendableCoins } from 'src/wallet/cauldron/utils'
 import { asyncSleep } from "src/wallet/transaction-listener";
-import { fetchTokensList } from "src/wallet/cauldron/tokens";
+import { fetchTokensList, fetchSwapMarkets } from "src/wallet/cauldron/tokens";
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { getExplorerLink } from 'src/utils/send-page-utils';
 import { loadWallet } from "src/wallet";
 import { getWalletByNetwork } from 'src/wallet/chipnet';
-import { useCauldronValueFormatters } from "src/composables/cauldron/ui-helpers";
+import { usePoolMarket, useCauldronValueFormatters } from "src/composables/cauldron/ui-helpers";
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useStore } from "vuex";
-import { defineComponent, computed, ref, onMounted, onActivated, watch } from "vue";
+import { defineComponent, computed, ref, onBeforeUnmount, watch } from "vue";
 import HeaderNav from 'src/components/header-nav';
 import CauldronHeaderMenu from "src/components/cauldron/CauldronHeaderMenu.vue";
 import SecurityCheckDialog from 'src/components/SecurityCheckDialog.vue';
@@ -218,85 +235,75 @@ export default defineComponent({
     
     // Wallet index for detecting wallet switches
     const walletIndex = computed(() => $store.getters['global/getWalletIndex']);
+    const walletIdentity = computed(() => $store.getters['global/getWalletHashByIndex'](walletIndex.value))
 
     /** @type {import('vue').Ref<import('src/wallet').Wallet>} */
     const wallet = ref();
-    const addressWif = ref('');
-    const address = ref('');
-    async function initializeWallet() {
-      wallet.value = await loadWallet('BCH', $store.getters['global/getWalletIndex'])
-      const addressSet = await wallet.value.BCH.getAddressSetAt(0)
-      addressWif.value = await wallet.value.BCH.getPrivateKey('0/0')
-      address.value = addressSet.receiving
-    }
-
-    /** @type {import('vue').Ref<import('src/wallet/cauldron/pool').MicroPool[]>} */
+    const { dex, feeLevel, feeTiers, chipnet } = usePoolMarket();
     const pools = ref([])
     const fetchingPools = ref(false)
+    const poolError = ref(false)
+    const tokenData = ref([])
+    let request = 0
+    let mounted = true
+    let withdrawing = false
+    onBeforeUnmount(() => { mounted = false; request++ })
+
     async function fetchMicroPools() {
+      const id = ++request
+      pools.value = []
+      poolError.value = false
+      if (chipnet.value) { fetchingPools.value = false; return }
+      fetchingPools.value = true
+      const market = dex.value
       try {
-        fetchingPools.value = true
-        if (!wallet.value) await initializeWallet()
-        
-        pools.value = await fetchWalletPools(address.value)
-        await updateTokensData()        
-        return pools.value
+        const activeWallet = await loadWallet('BCH', walletIndex.value)
+        const { receiving } = await activeWallet.BCH.getAddressSetAt(0)
+        const positions = await fetchWalletPools(receiving, undefined, market)
+        if (id !== request) return
+        wallet.value = activeWallet
+        pools.value = positions
+        if (positions.length) {
+          const ids = [...new Set(positions.map(p => p.token_id))]
+          const tokens = market === 'guanaco' ? await fetchSwapMarkets() : await fetchTokensList({ token_id: ids })
+          if (id === request) tokenData.value = tokens
+        }
+      } catch {
+        if (id === request && !pools.value.length) poolError.value = true
       } finally {
-        fetchingPools.value = false
+        if (id === request) fetchingPools.value = false
       }
     }
-
-    // Watch for wallet switching - re-initialize wallet and fetch pools for new wallet
-    watch(walletIndex, async (newIndex, oldIndex) => {
-      if (oldIndex === undefined) return; // Skip initial value
-      
-      // Reset pools list
-      pools.value = [];
-      
-      // Re-initialize wallet with new wallet index
-      await initializeWallet();
-      
-      // Fetch pools for new wallet
-      await fetchMicroPools();
-    });
-
-    /** @type {import('vue').Ref<import('src/wallet/cauldron/tokens').CauldronTokenData[]>} */
-    const tokenData = ref([])
-    async function updateTokensData() {
-      const existingTokenIds = tokenData.value.map(tokenData => tokenData.token_id)
-      const poolTokenIds = pools.value.map(pool => pool.token_id)
-      const missingCategories = poolTokenIds.filter(poolTokenId => !existingTokenIds.includes(poolTokenId))
-      
-      if (missingCategories.length === 0) return;
-      
-      const response = await fetchTokensList({
-        token_id: missingCategories
-      })
-
-      tokenData.value.push(...response)
-    }
+    watch([walletIndex, walletIdentity, dex, chipnet], fetchMicroPools, { immediate: true })
 
     // Computed property to match pools with token data
     const poolsWithTokenData = computed(() => {
-      return pools.value.map(pool => {
+      return pools.value.filter(pool => dex.value !== 'guanaco' || feeLevel.value == null || pool.feeLevel === feeLevel.value).map(pool => {
         const tokenInfo = tokenData.value.find(token => token.token_id === pool.token_id)
         return {
           ...pool,
-          poolAddress: pkhashToPoolAddress(pool.pkh),
+          poolAddress: pkhashToPoolAddress(pool.pkh, pool.feeLevel),
           tokenData: tokenInfo || null
         }
       })
     })
 
     function securityCheckWithdrawPool(pool) {
-      $q.dialog({ component: SecurityCheckDialog }).onOk(() => withdrawPool(pool))
+      if (chipnet.value || withdrawing) return
+      const id = request
+      const identity = walletIdentity.value
+      const authorized = () => mounted && !chipnet.value && id === request && identity === walletIdentity.value &&
+        poolsWithTokenData.value.some(p => p.new_utxo_txid === pool.new_utxo_txid && p.new_utxo_n === pool.new_utxo_n)
+      $q.dialog({ component: SecurityCheckDialog }).onOk(() => withdrawPool(pool, authorized))
     }
 
     /**
      * 
      * @param {import('src/wallet/cauldron/pool').MicroPool} pool 
      */
-    async function withdrawPool(pool) {
+    async function withdrawPool(pool, authorized) {
+      if (withdrawing || !authorized()) return
+      withdrawing = true
       let dialog
       try {
         dialog = $q.dialog({
@@ -310,15 +317,28 @@ export default defineComponent({
         })
 
         dialog.update({ message: $t('LoadingWallet') })
-        if (!wallet.value) await initializeWallet()
+        if (!wallet.value || !pools.value.some(p => p.new_utxo_txid === pool.new_utxo_txid && p.new_utxo_n === pool.new_utxo_n)) throw new Error('Pool selection changed')
 
         const bchWallet = getWalletByNetwork(wallet.value, 'bch')
+        if (!walletIdentity.value || bchWallet.walletHash !== walletIdentity.value) throw new Error('Active wallet changed')
         dialog.update({ message: $t('BuildingTransaction') })
         
-        const txHex = generateWithdrawPoolTx(pool, addressWif.value)
+        const registered = await bchWallet.getNewAddressSet(0)
+        if (!registered?.addresses) throw new Error('Could not register the pool payout address with Watchtower.')
+        const key = await bchWallet.getPrivateKey('0/0')
+        let txHex
+        try {
+          txHex = generateWithdrawPoolTx(pool, key)
+        } catch (error) {
+          if (!(error instanceof PoolWithdrawalNeedsBch)) throw error
+          const { libuathWallet } = await loadWalletForTrade()
+          const funding = selectFundingUtxos(await bchWallet.getUtxos(), [], null)
+          txHex = generateWithdrawPoolTx(pool, key, watchtowerUtxosToSpendableCoins({ utxos: funding, wallet: libuathWallet }))
+        }
+        if (!authorized()) throw new Error('Pool or wallet changed. Review the withdrawal again.')
 
         dialog.update({ message: $t('BroadcastingTransaction') })
-        const broadcastResult = await bchWallet.watchtower.BCH.broadcastTransaction(txHex)
+        const broadcastResult = await broadcastDexTransaction(bchWallet, txHex)
         
         if (broadcastResult.data?.error) {
           throw new Error(broadcastResult.data.error)
@@ -339,7 +359,7 @@ export default defineComponent({
         const data = {
           txid: broadcastResult?.data?.txid,
           wallet_hash: bchWallet.walletHash,
-          key: 'cauldron-pool',
+          key: pool.dex === 'guanaco' ? 'guanaco-pool' : 'cauldron-pool',
           value: JSON.stringify(attributeData),
         }
 
@@ -360,7 +380,7 @@ export default defineComponent({
         // Refresh pools after successful withdrawal
         await fetchMicroPools()
       } catch (error) {
-        console.error('Error withdrawing pool:', error)
+
         if (dialog) {
           dialog.update({ 
             title: $t('Error'),
@@ -376,11 +396,13 @@ export default defineComponent({
             class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode.value)}`
           })
         }
+      } finally {
+        withdrawing = false
       }
     }
 
     const {
-      formatAmount,
+      loadWalletForTrade, formatAmount,
       formatTokenAmount,
       getTokenImage,
       onImgError,
@@ -397,18 +419,13 @@ export default defineComponent({
       }
     }
 
-    onMounted(() => {
-      fetchMicroPools()
-    })
-    onActivated(() => {
-      fetchMicroPools()
-    })
+
 
     return {
       darkMode,
       getDarkModeClass,
       pools,
-      poolsWithTokenData,
+      dex, feeLevel, feeTiers, chipnet, poolError, fetchMicroPools, poolsWithTokenData,
       fetchingPools,
       getTokenImage,
       onImgError,

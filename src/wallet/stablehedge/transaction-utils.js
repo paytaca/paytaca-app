@@ -1,3 +1,4 @@
+import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { SignatureTemplate } from "cashscript"
 import { hash256, scriptToBytecode } from "@cashscript/utils"
 import { cashScriptOutputToLibauthOutput, createSighashPreimage, getOutputSize, publicKeyToP2PKHLockingBytecode } from "cashscript/dist/utils";
@@ -105,7 +106,7 @@ export class TransactionBalancer {
     /** @type {import("cashscript").Utxo[]} */
     this.inputs = []
 
-    /** @type {import("cashscript").Recipient[]} */
+    /** @type {import("cashscript").Output[]} */
     this.outputs = []
 
     this.inputSizeCalculator = opts?.inputSizeCalculator
@@ -136,7 +137,8 @@ export class TransactionBalancer {
       .map(getOutputSize).map(BigInt)
       .reduce((subtotal, size) => subtotal + size, 0n)
 
-    return 10n + inputsSize + outputsSize
+    const counts = bigIntToCompactUint(BigInt(this.inputs.length)).length + bigIntToCompactUint(BigInt(this.outputs.length)).length
+    return 8n + BigInt(counts) + inputsSize + outputsSize
   }
 
   get txFee() {

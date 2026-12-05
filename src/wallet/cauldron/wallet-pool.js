@@ -1,17 +1,20 @@
 import { addressToPkHash, pubkeyToAddress, toTokenAddress, wifToPubkey } from "src/utils/crypto";
+import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { buildPoolV0UnlockingBytecode, ExchangeLab } from "@cashlab/cauldron";
 import { Contract, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from "cashscript";
-import { getOutputSize } from "cashscript/dist/utils";
+import { calculateDust, getOutputSize } from "cashscript/dist/utils";
 import { hexToBin } from "bitauth-libauth-v3";
 import { binToHex, lockingBytecodeToCashAddress } from "@bitauth/libauth";
 import { calculateInputSize } from "src/utils/cashscript-utils";
 import { apiPoolToMicroPool, cauldronManageArtifactWithPkh } from "./utils";
-import { cauldronApiAxios } from "./api";
+import { verifyBuiltSwap } from './transact'
+import { bytecodeToAsm } from '@cashscript/utils'
+import { fetchGuanacoPools, guanacoScript, guanacoPoolLock, cauldronApiAxios } from "./api";
 
 const exlab = new ExchangeLab()
-export function pkhashToPoolAddress(pkh) {
+export function pkhashToPoolAddress(pkh, feeLevel) {
   const poolV0Parameters = { withdraw_pubkey_hash: hexToBin(pkh) }
-  const lockingBytecode = exlab.generatePoolV0LockingBytecode(poolV0Parameters)
+  const lockingBytecode = feeLevel === undefined ? exlab.generatePoolV0LockingBytecode(poolV0Parameters) : guanacoPoolLock(pkh, feeLevel)
   const result = lockingBytecodeToCashAddress(lockingBytecode, 'bitcoincash', { tokenSupport: false })
   if (result?.error) throw result?.error
   return result
@@ -22,8 +25,16 @@ export function pkhashToPoolAddress(pkh) {
  * @param {String} [tokenId]
  * @returns {Promise<import("./pool").MicroPool[]>}
  */
-export async function fetchWalletPools(address, tokenId) {
+export async function fetchWalletPools(address, tokenId, dex = 'cauldron') {
   const pkhash = addressToPkHash(address)
+  if (dex === 'guanaco') {
+    const pools = await fetchGuanacoPools(tokenId)
+    return pools.filter(pool => binToHex(pool.parameters.withdraw_pubkey_hash) === pkhash).map(pool => ({
+      dex, pkh: pkhash, feeLevel: pool.feeLevel, token_id: pool.output.token.token_id,
+      sats: Number(pool.output.amount), token_amount: pool.output.token.amount.toString(),
+      new_utxo_txid: binToHex(pool.outpoint.txhash), new_utxo_n: pool.outpoint.index,
+    }))
+  }
   const params = { pkh: pkhash }
   if (tokenId) params.token = tokenId
   const path = 'cauldron/pool/active'
@@ -31,7 +42,8 @@ export async function fetchWalletPools(address, tokenId) {
   const activePools = response.data?.active
   if (!Array.isArray(activePools)) return Promise.reject({ response })
 
-  return activePools.map(pool => apiPoolToMicroPool(pool))
+  return activePools.filter(pool => pool.owner_pkh === pkhash && (!tokenId || pool.token_id === tokenId))
+    .map(pool => apiPoolToMicroPool(pool))
 }
 
 
@@ -49,7 +61,13 @@ export function createPoolTransaction(opts) {
   const exlab = new ExchangeLab()
   const ownerPkHash = addressToPkHash(opts.ownerAddress)
   const poolV0Parameters = { withdraw_pubkey_hash: hexToBin(ownerPkHash) }
-  const lockingBytecode = exlab.generatePoolV0LockingBytecode(poolV0Parameters)
+  const guanaco = opts.dex === 'guanaco'
+  if (opts.dex !== undefined && !['guanaco', 'cauldron'].includes(opts.dex)) throw new Error('Unknown DEX')
+  if (!opts.ownerAddress.startsWith('bitcoincash:') || !/^[a-f0-9]{64}$/.test(opts.tokenId)) throw new Error('Invalid pool owner or token')
+  if (typeof opts.tokens !== 'bigint' || opts.tokens > 0x7fffffffffffffffn ||
+    typeof opts.satoshis !== 'bigint' || opts.satoshis > 2100000000000000n || opts.tokens <= 0n || opts.satoshis <= 0n) throw new Error('Pool deposits must be positive')
+  if (guanaco && opts.existingPool) throw new Error('A new Guanaco position requires a new output')
+  const lockingBytecode = guanaco ? guanacoPoolLock(ownerPkHash, opts.feeLevel) : exlab.generatePoolV0LockingBytecode(poolV0Parameters)
   const provider = new ElectrumNetworkProvider('mainnet')
 
   const balancer = { inputSats: 0n, outputSats: 0n, txSize: 10n }
@@ -62,6 +80,7 @@ export function createPoolTransaction(opts) {
   }
   if(opts?.existingPool) {
     const existingPool = opts?.existingPool
+    if (existingPool.pkh !== ownerPkHash || existingPool.token_id !== opts.tokenId || existingPool.dex === 'guanaco') throw new Error('Existing pool does not match deposit')
     const unlockingBytecode = buildPoolV0UnlockingBytecode(poolV0Parameters)
     const unlocker = {
       generateLockingBytecode: () => lockingBytecode,
@@ -84,11 +103,12 @@ export function createPoolTransaction(opts) {
     poolOutput.token.amount += BigInt(existingPool.token_amount)
   }
 
+  if (poolOutput.amount < BigInt(calculateDust(poolOutput))) throw new Error('Pool deposit is below the network minimum')
   balancer.outputSats += poolOutput.amount
   balancer.txSize += BigInt(getOutputSize(poolOutput))
   builder.addOutput(poolOutput)
 
-  const opReturnOutput = constructPoolCreationOpReturn(ownerPkHash)
+  const opReturnOutput = constructPoolCreationOpReturn(ownerPkHash, guanaco)
   balancer.txSize += BigInt(getOutputSize(opReturnOutput))
   builder.addOutput(opReturnOutput)
 
@@ -130,7 +150,8 @@ export function createPoolTransaction(opts) {
     builder.addOutput(tokenChangeOutput)
   }
   
-  const satsDiff = () => balancer.inputSats - balancer.outputSats - balancer.txSize
+  const satsDiff = () => balancer.inputSats - balancer.outputSats - balancer.txSize -
+    BigInt(bigIntToCompactUint(BigInt(builder.inputs.length)).length - 1)
   for(const bchCoin of bchCoins) {
     if (satsDiff() >= 0n) break
     const template = new SignatureTemplate(bchCoin.key)
@@ -143,6 +164,7 @@ export function createPoolTransaction(opts) {
     balancer.txSize += 141n
   }
 
+  if (satsDiff() < 0n || tokensToFund > 0n) throw new Error('Insufficient funds for liquidity and network fee')
   if (satsDiff() >= 546n + 34n) {
     const changeOutput = {
       to: opts?.ownerAddress,
@@ -153,12 +175,12 @@ export function createPoolTransaction(opts) {
     balancer.txSize += 34n
   }
 
-  return builder.build()
+  return binToHex(verifyBuiltSwap(builder).txbin)
 }
 
-function constructPoolCreationOpReturn(pkhash) {
+function constructPoolCreationOpReturn(pkhash, guanaco) {
   // 'SUMMON' text converted from utf8 to hex, 06 is byte length prefix
-  const op_prefix = '0653554d4d4f4e'
+  const op_prefix = guanaco ? '064755414e4143' : '0653554d4d4f4e'
   const opReturnData = '6a' + op_prefix + '14' + pkhash
   return { to: hexToBin(opReturnData), amount: 0n }
 }
@@ -168,12 +190,18 @@ function constructPoolCreationOpReturn(pkhash) {
  * @param {import("./pool").MicroPool} pool 
  * @param {String} wif 
  */
-export function generateWithdrawPoolTx(pool, wif) {
+export class PoolWithdrawalNeedsBch extends Error {}
+
+export function generateWithdrawPoolTx(pool, wif, funding = []) {
   const template = new SignatureTemplate(wif)
   const provider = new ElectrumNetworkProvider('mainnet')
   
 
   const artifact = cauldronManageArtifactWithPkh(pool.pkh)
+  if (addressToPkHash(pubkeyToAddress(wifToPubkey(wif))) !== pool.pkh) throw new Error('Pool owner does not match wallet')
+  if (pool.dex === 'guanaco') {
+    artifact.bytecode = bytecodeToAsm(guanacoScript(pool.pkh, pool.feeLevel))
+  }
   const contract = new Contract(artifact, [], { provider, addressType: 'p2sh32'})
   const inputSize = calculateInputSize(contract.functions.managePool(template.getPublicKey(), template))
 
@@ -192,15 +220,31 @@ export function generateWithdrawPoolTx(pool, wif) {
     amount: 1000n,
     token: { category: pool.token_id, amount: BigInt(pool.token_amount) },
   }
-  builder.addOutput(tokenOutput)
+  const fee = BigInt(10 + inputSize + getOutputSize(tokenOutput))
+  const available = BigInt(pool.sats) - fee
+  if (available >= tokenOutput.amount + 546n + 34n) {
+    builder.addOutput(tokenOutput)
+    builder.addOutput({ to: address, amount: available - tokenOutput.amount - 34n })
+  } else {
+    let remaining = available
+    const minimum = BigInt(calculateDust(tokenOutput))
+    for (const coin of funding) {
+      if (remaining >= minimum) break
+      if (coin.output.token || coin.output.amount <= 141n) continue
+      builder.addInput({ txid: binToHex(coin.outpoint.txhash), vout: coin.outpoint.index,
+        satoshis: coin.output.amount }, new SignatureTemplate(coin.key).unlockP2PKH())
+      remaining += coin.output.amount - 141n
+    }
+    if (remaining < minimum) throw new PoolWithdrawalNeedsBch('Additional BCH is required for the withdrawal fee')
+    if (remaining >= tokenOutput.amount + 546n + 34n) {
+      builder.addOutput(tokenOutput)
+      builder.addOutput({ to: address, amount: remaining - tokenOutput.amount - 34n })
+    } else {
+      builder.addOutput({ ...tokenOutput, amount: remaining })
+    }
+  }
 
-  const txSize = 10 + inputSize + 34 + getOutputSize(tokenOutput);
-  builder.addOutput({
-    to: address,
-    amount: BigInt(pool.sats - txSize) - 1000n,
-  })
-
-  return builder.build()
+  return binToHex(verifyBuiltSwap(builder).txbin)
 }
 
 /**

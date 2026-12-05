@@ -29,6 +29,35 @@ export function getTxid(transaction) {
   return hashTransaction(hexToBin(transaction))
 }
 
+export async function broadcastDexTransaction(bchWallet, txHex) {
+  const txid = getTxid(txHex)
+  const unknown = () => new Error(`Broadcast status unknown. Check transaction ${txid} before retrying.`)
+  const api = bchWallet.watchtower.BCH._api
+  const alreadyKnown = message => /\btxn-already-in-mempool\b/i.test(String(message))
+  async function confirmKnownTransaction() {
+    const status = await api.get('transactions/' + txid + '/', { timeout: 10000 }).catch(() => null)
+    if (status?.data?.valid !== true || status.data.details?.txid !== txid) throw unknown()
+    return { data: { success: true, txid } }
+  }
+  let response
+  try {
+    response = await api.post('broadcast/', { transaction: txHex }, { timeout: 120000 })
+  } catch (error) {
+    const message = error.response?.data?.error || error.response?.data?.result || error.message
+    if (alreadyKnown(message)) return confirmKnownTransaction()
+    if (!error.response || error.response.status >= 500) throw unknown()
+    throw new Error(message)
+  }
+  const data = response?.data
+  if (data?.success === false || data?.error) {
+    const message = data.error || data.result || 'Transaction rejected'
+    if (alreadyKnown(message)) return confirmKnownTransaction()
+    throw new Error(message)
+  }
+  if ((data?.txid ?? data?.result) !== txid) throw unknown()
+  return { ...response, data: { ...data, success: true, txid } }
+}
+
 export function wifToPubkey(wif) {
   const privkey = decodePrivateKeyWif(wif)
   const compressed = secp256k1.derivePublicKeyCompressed(privkey.privateKey)
