@@ -75,13 +75,12 @@
 
           <!-- Amounts List (mirrors SendSuccessBlock proportions) -->
           <div class="amount-block q-mt-md text-center section-block-ss">
-            <template v-for="({ history, header }, index) in transactionContentData">
+            <template v-for="({ history, header }, index) in transactionContentData" :key="index">
               <div v-if="header" class="text-left page-title text-uppercase q-mt-md q-mb-sm">
                 {{ header }}
               </div>
               <div 
                 v-else-if="history"
-                :key="index"
                 class="asset-item-elevated q-py-md q-px-md q-mb-sm"
                 :class="getDarkModeClass(darkMode)"
                 @click="viewAssetDetail(history); showAllAssetsDialog = false"
@@ -661,19 +660,34 @@ function retryFetch () {
   transform: translateX(2px);
 }
 
+.asset-item-elevated .col {
+  min-width: 0;
+}
+
 .asset-item-elevated .asset-symbol {
   font-size: 16px;
   color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .asset-item-elevated .asset-name {
   color: rgba(128, 128, 128, 0.8);
   margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .asset-item-elevated .asset-amount {
   font-size: 16px;
   color: inherit;
+  white-space: nowrap;
+}
+
+.asset-item-elevated .text-right {
+  flex-shrink: 0;
 }
 
 .asset-item-elevated .asset-fiat {

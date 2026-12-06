@@ -183,4 +183,9 @@ export default {
   WebsiteDescription: "Visitez le {website}",
   PayForLIFT: "Payer pour LIFT",
   PaytacaWebsiteDescription: "Visitez le {paytacaWebsite}",
+  ViewOnCauldron: "Voir sur Cauldron",
+  PinAction: "Épingler",
+  TopUps: "Recharges",
+  OverTheCounter: "Achat en magasin",
+  OnHold: "En attente",
 }

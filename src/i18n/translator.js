@@ -1,4 +1,3 @@
-const translate = require('translate-google')
 const fs = require('fs')
 
 const words = require('./__texts/words')
@@ -7,6 +6,70 @@ const phrases = require('./__texts/phrases')
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+const JS_KEYWORDS = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger',
+  'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'false',
+  'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new',
+  'null', 'return', 'super', 'switch', 'this', 'throw', 'true', 'try',
+  'typeof', 'var', 'void', 'while', 'with', 'yield',
+])
+
+function shouldTranslate(value) {
+  if (typeof value !== 'string' || value.trim() === '') return false
+  if (/^\d+$/.test(value)) return false
+  if (/^[a-z][a-z\d+.-]*:\/\/\S+$/i.test(value)) return false
+  if (JS_KEYWORDS.has(value)) return false
+  if (!/\s/.test(value) && /^[!-~]+$/.test(value) && !/^[A-Za-z]+$/.test(value)) return false
+  return true
+}
+
+function parseTranslation(payload) {
+  const segments = payload?.[0]
+  if (!Array.isArray(segments)) throw new Error('Unexpected translation response')
+  return segments.map(segment => segment?.[0] ?? '').join('')
+}
+
+async function googleTranslate(text, from, to) {
+  const params = new URLSearchParams({
+    client: 'gtx',
+    sl: from,
+    tl: to,
+    dt: 't',
+    q: text,
+  })
+  const res = await fetch('https://translate.googleapis.com/translate_a/single', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+    body: params.toString(),
+  })
+  if (!res.ok) throw new Error(`Translation request failed with status ${res.status}`)
+  return parseTranslation(await res.json())
+}
+
+async function translate(group, codes) {
+  const translatable = []
+  for (const [key, value] of Object.entries(group)) {
+    if (shouldTranslate(value)) translatable.push([key, value])
+  }
+  if (translatable.length === 0) return { ...group }
+
+  const result = await googleTranslate(
+    translatable.map(([, value]) => value).join('\n'),
+    codes.from,
+    codes.to,
+  )
+  const lines = result.split('\n')
+  if (lines.length !== translatable.length) {
+    throw new Error(`Translation line count mismatch: expected ${translatable.length}, got ${lines.length}`)
+  }
+
+  const translated = { ...group }
+  translatable.forEach(([key], index) => {
+    translated[key] = lines[index]
+  })
+  return translated
 }
 
 

@@ -1,5 +1,6 @@
 import { RpcWebSocketClient } from 'rpc-websocket-client';
-import { backend } from './backend';
+import { backend, getPaytacaCustomerWebsocketSignature } from './backend';
+import { buildAuthenticatedWebsocketUrl } from './webrtc/websocket-utils';
 
 
 // Ideally this will be a singleton class
@@ -43,16 +44,21 @@ class MarketplaceRPCWrapper {
       if (isNaN(timeout) || timeout < 0) return console.error(`Websocket closed. Invalid reconnection interval ${timeout}`)
 
       this._reconnectTimeout = clearTimeout(this._reconnectTimeout)
-      this._reconnectTimeout = setTimeout(() => this.connect(), timeout)
+      this._reconnectTimeout = setTimeout(() => {
+        this.connect().catch(error => console.error('Marketplace websocket reconnection failed', error))
+      }, timeout)
     })
   }
 
-  getUrl() {
+  async getUrl() {
     const backendUrl = new URL(backend.defaults.baseURL)
     const host = backendUrl.host
     const scheme = backendUrl.protocol === 'https:' ? 'wss' : 'ws'
     const url = `${scheme}://${host}/ws/main/`
-    return url
+    return await buildAuthenticatedWebsocketUrl(url, {
+      backend,
+      getLegacyCustomerSignature: () => getPaytacaCustomerWebsocketSignature(),
+    })
   }
 
   async _connect(opts={ forceReconnect: false }) {

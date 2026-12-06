@@ -22,7 +22,10 @@
   <div class="col q-mt-sm pt-internet-required" v-if="networkError">
     <div class="q-px-lg">{{error_msg }} &#128533;</div>
     <div class="q-pt-lg text-center">
-      <q-btn color="blue-9" :label="$t('TryAgain')" @click="$emit('retry')"></q-btn>
+      <q-btn color="blue-9" :label="$t('TryAgain')" @click="retry"></q-btn>
+    </div>
+    <div class="q-pt-md text-center">
+      <q-btn flat color="grey-7" :label="$t('Close')" @click="$emit('close')"></q-btn>
     </div>
   </div>
   <DragSlide
@@ -60,11 +63,11 @@ export default {
       },
       state: '',
       baseUrl: process.env.ANYHEDGE_BACKEND_BASE_URL,
-      error_msg: this.$t('BackendDown'),
+      error_msg: '',
       creatingShift: false
     }
   },
-  emits: ['close', 'confirmed', 'retry'],
+  emits: ['close', 'confirmed'],
   components: {
     ProgressLoader,
     DragSlide,
@@ -96,7 +99,6 @@ export default {
       const vm = this
       const IPurl = 'https://api.ipify.org?format=json'
       const test = await vm.$axios.get(IPurl).catch(function () {
-        vm.networkError = true
         return null
       })
       if (test && test.status !== 500) {
@@ -105,12 +107,34 @@ export default {
         return null
       }
     },
+    fail (message) {
+      const vm = this
+      vm.error_msg = message
+      vm.networkError = true
+      vm.isloaded = true
+      vm.creatingShift = false
+    },
+    retry () {
+      return this.dataConfirmed()
+    },
     async createShift () {
       const vm = this
       vm.isloaded = false
       vm.creatingShift = true
+      vm.networkError = false
+      vm.error_msg = ''
+
       const ip = await this.getIPAddr()
+      if (!ip) {
+        vm.fail(vm.$t('RampConnectionError', {}, "Couldn't connect to the internet. Check your connection and try again."))
+        return
+      }
+
       const mnemonic = await getMnemonic(vm.$store.getters['global/getWalletIndex']).catch(() => null)
+      if (!mnemonic) {
+        vm.fail(vm.$t('RampWalletUnavailable', {}, 'Could not access your wallet. Please try again.'))
+        return
+      }
       const wallet = new Wallet(mnemonic)
 
       const walletHash = wallet.BCH.getWalletHash()
@@ -126,8 +150,7 @@ export default {
       })
 
       if (!bchAddress) {
-        vm.networkError = true
-        vm.isloaded = true
+        vm.fail(vm.$t('FailedToGenerateAddress', {}, 'Failed to generate address'))
         return
       }
 
@@ -148,35 +171,44 @@ export default {
       const response = await vm.$axios.post(
         vm.baseUrl + '/ramp/shift',
         info
-      ).catch(function () {
-        vm.networkError = true
-        vm.isloaded = true
+      ).catch(function (err) {
+        if (!err || !err.response) {
+          vm.fail(vm.$t('RampBackendUnreachable', {}, "Couldn't reach our server. Check your internet connection and try again."))
+        } else {
+          const body = err.response.data || {}
+          vm.fail(body.message || (body.error && body.error.message) || vm.$t('RampShiftCreationFailed', {}, "Our server couldn't create the exchange order. Please try again."))
+        }
         return null
       })
-      if (response && response.status === 200) {
-        // Invalid Address Errors
-        if ('error' in response.data) {
-          const errorMsg = response.data.error.message.toLowerCase()
-          if (errorMsg.includes('invalid refunddestination')) {
-            vm.error_msg = this.$t('RampInvalidAddressErrMsg1')
-          } else if (errorMsg.includes('invalid receiving address')) {
-            vm.error_msg = vm.error_msg = this.$t('RampInvalidAddressErrMsg2')
-          }
-          vm.networkError = true
-          vm.isloaded = true
+
+      if (!response) return
+
+      if ('error' in response.data && response.data.error) {
+        const rawMsg = String(response.data.error.message || '')
+        const errorMsg = rawMsg.toLowerCase()
+        if (errorMsg.includes('invalid refund') || errorMsg.includes('refunddestination')) {
+          vm.fail(vm.$t('RampInvalidAddressErrMsg1'))
+        } else if (errorMsg.includes('invalid receiving') || errorMsg.includes('settle_address')) {
+          vm.fail(vm.$t('RampInvalidAddressErrMsg2'))
         } else {
-          vm.shiftData = response.data
+          vm.fail(rawMsg || vm.$t('RampShiftCreationFailed', {}, "Our server couldn't create the exchange order. Please try again."))
         }
-      } else {
-        vm.networkError = true
-        vm.isloaded = true
+        return
       }
+
+      vm.shiftData = response.data
     },
     async dataConfirmed () {
       const vm = this
-      await vm.createShift()
-      vm.isloaded = true
-      vm.creatingShift = false
+      if (vm.creatingShift) return
+      try {
+        await vm.createShift()
+      } catch {
+        vm.fail(vm.$t('RampShiftCreationFailed', {}, "Our server couldn't create the exchange order. Please try again."))
+      } finally {
+        vm.isloaded = true
+        vm.creatingShift = false
+      }
 
       if (!vm.networkError) {
         vm.$emit('confirmed', vm.shiftData)

@@ -59,6 +59,18 @@ const routes = [
         // component: () => import('pages/sandbox/SendPage.vue'),
       },
       {
+        path: 'build/',
+        name: 'transaction-build',
+        props: route => route.query,
+        component: () => import('pages/transaction/build.vue')
+      },
+      {
+        path: 'psbt/',
+        name: 'psbt-view',
+        props: route => route.query,
+        component: () => import('pages/transaction/view.vue')
+      },
+      {
         path: 'connect/',
         name: 'connect',
         props: route => route.query,
@@ -209,35 +221,6 @@ const routes = [
         ]
       },
       {
-        path: 'crypto-swap/',
-        name: 'crypto-swap',
-        component: () => import('layouts/Transaction.vue'),
-        meta: { disableOnNativeIOS: true },
-        children: [
-          {
-            path: '', 
-            component: () => import('src/pages/apps/crypto-swap/ramp-crypto.vue'), 
-            name: 'crypto-swap-form'
-          },
-          {
-            path: 'history/tx/:id',
-            name: 'crypto-swap-history-details',
-            props: route => Object.assign({}, route.params, route.query),
-            component: () => import('src/pages/apps/crypto-swap/ramp-crypto-history-details.vue'),
-          }
-        ]
-      },
-      // { 
-      //   path: 'ramp/crypto', 
-      //   name: 'ramp-crypto',
-      //   component: () => import('src/pages/apps/crypto-swap/ramp-crypto.vue')      
-      // },
-      // {
-      //   path: 'ramp/crypto/history/',
-      //   name: 'crypto-swap-history',
-      //   component: () => import('src/pages/apps/crypto-swap/ramp-crypto-history.vue'),
-      // },
-      {
         path: 'exchange/',
         name: 'exchange',
         component: () => import('src/pages/apps/exchange/index.vue'),
@@ -370,6 +353,16 @@ const routes = [
             name: 'app-rewards-referral-history',
             component: () => import('src/pages/apps/rewards/referral-history.vue'),
             props: true
+          },
+          {
+            path: 'elite-program/:id',
+            name: 'app-rewards-elite-program',
+            component: () => import('src/pages/apps/rewards/elite-program.vue')
+          },
+          {
+            path: 'elite-history/:id/:tab',
+            name: 'app-rewards-elite-history',
+            component: () => import('src/pages/apps/rewards/elite-history.vue')
           }
         ]
       },

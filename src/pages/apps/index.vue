@@ -280,12 +280,12 @@
 import { Platform } from 'quasar';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import draggable from 'vuedraggable'
-import { isNativeIOS } from 'src/utils/native-platform'
 
 import BetaAppDialog from 'src/components/apps/BetaAppDialog.vue'
 import HeaderNav from '../../components/header-nav'
 import { webSocketManager } from 'src/exchange/websocket/manager'
 import { DISPLAY_SUBS_APP } from 'src/wallet/payment-hub';
+import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 
 export default {
   name: 'apps',
@@ -542,17 +542,6 @@ export default {
           category: 'trade-defi'
         },
         {
-          id: 'cryptoswap',
-          name: this.$t('CryptoSwap'),
-          description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.'),
-          iconName: 'mdi-swap-horizontal-bold',
-          path: '/apps/crypto-swap',
-          active: !this.$store.getters['global/isChipnet'],
-          iconStyle: 'font-size: 4.7em',
-          smartBCHOnly: false,
-          category: 'trade-defi'
-        },
-        {
           id: 'anyhedge',
           name: 'AnyHedge',
           description: this.$t('Apps.AnyHedge.Description', {}, 'Create hedges/longs to manage BCH price volatility exposure.'),
@@ -696,8 +685,9 @@ export default {
     darkMode () {
       return this.$store.getters['darkmode/getStatus']
     },
-    isNativeIOS () {
-      return isNativeIOS()
+    isReadOnlyWallet () {
+      const index = this.$store.getters['global/getWalletIndex']
+      return isReadOnlyVaultEntry(this.$store.getters['global/getVault']?.[index])
     },
     dragSupported () {
       return true
@@ -762,6 +752,11 @@ export default {
     },
     categories () {
       return this.categorizedApps.map(cat => ({ id: cat.id, label: cat.label, isBeta: cat.isBeta, isPinned: cat.isPinned }))
+    }
+  },
+  watch: {
+    isReadOnlyWallet () {
+      this.updateFilteredApps()
     }
   },
   methods: {
@@ -889,7 +884,7 @@ export default {
       const pinned = this.isPinned(app.id)
       const actions = [
         {
-          label: pinned ? this.$t('Unpin', {}, 'Unpin') : this.$t('Pin', {}, 'Pin'),
+          label: pinned ? this.$t('Unpin', {}, 'Unpin') : this.$t('PinAction', {}, 'Pin'),
           icon: pinned ? 'mdi-pin-off' : 'mdi-pin',
           id: 'pin',
           color: this.themeColor,
@@ -922,9 +917,7 @@ export default {
       })
     },
     closeExchangeWebsocket() {
-      if (webSocketManager?.isOpen()) {
-        webSocketManager.closeConnection()
-      }
+      webSocketManager?.closeConnection()
     },
     onLongPressAppsTitle () {
       if (!this.showDebugApp) {
@@ -952,17 +945,24 @@ export default {
     updateFilteredApps () {
       this.filteredApps = [...this.apps]
 
-      // Hide Crypto Swap on native iOS (App Store policy / SideShift licensing)
-      if (this.isNativeIOS) {
-        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'cryptoswap')
-      }
-
       // Hide AI Admin app for now
       this.filteredApps = this.filteredApps.filter(app => app?.id !== 'ai-admin')
       
       // Add debug app if visible
       if (this.showDebugApp) {
         this.filteredApps.push(this.debugApp)
+      }
+
+      // Read-only (xpub) wallets have no private keys, so most apps are unusable.
+      // Keep Collectibles, Settings and Support functional.
+      if (this.isReadOnlyWallet) {
+        const readonlyEnabledApps = ['collectibles', 'settings', 'support']
+        this.filteredApps = this.filteredApps.map(app => {
+          if (!readonlyEnabledApps.includes(app.id)) {
+            return { ...app, active: false }
+          }
+          return app
+        })
       }
       
       // Deprecated network filtering removed - no longer needed

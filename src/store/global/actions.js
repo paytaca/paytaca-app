@@ -281,8 +281,9 @@ export async function saveExistingWallet (context) {
   // check if vault keys are valid
   if (vault.length > 0) {
     if (vault[0]) {
-      if (!vault[0].hasOwnProperty('chipnet') || !vault[0].hasOwnProperty('wallet')) {
+      if (!Object.prototype.hasOwnProperty.call(vault[0], 'chipnet') || !Object.prototype.hasOwnProperty.call(vault[0], 'wallet')) {
         // Clear all cached wallet names when clearing vault
+        // eslint-disable-next-line no-undef
         const allCachedNames = getAllWalletNames()
         Object.keys(allCachedNames).forEach(walletHash => {
           removeWalletName(walletHash)
@@ -770,10 +771,16 @@ export async function cleanupNullAndDeletedWallets (context) {
   let currentWalletRemoved = false
   let newCurrentIndex = -1
 
+  // Read-only (xpub) wallets have no mnemonic by design — never treat as orphaned
+  const { isReadOnlyVaultEntry } = await import('src/lib/readonly-wallet')
+
   // Check each vault entry for validity
   for (let i = vault.length - 1; i >= 0; i--) {
     const wallet = vault[i]
-    
+
+    // Read-only (xpub) wallets have no mnemonic by design — never orphaned
+    if (isReadOnlyVaultEntry(wallet)) continue
+
     // Only remove entries that carry no recoverable wallet data:
     //  - null/undefined placeholders
     //  - entries explicitly marked deleted (already wiped by deleteWallet)
