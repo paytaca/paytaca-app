@@ -1859,6 +1859,9 @@ const phrases = {
       NoWizardConnectServiceFound: 'No wizard connect service found',
       ConsiderUpdatingIOSVersion: 'Consider updating iOS version',
       WizardConnectFailedToLoad: 'Wizard Connect failed to load',
+      WizardConnectConnectRequest: 'A dapp wants to connect',
+      WizardConnectRelayInfo: 'This dapp will connect through {relay}. On connect, this wallet shares its extended public keys (addresses and balances) with that relay server.',
+      WizardConnectUnofficialRelay: 'Unofficial relay (not operated by WizardConnect)',
     },
     {
       LiftTokenBalance: 'LIFT Token Balance',
