@@ -18,7 +18,6 @@ const SUBSCRIPTION_STUB = dataModule(
 
 const MODULE_STUBS = {
   'src/store': new URL('./mocks/store.mjs', import.meta.url).href,
-  'src/utils/engagementhub-utils/api': new URL('./mocks/engagementhub-api.mjs', import.meta.url).href,
   'src/wallet/chipnet': dataModule(
     'export function convertToTokenAmountWithDecimals () { return 0 }\n' +
     'export function convertCashAddress (address) { return address }'
@@ -27,7 +26,19 @@ const MODULE_STUBS = {
   'src/boot/i18n': dataModule('export const i18n = {}'),
 }
 
+// Only `rewards.js` may see the api mock: the signing and notification specs
+// exercise `engagementhub-utils.js` and `lift-token.js` against the real
+// `api.js` axios instances (they install their own adapters), so a global
+// redirect here would hide the real module from them.
+const API_MOCK = new URL('./mocks/engagementhub-api.mjs', import.meta.url).href
+
 export async function resolve (specifier, context, nextResolve) {
+  if (
+    specifier === 'src/utils/engagementhub-utils/api' &&
+    context.parentURL?.includes('/src/utils/engagementhub-utils/rewards.js')
+  ) {
+    return { url: API_MOCK, shortCircuit: true }
+  }
   if (MODULE_STUBS[specifier]) {
     return { url: MODULE_STUBS[specifier], shortCircuit: true }
   }
