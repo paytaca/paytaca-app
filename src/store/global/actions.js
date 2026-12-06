@@ -1,5 +1,6 @@
 import axios from 'axios'
-import crypto from 'crypto'
+import { sha224 as sha224Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import Watchtower from 'watchtower-cash-js'
 import { decodePrivateKeyWif } from '@bitauth/libauth'
 import WatchtowerExtended from '../../lib/watchtower'
@@ -280,8 +281,9 @@ export async function saveExistingWallet (context) {
   // check if vault keys are valid
   if (vault.length > 0) {
     if (vault[0]) {
-      if (!vault[0].hasOwnProperty('chipnet') || !vault[0].hasOwnProperty('wallet')) {
+      if (!Object.prototype.hasOwnProperty.call(vault[0], 'chipnet') || !Object.prototype.hasOwnProperty.call(vault[0], 'wallet')) {
         // Clear all cached wallet names when clearing vault
+        // eslint-disable-next-line no-undef
         const allCachedNames = getAllWalletNames()
         Object.keys(allCachedNames).forEach(walletHash => {
           removeWalletName(walletHash)
@@ -1288,7 +1290,7 @@ export async function depositAddressIsFromWallet(context, {address, addressIndex
     const walletHashHex = context.getters.getWalletHashByIndex(selectedWalletIndex)
     if (walletHashHex) {
       const walletHashBuffer = Buffer.from(walletHashHex, 'hex')
-      const ourDigest = crypto.createHash('sha224').update(walletHashBuffer).digest('hex')
+      const ourDigest = bytesToHex(sha224Hash(walletHashBuffer))
       if (ourDigest.toLowerCase() !== String(apiDigest).toLowerCase()) {
         return { ok: false, walletIndex: selectedWalletIndex }
       }

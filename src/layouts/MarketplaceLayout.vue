@@ -209,12 +209,15 @@ export default {
     }
     async function loadApp() {
       if (loadAppPromise.value) return loadAppPromise.value
-      loadAppPromise.value = new Promise(async resolve => {
+      loadAppPromise.value = new Promise(async (resolve, reject) => {
         try {
           loadingApp.value = true
 
           loadAppMsg.value = 'Loading customer data'
-          await $store.dispatch('marketplace/refetchCustomerData')
+          // A failed lookup (5xx/network) must not abort boot: fall back to the
+          // cached customer and let the signer checks below re-authenticate.
+          await $store.dispatch('marketplace/refetchCustomerRef')
+            .catch(error => console.error('Failed to refresh marketplace customer', error))
           loadAppMsg.value = 'Authenticating'
           const signerData = await getSignerData()
           const walletHash = signerData?.value?.split(':')[0]
@@ -226,6 +229,7 @@ export default {
               return $store.dispatch('marketplace/updateCustomerVerifyingPubkey')
             })
           }
+          await $store.dispatch('marketplace/refetchCustomerData');
 
           loadAppMsg.value = 'Updating address'
           await $store.dispatch('marketplace/refetchCustomerLocations')?.catch(console.error)
@@ -237,7 +241,7 @@ export default {
           loadAppMsg.value = 'Subscribing notifications'
           await subscribePushNotifications(customerId)
         } catch(error) {
-          reject(error)
+          console.error(error)
         } finally {
           resolve()
         }
@@ -457,6 +461,7 @@ export default {
       await loadAppPromise.value?.catch?.(console.error)
       updateOrCreateKeypair()
     }, 100))
+    // eslint-disable-next-line vue/no-ref-as-operand
     watch(() => [customer?.id], () => updateOrCreateKeypair())
 
     function openCartItemDialog(cartItem=CartItem.parse()) {

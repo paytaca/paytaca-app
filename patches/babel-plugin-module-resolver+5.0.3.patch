@@ -1,0 +1,15 @@
+diff --git a/node_modules/babel-plugin-module-resolver/lib/normalizeOptions.js b/node_modules/babel-plugin-module-resolver/lib/normalizeOptions.js
+index 4dbea7a..c51d278 100644
+--- a/node_modules/babel-plugin-module-resolver/lib/normalizeOptions.js
++++ b/node_modules/babel-plugin-module-resolver/lib/normalizeOptions.js
+@@ -42,8 +42,8 @@ function normalizeRoot(optsRoot, cwd) {
+   }
+   const rootArray = Array.isArray(optsRoot) ? optsRoot : [optsRoot];
+   return rootArray.map(dirPath => _path.default.resolve(cwd, dirPath)).reduce((resolvedDirs, absDirPath) => {
+-    if (_glob.default.hasMagic(absDirPath)) {
+-      const roots = _glob.default.sync(absDirPath).filter(resolvedPath => _fs.default.lstatSync(resolvedPath).isDirectory());
++    if (_glob.hasMagic(absDirPath)) {
++      const roots = _glob.sync(absDirPath).filter(resolvedPath => _fs.default.lstatSync(resolvedPath).isDirectory());
+       return [...resolvedDirs, ...roots];
+     }
+     return [...resolvedDirs, absDirPath];

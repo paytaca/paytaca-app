@@ -15,12 +15,12 @@
           </q-item-section>
           <q-item-section>
             <q-item-label>{{ session?.peer?.metadata?.name }}</q-item-label>
-            <q-item-label v-if="session?.peer?.metadata?.url">
+            <q-item-label v-if="peerUrl">
               <q-btn
                 flat
                 no-caps
-                :label="session?.peer?.metadata?.url"
-                :href="session?.peer?.metadata?.url"
+                :label="peerUrl"
+                :href="peerUrl"
                 padding="none"
                 target="_blank"
               />
@@ -85,6 +85,7 @@ import { computed, ref, watch } from 'vue'
 import JSONRenderer from 'src/components/JSONRenderer.vue';
 import TransactionDetailsPanel from 'src/components/walletconnect/TransactionDetailsPanel.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { safeHref } from 'src/utils/encoding'
 
 const $emit = defineEmits([
   'update:modelValue',
@@ -113,6 +114,7 @@ watch(innerVal, () => $emit('update:modelValue', innerVal.value))
 watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
 
 const session = computed(() => props.sessionRequest?.session)
+const peerUrl = computed(() => safeHref(session.value?.peer?.metadata?.url))
 
 const title = computed(() => {
   if (props.sessionRequest?.params?.request?.method === 'bch_signTransaction') return 'Sign Transaction'

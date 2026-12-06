@@ -840,30 +840,30 @@ export class Pst {
 
     const signAttempt = generateTransaction({ ...transaction })
 
-    if (signAttempt.success) return
-
-    for (const error of signAttempt?.errors) {
-      // error.index = the input index that caused the error, i.e. The expected 'not enough signature' error
-      const signerResolvedVariables = extractResolvedVariables({ ...signAttempt, errors: [error] })
-      const signature = Object.values(signerResolvedVariables)[0]
-      const inputUnlockingBytecode = transaction.inputs[error.index].unlockingBytecode
-      const script = compileScript('lock', inputUnlockingBytecode.data, inputUnlockingBytecode.compiler.configuration)
-      // const lockingScript = script.bytecode
-      const redeemScript = script.reduce.bytecode
-      this.inputs[error.index].redeemScript = redeemScript
-      if (!this.inputs[error.index].signatures) {
-        this.inputs[error.index].signatures = {}
+    if (!signAttempt.success) {
+      for (const error of signAttempt?.errors) {
+        // error.index = the input index that caused the error, i.e. The expected 'not enough signature' error
+        const signerResolvedVariables = extractResolvedVariables({ ...signAttempt, errors: [error] })
+        const signature = Object.values(signerResolvedVariables)[0]
+        const inputUnlockingBytecode = transaction.inputs[error.index].unlockingBytecode
+        const script = compileScript('lock', inputUnlockingBytecode.data, inputUnlockingBytecode.compiler.configuration)
+        // const lockingScript = script.bytecode
+        const redeemScript = script.reduce.bytecode
+        this.inputs[error.index].redeemScript = redeemScript
+        if (!this.inputs[error.index].signatures) {
+          this.inputs[error.index].signatures = {}
+        }
+        const keyVariable = `${Object.keys(inputUnlockingBytecode.data.keys.privateKeys)[0]}.public_key`
+        const signerPublicKey = inputUnlockingBytecode.data.bytecode[keyVariable]
+        this.inputs[error.index].signatures[binToHex(signerPublicKey)] = signature
       }
-      const keyVariable = `${Object.keys(inputUnlockingBytecode.data.keys.privateKeys)[0]}.public_key`
-      const signerPublicKey = inputUnlockingBytecode.data.bytecode[keyVariable]
-      this.inputs[error.index].signatures[binToHex(signerPublicKey)] = signature
     }
 
     if (this.options?.store) {
+      await this.save()
       if (this.id) {
         await this.uploadSignerPsbt(signer.masterFingerprint)
       }
-      this.save()
     }
     return 
   }
@@ -1064,10 +1064,6 @@ export class Pst {
     if (!inputSignatureVerificationResults.every(ok => Boolean(ok))) throw new Error('Signature Verification Failed')
     const combined = combine([this, ...psts])
     return combined
-  }
-
-  getSignatureCount() {
-    return getSignatureCount(this)
   }
 
   getSigningProgress() {
