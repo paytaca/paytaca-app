@@ -284,6 +284,12 @@ export class RampContract {
       satsAvailable += utxo.satoshis
     }
 
+    // The ramp escrow covenants require exactly one contract input and three
+    // outputs, so a multi-input transaction would be consensus-invalid.
+    if (inputs.length > 1) {
+      throw new Error('Ramp contract UTXOs cannot fund the transaction in a single input')
+    }
+
     const locktime = await this.contract.provider.getBlockHeight()
     return createContractTransaction({
       contract: this.contract, unlocker, inputs, outputs, locktime, hardcodedFee: fee

@@ -16,7 +16,7 @@ export async function getRedemptionContractInstance(opts) {
   const { data } = await backend.get(`stablehedge/redemption-contracts/artifact/`, { params })
 
   const p2sh20Length = isChipnet ? 50 : 54
-  const contractType = redemptionContract?.address <= p2sh20Length ? 'p2sh20' : 'p2sh32'
+  const contractType = redemptionContract?.address?.length <= p2sh20Length ? 'p2sh20' : 'p2sh32'
   const provider = new ElectrumNetworkProvider(isChipnet ? 'chipnet' : 'mainnet')
 
   const contractParams = [
@@ -35,7 +35,6 @@ export async function getRedemptionContractInstance(opts) {
 
   if (redemptionContract?.address && contract.address != redemptionContract?.address) {
     console.warn(`Redemption contract mismatch, expected '${redemptionContract?.address}', got '${contract.address}'`, {
-      artifact,
       contract,
       redemptionContract,
     })

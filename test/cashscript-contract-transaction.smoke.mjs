@@ -101,6 +101,24 @@ const expected = {
     txid: 'efeacab259b487c58d7d6bd94542a0d192c0c65b52b2ad089701cd8e4bcf3655',
     size: 335,
   },
+  'escrow v2 release with the delivery-fee NFT to the fee pool (fee estimated)': {
+    address: 'bitcoincash:pden8nc4qq75qxpa9j3qrgpnel40wv590tzc04wntx99r25j94ugzedtneyvq',
+    inputSize: 603,
+    txid: 'a3ce6d62fbe5d7861a6d7e71e48ddd69cce27c30545eb330de497204a1abd185',
+    size: 789,
+  },
+  'escrow v2 refund paying the buyer, servicer and arbiter (fee estimated)': {
+    address: 'bitcoincash:pden8nc4qq75qxpa9j3qrgpnel40wv590tzc04wntx99r25j94ugzedtneyvq',
+    inputSize: 603,
+    txid: '45f95c0bd44e7bede7c8c6323b53612dc7ad9431f3677190324c0576a9b403e4',
+    size: 706,
+  },
+  'escrow v2 full refund returning everything to the buyer (fee estimated)': {
+    address: 'bitcoincash:pden8nc4qq75qxpa9j3qrgpnel40wv590tzc04wntx99r25j94ugzedtneyvq',
+    inputSize: 603,
+    txid: 'ee6393c3499315e1f58bd7f67c1edd7515b5ab017082bbc3ef179d36ace4f4a6',
+    size: 638,
+  },
   'refuses an NFT output without a matching input': { error: 'NFT output with token category 242b9c3a302c8ce19189a706185c6d548d5cc22bfe304e343f74b1fb8d1b802b does not have corresponding input' },
   'refuses token outputs the inputs cannot cover': { error: 'Insufficient funds for token 9b3ee30d32d8287b615e6f5047845a3697530e9157ee5359f62a3fba02c5b0d9: available (49) < needed (50).' },
   'refuses outputs the inputs cannot pay for': { error: 'Insufficient funds: available (7600) < needed (8649).' },
@@ -110,6 +128,7 @@ function buildCases () {
   const artifact = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))
   const rampArtifact = artifact('src/cashscripts/escrow.json')
   const escrowArtifact = artifact('src/marketplace/escrow/contracts/escrow/escrow-v3.artifact.json')
+  const escrowArtifactV2 = artifact('src/marketplace/escrow/contracts/escrow/escrow-v2.artifact.json')
 
   const hash = (text) => sha256.hash(utf8ToBin(text))
   const key = (name) => {
@@ -143,6 +162,14 @@ function buildCases () {
       buyer.pkh, seller.pkh, servicer.pkh, arbiter.pkh, 'aa20' + binToHex(hash('fee pool')) + '87',
       50n, 2000n, 3000n, 1000n, 7n, 1712345678n,
       new Uint8Array(32).fill(0xa1), new Uint8Array(0), new Uint8Array(0), new Uint8Array(0),
+    ],
+    { provider, contractType },
+  )
+  const escrowV2 = (contractType) => new Contract(
+    escrowArtifactV2,
+    [
+      buyer.pkh, seller.pkh, servicer.pkh, arbiter.pkh, 'aa20' + binToHex(hash('fee pool')) + '87',
+      5000n, 2000n, 3000n, 1000n, 7n, 1712345678n,
     ],
     { provider, contractType },
   )
@@ -259,6 +286,40 @@ function buildCases () {
       contract: manage, fn: ['managePool', [arbiter.publicKey, schnorr]],
       inputs: [{ txid: txid('pool'), vout: 0, satoshis: 50000n, token: { category: categoryA, amount: 777n } }],
       outputs: [{ to: arbiter.tokenAddress, amount: 1000n, token: { category: categoryA, amount: 777n } }],
+      locktime: 0,
+    },
+    {
+      // Mirrors createEscrowSettlementOutputsV1 'release' for these params:
+      // seller amount, servicer service fee, arbiter arbitration fee, plus the
+      // delivery-fee lock NFT to the fee pool; input value must equal
+      // amount + serviceFee + arbitrationFee + deliveryFee + 1000.
+      name: 'escrow v2 release with the delivery-fee NFT to the fee pool (fee estimated)',
+      contract: escrowV2('p2sh32'), fn: ['release', [arbiter.publicKey, schnorr, 1712345678n]],
+      inputs: [{ txid: genesis, vout: 0, satoshis: 12000n }],
+      outputs: [
+        { to: seller.address, amount: 5000n },
+        { to: servicer.address, amount: 2000n },
+        { to: arbiter.address, amount: 3000n },
+        { to: feePool, amount: 1000n, token: { category: genesis, amount: 0n, nft: { capability: 'none', commitment: '0700e803' } } },
+      ],
+      locktime: 0,
+    },
+    {
+      name: 'escrow v2 refund paying the buyer, servicer and arbiter (fee estimated)',
+      contract: escrowV2('p2sh32'), fn: ['refund', [arbiter.publicKey, schnorr, 1712345678n]],
+      inputs: [{ txid: genesis, vout: 0, satoshis: 12000n }],
+      outputs: [
+        { to: buyer.address, amount: 6000n },
+        { to: servicer.address, amount: 2000n },
+        { to: arbiter.address, amount: 3000n },
+      ],
+      locktime: 0,
+    },
+    {
+      name: 'escrow v2 full refund returning everything to the buyer (fee estimated)',
+      contract: escrowV2('p2sh32'), fn: ['fullRefund', [arbiter.publicKey, schnorr, 1712345678n]],
+      inputs: [{ txid: genesis, vout: 0, satoshis: 12000n }],
+      outputs: [{ to: buyer.address, amount: 11000n }],
       locktime: 0,
     },
     {

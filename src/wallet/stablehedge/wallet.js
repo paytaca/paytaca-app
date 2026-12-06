@@ -12,7 +12,7 @@ import {
   decodePrivateKeyWif,
   cashAddressToLockingBytecode,
 } from "@bitauth/libauth"
-import { Contract, HashType, SignatureTemplate, utils } from "cashscript"
+import { HashType, SignatureTemplate, utils } from "cashscript"
 import { createSighashPreimage } from "cashscript/dist/utils"
 import { cashscriptTxToLibauth, unlockP2PKH } from "./transaction-utils"
 import { toTokenAddress, pubkeyToAddress } from "src/utils/crypto"

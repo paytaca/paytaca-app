@@ -178,7 +178,6 @@ export class Escrow {
       unlocker: contract.unlock.release(pubkey, sig, BigInt(this.params.timestamp)),
       inputs: [parsedUtxo],
       outputs,
-      hardcodedFee: BigInt(ESCROW_TX_FEE),
     })
   }
 
@@ -206,7 +205,6 @@ export class Escrow {
       unlocker: contract.unlock.refund(pubkey, sig, BigInt(this.params.timestamp)),
       inputs: [parsedUtxo],
       outputs,
-      hardcodedFee: BigInt(ESCROW_TX_FEE),
     })
   }
 
@@ -234,7 +232,6 @@ export class Escrow {
       unlocker: contract.unlock.fullRefund(pubkey, sig, BigInt(this.params.timestamp)),
       inputs: [parsedUtxo],
       outputs,
-      hardcodedFee: BigInt(ESCROW_TX_FEE),
     })
   }
 
