@@ -14,7 +14,7 @@
               <div class="text-lowercase q-my-sm sm-font-size" :class="getDarkModeClass(darkMode)">
                 {{ $t('From') }}
               </div>
-              <div class="logo" v-html="shiftInfo.deposit.icon"></div>
+              <img class="logo" :src="iconSrc(shiftInfo.deposit.icon)" alt="">
               <div class="text-weight-bold md-font-size q-pt-sm" :class="getDarkModeClass(darkMode)">
                 {{ shiftInfo.deposit.coin}}
               </div>
@@ -40,7 +40,7 @@
               <div class="q-my-sm text-lowercase sm-font-size" :class="getDarkModeClass(darkMode)">
                 {{ $t('To') }}
               </div>
-              <div class="logo" v-html="shiftInfo.settle.icon"></div>
+              <img class="logo" :src="iconSrc(shiftInfo.settle.icon)" alt="">
               <div class="text-weight-bold md-font-size q-pt-sm" :class="getDarkModeClass(darkMode)">
                 {{ shiftInfo.settle.coin }}
               </div>
@@ -54,14 +54,14 @@
             <div class="row justify-between no-wrap q-mx-lg sm-font-size" :class="getDarkModeClass(darkMode)">
               <span class="text-weight-bold">{{ $t('DepositAmount') }}:</span>
               <span class="text-nowrap q-ml-xs">
-                <span class="md-font-size">{{ shiftInfo.depositAmount }}</span> &nbsp;
+                <span class="md-font-size">{{ formatAmount(shiftInfo.depositAmount) }}</span> &nbsp;
                 <span class="text-weight-bold">{{ shiftInfo.deposit.coin }}</span>
               </span>
             </div>
             <div class="row justify-between no-wrap q-mx-lg sm-font-size" :class="getDarkModeClass(darkMode)">
               <span class="text-weight-bold">{{ $t('ReceivingAmount') }}:</span>
               <span class="text-nowrap q-ml-xs">
-                <span class="md-font-size">{{ shiftInfo.settleAmount }}</span> &nbsp;
+                <span class="md-font-size">{{ formatAmount(shiftInfo.settleAmount) }}</span> &nbsp;
                 <span class="text-weight-bold">{{ shiftInfo.settle.coin }}</span>
               </span>
             </div>
@@ -125,7 +125,9 @@
 
 <script>
 import RampDepositInfo from './RampDepositInfo.vue'
-import { getDarkModeClass } from 'src/utils/theme-darkmode-utils';
+import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { iconSrc } from 'src/utils/encoding';
+import { formatWithLocale } from 'src/utils/denomination-utils'
 
 export default {
   data () {
@@ -152,7 +154,12 @@ export default {
     RampDepositInfo
   },
   methods: {
+    iconSrc,
     getDarkModeClass,
+    formatAmount (value) {
+      if (value === '' || value === null || value === undefined) return ''
+      return formatWithLocale(value, { max: 8 })
+    },
     getNetwork (type) {
       const network = type.network.toLowerCase()
       const coin = type.coin.toLowerCase()

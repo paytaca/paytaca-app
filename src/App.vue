@@ -3,7 +3,6 @@
       <AppLoading v-if="showInitialLoad" />
       <WalletSwitchLoading v-if="showWalletSwitchLoading" />
       <router-view :key="$store.getters['global/getWalletSwitchId']" />
-      <v-offline @detected-condition="onConnectivityChange" />
 
       <div v-if="isChipnet" class="chipnet-banner" @click="confirmSwitchToMainnet">
         <span class="chipnet-banner-label">chipnet</span>
@@ -29,13 +28,12 @@
 <script>
 import { updateCssThemeColors } from './utils/theme-utils'
 import { getDarkModeClass } from './utils/theme-darkmode-utils'
-import { getMnemonic, Wallet, loadWallet } from './wallet'
+import { getMnemonic, Wallet } from './wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { useStore } from "vuex"
 import { is, useQuasar } from 'quasar'
 import { computed, watchEffect } from "@vue/runtime-core"
 import Watchtower from 'watchtower-cash-js'
-import { VOffline } from 'v-offline'
 import { checkWatchtowerStatus } from './utils/watchtower-status'
 import AppVersionUpdate from './components/dialogs/AppVersionUpdate.vue'
 import AppLoading from 'src/components/AppLoading.vue'
@@ -58,7 +56,7 @@ BigInt.prototype["toJSON"] = function () {
 
 export default {
   name: 'App',
-  components: { VOffline, AppLoading, WalletSwitchLoading },
+  components: { AppLoading, WalletSwitchLoading },
   setup () {
     const store = useStore()
     const $q = useQuasar()
@@ -131,8 +129,11 @@ export default {
     }
   },
   watch: {
-    isChipnet (val) {
-      document.body.style.setProperty('--chipnet-banner-height', val ? '56px' : '0px')
+    isChipnet: {
+      immediate: true,
+      handler (val) {
+        document.body.style.setProperty('--chipnet-banner-height', val ? '56px' : '0px')
+      }
     },
     // Watch for wallet switches to update screenshot security and re-initialize
     async walletIndex(newIndex, oldIndex) {
@@ -373,7 +374,12 @@ export default {
         // App was genuinely backgrounded (paused for > threshold)
         // Since we already locked on pause (to protect app preview), we just need to verify
         // the lock state is correct and ensure we're on the lock screen
-        
+
+        // The relay socket does not survive backgrounding, so messages sent
+        // while the app was away only arrive when the subscription is rebuilt.
+        // Pull them now instead of waiting on the relay to replay them.
+        vm.$store.dispatch('nostrChat/fetchLatestMessages', { force: true }).catch(() => {})
+
         if (lockAppEnabled) {
           // Verify lock state is correct (should already be locked from pause event)
           const currentUnlockState = vm.$store.getters['global/isUnlocked']
@@ -465,12 +471,12 @@ export default {
     },
     async subscribePushNotifications() {
       if (this.subscribedPushNotifications) return
-      const multiWalletIndex = this.$store.getters['global/getWalletIndex']
-      const wallet = await loadWallet('BCH', multiWalletIndex)
-      const walletHashes = [
-        getWalletByNetwork(wallet, 'bch').getWalletHash(),
-        getWalletByNetwork(wallet, 'slp').getWalletHash()
-      ]
+      const walletHashes = this.$store.getters['global/getSubscribedWalletHashes']
+
+      // Never subscribe (or prune) from an empty wallet list: the vault may not
+      // be hydrated yet, and treating that as "this device has no wallets"
+      // would unlink every subscription it has.
+      if (!walletHashes.length) return
 
       if (this.$pushNotifications.canRequestPermission) {
         await this.$pushNotifications.isPushNotificationEnabled().catch(console.log)
@@ -483,7 +489,9 @@ export default {
       }
 
       this.$pushNotifications.watchtower = new Watchtower(this.$store.state.global.isChipnet)
-      await this.$pushNotifications.subscribe(walletHashes, multiWalletIndex)
+      // The list covers every wallet in the vault, so the backend may treat it
+      // as this device's complete set and unlink any stale subscriptions.
+      await this.$pushNotifications.subscribe(walletHashes, false, true)
       this.subscribedPushNotifications = true
     },
     async resubscribeBCHAddresses(mnemonic) {
@@ -587,50 +595,42 @@ export default {
 
         const isChipnet = true
 
-        // save BCH_CHIP
-        await bchChipWallet.getNewAddressSet(0).then(function ({ addresses }) {
+        // Derive addresses locally; a watchtower hiccup must not block app start.
+        const chipnetWallets = [
+          { wallet: bchChipWallet, type: 'bch' },
+          { wallet: slpChipWallet, type: 'slp' },
+        ]
+
+        for (const { wallet: chipWallet, type } of chipnetWallets) {
+          const addresses = await chipWallet.getAddressSetAt(0)
           vm.$store.commit('global/updateWallet', {
             isChipnet,
-            type: 'bch',
-            walletHash: bchChipWallet.walletHash,
-            derivationPath: bchChipWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
+            type,
+            walletHash: chipWallet.walletHash,
+            derivationPath: chipWallet.derivationPath,
+            lastAddress: addresses.receiving,
+            lastChangeAddress: addresses.change,
             lastAddressIndex: 0,
           })
-          try {
-            vm.$store.dispatch('global/refetchWalletPreferences')
-          } catch(error) { console.error(error) }
-        })
+          if (type === 'bch') {
+            try {
+              vm.$store.dispatch('global/refetchWalletPreferences')
+            } catch(error) { console.error(error) }
+          }
 
-        bchChipWallet.getXPubKey().then(function (xpub) {
           vm.$store.commit('global/updateXPubKey', {
             isChipnet,
-            type: 'bch',
-            xPubKey: xpub
+            type,
+            xPubKey: await chipWallet.getXPubKey()
           })
-        })
+        }
 
-        // save SLP_CHIP
-        slpChipWallet.getNewAddressSet(0).then(function (addresses) {
-          vm.$store.commit('global/updateWallet', {
-            isChipnet,
-            type: 'slp',
-            walletHash: slpChipWallet.walletHash,
-            derivationPath: slpChipWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
-            lastAddressIndex: 0
+        // Best-effort address registration; failures only cost notifications.
+        await Promise.all(chipnetWallets.map(({ wallet: chipWallet }) =>
+          chipWallet.getNewAddressSet(0).catch(error => {
+            console.warn('[Chipnet] Address subscription failed:', error)
           })
-        })
-
-        slpChipWallet.getXPubKey().then(function (xpub) {
-          vm.$store.commit('global/updateXPubKey', {
-            isChipnet,
-            type: 'slp',
-            xPubKey: xpub
-          })
-        })
+        ))
       }
     },
     maybeShowJoinRewardsDialog () {
@@ -870,6 +870,9 @@ export default {
     if (typeof navigator.onLine === 'boolean') {
       this.onConnectivityChange(navigator.onLine) 
     }
+    this.connectivityHandler = () => this.onConnectivityChange(navigator.onLine)
+    window.addEventListener('online', this.connectivityHandler)
+    window.addEventListener('offline', this.connectivityHandler)
   },
   async mounted () {
     const vm = this
@@ -1025,8 +1028,12 @@ export default {
 
       if (this.$q.platform.is.mobile) {
         this._nostrPushListener = notification => {
-          // Ensure Nostr chat subscription is active when a Nostr event push arrives
+          // The push is the earliest signal a new Nostr event exists. Pull the
+          // newest gift-wraps immediately — the live subscription cannot be
+          // trusted here (it may have been dropped while backgrounded, and
+          // `ensureSubscribed` is a no-op inside its cooldowns).
           if (notification?.data?.type === 'nostr_event') {
+            this.$store.dispatch('nostrChat/fetchLatestMessages', { force: true }).catch(() => {})
             this.$store.dispatch('nostrChat/ensureSubscribed')
           }
         }
@@ -1035,8 +1042,18 @@ export default {
         this.subscribePushNotifications()
       } else if (this.$pushNotifications?.events) {
         // On web/PWA, show in-app notification since system push is not available
-        this._nostrPushListener = notification => {
-          if (notification?.title || notification?.body) {
+        this._nostrPushListener = async notification => {
+          // The push is the earliest signal a new Nostr event exists. Pull the
+          // newest gift-wraps immediately — the live subscription cannot be
+          // trusted here, and `ensureSubscribed` is a no-op inside its cooldowns.
+          let shouldNotify = true
+          if (notification?.data?.type === 'nostr_event') {
+            // The payload names the wallet, not the room, so the muted check
+            // happens after the pull: muted conversations must stay silent.
+            shouldNotify = await this.$store.dispatch('nostrChat/pullLatestForPush').catch(() => true)
+            this.$store.dispatch('nostrChat/ensureSubscribed')
+          }
+          if (shouldNotify && (notification?.title || notification?.body)) {
             this.$q.notify({
               color: 'brandblue',
               message: notification?.title,
@@ -1048,10 +1065,6 @@ export default {
                 { icon: 'close', 'aria-label': 'Dismiss', color: 'white' }
               ]
             })
-          }
-          // Ensure Nostr chat subscription is active when a Nostr event push arrives
-          if (notification?.data?.type === 'nostr_event') {
-            this.$store.dispatch('nostrChat/ensureSubscribed')
           }
         }
         this.$pushNotifications.events.addEventListener('pushNotificationReceived', this._nostrPushListener)
@@ -1157,6 +1170,11 @@ export default {
     if (this._nostrPushListener) {
       this.$pushNotifications?.events?.removeEventListener('pushNotificationReceived', this._nostrPushListener)
       this._nostrPushListener = null
+    }
+    if (this.connectivityHandler) {
+      window.removeEventListener('online', this.connectivityHandler)
+      window.removeEventListener('offline', this.connectivityHandler)
+      this.connectivityHandler = null
     }
   },
   created () {

@@ -9,6 +9,14 @@ const denomDecimalPlaces = {
   DEEM: { convert: 10 ** 5, decimal: 0 }
 }
 
+function getSelectedCurrency () {
+  return Store.getters['market/selectedCurrency']
+}
+
+function getCountry () {
+  return Store.getters['global/country']
+}
+
 export function normalizeDenomination (denomination) {
   if (!denomination) return denomination
   if (denomination === 'Satoshis') return 'sats'
@@ -31,14 +39,6 @@ export function getDenominationDisplayLabel (denomination) {
 export function getDenomDecimals(denomination) {
   const normalized = normalizeDenomination(denomination)
   return denomDecimalPlaces[normalized] ?? denomDecimalPlaces.DEEM
-}
-
-function getCountryCode () {
-  return Store.getters['global/country'].code
-}
-
-function getCountry () {
-  return Store.getters['global/country']
 }
 
 function getLocale () {
@@ -230,13 +230,11 @@ export function splitBchAmount (formattedAmount, denomination, symbol = '') {
   const decimalPart = parts[1] || ''
   
   // Find trailing zeros in decimal part
-  const match = decimalPart.match(/^(\d*?)+(0+)$/)
+  const match = decimalPart.match(/^(\d*?)(0+)$/)
   if (match && match[2]) {
     const significantDecimals = match[1]
     const trailingZeros = match[2]
-    const mainPart = significantDecimals 
-      ? `${integerPart}${decimal}${significantDecimals}`
-      : integerPart
+    const mainPart = `${integerPart}${decimal}${significantDecimals}`
     return { 
       main: mainPart, 
       trailingZeros: trailingZeros, 
@@ -250,33 +248,6 @@ export function splitBchAmount (formattedAmount, denomination, symbol = '') {
     trailingZeros: '', 
     symbol 
   }
-}
-
-/**
- * Formats a BCH amount with trailing zeros grayed out using HTML/CSS.
- * Returns an HTML string suitable for v-html directive.
- * 
- * @param {string} formattedAmount - The formatted amount string
- * @param {string} denomination - The denomination (BCH, mBCH, sats)
- * @param {string} symbol - Optional symbol to include
- * @returns {string} HTML string with styled trailing zeros
- * 
- * Example:
- * formatBchAmountWithGrayZeros("0.91801000", "BCH", "BCH")
- * => '0.91801<span style="opacity: 0.4">000</span> BCH'
- */
-export function formatBchAmountWithGrayZeros (formattedAmount, denomination, symbol = '') {
-  const { main, trailingZeros, symbol: sym } = splitBchAmount(formattedAmount, denomination, symbol)
-  
-  let result = main
-  if (trailingZeros) {
-    result += `<span style="opacity: 0.4">${trailingZeros}</span>`
-  }
-  if (sym) {
-    result += ` ${sym}`
-  }
-  
-  return result
 }
 
 /**
@@ -324,6 +295,10 @@ export function getFiatCurrencyFractionDigits (currency) {
   if (threeDecimal.has(code)) return 3
   if (fourDecimal.has(code)) return 4
   return 2
+}
+
+export function parseFiatCurrencyWrapper (amount) {
+  return parseFiatCurrency(amount, getSelectedCurrency().symbol)
 }
 
 export function parseFiatCurrency (amount, currency) {

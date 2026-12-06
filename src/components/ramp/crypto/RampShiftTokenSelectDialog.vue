@@ -33,19 +33,19 @@
           </q-card-section>
           <q-card-section class="q-pt-none token-list-container">
             <q-virtual-scroll :items="filteredCoinList">
-              <template v-slot="{ item: token, index }">
+              <template v-slot="{ item: token }">
                 <q-item clickable @click="onOKClick(token)">
                   <q-item-section avatar>
                     <q-avatar v-if="token.icon">
-                      <div class="q-mb-sm token-icon icon-div" v-html="token.icon"></div>
+                      <img class="q-mb-sm token-icon icon-div" :src="iconSrc(token.icon)" alt="">
                     </q-avatar>
                     <div v-else>
                       <q-skeleton type="circle" class="token-icon"></q-skeleton>
                     </div>
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label>{{ token.coin }}</q-item-label>
-                    <q-item-label :class="darkMode ? 'text-grey-6' : ''" caption>{{ getNetwork(token) }}</q-item-label>
+                    <q-item-label>{{ token.name || token.coin }}</q-item-label>
+                    <q-item-label :class="darkMode ? 'text-grey-6' : ''" caption>{{ token.subtitle || token.coin }}</q-item-label>
                   </q-item-section>
                   <q-item-section>
                     <q-item-label>
@@ -63,6 +63,7 @@
 </template>
 <script>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { iconSrc } from 'src/utils/encoding'
 
 export default {
   data () {
@@ -79,6 +80,7 @@ export default {
     title: String
   },
   methods: {
+    iconSrc,
     getDarkModeClass,
     hide () {
       this.$refs.dialog.hide()
@@ -87,20 +89,6 @@ export default {
       if (coin.offline === false) {
         this.$emit('ok', coin)
         this.hide()
-      }
-    },
-    getNetwork (info) {
-      const network = info.network.toLowerCase()
-      const coin = info.coin.toLowerCase()
-      //check ethereum
-      if (network === 'ethereum' && coin !== 'eth') {
-        return 'ERC-20'
-      } else if (network === 'tron' && coin !== 'trx') {
-        return 'TRC-20'
-      } else if (network === 'bsc' && coin !== 'bnb') {
-        return 'BEP-20'
-      } else {
-        return info.network.toUpperCase()
       }
     }
   },
@@ -119,7 +107,8 @@ export default {
           if (!token) return false
           if (/0x[0-9a-f]+/.test(needle) && token.coin.toLowerCase() === needle) return true
 
-          return String(token.coin).toLowerCase().includes(needle)
+          return [token.coin, token.name, token.subtitle]
+            .some(label => String(label || '').toLowerCase().includes(needle))
         })
     }
   },

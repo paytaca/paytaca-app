@@ -500,6 +500,7 @@ import SecurityCheckDialog from 'src/components/SecurityCheckDialog.vue'
 import { getAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink, getExplorerAddressLink } from 'src/utils/send-page-utils'
+import { sanitizeHtml } from 'src/boot/sanitize-html'
 import { useI18n } from 'vue-i18n'
 
 const $t = useI18n().t
@@ -881,7 +882,7 @@ async function completeFunding() {
         progress: false,
         html: true,
         title: $t('CompletingFundingProposalError'),
-        message: message,
+        message: sanitizeHtml(message),
       })
     })
     .finally(() => {
@@ -993,7 +994,7 @@ async function signMutualRedemption(position) {
       else if (typeof error?.message === 'string') errors = [error.message]
       dialog.update({
         title: $t('MutualRedemptionSigningError'),
-        message: errors.join('<br/>'),
+        message: sanitizeHtml(errors.join('<br/>')),
         progress: false, persistent: false,
         ok: {
           label: $t('OK')
@@ -1016,7 +1017,7 @@ async function signMutualRedemption(position) {
     if (typeof error?.message === 'string') errors = [error.message]
     dialog.update({
       title: $t('MutualRedemptionSigningError'),
-      message: errors.join('<br/>'),
+      message: sanitizeHtml(errors.join('<br/>')),
       progress: false, persistent: false,
       ok: { label: $t('OK') }
     })
@@ -1053,7 +1054,7 @@ async function signMutualRedemption(position) {
     if (typeof error?.message === 'string') errors = [error.message]
     dialog.update({
       title: $t('MutualRedemptionSigningError'),
-      message: errors.join('<br/>'),
+      message: sanitizeHtml(errors.join('<br/>')),
       progress: false, persistent: false,
       ok: { label: $t('OK') }
     })
@@ -1146,7 +1147,7 @@ async function signMutualRedemption(position) {
       else if (Array.isArray(error?.response?.data)) errors = error.response.data
       dialog.update({
         title: $t('MutualRedemptionSigningError'),
-        message: errors.join('<br/>'),
+        message: sanitizeHtml(errors.join('<br/>')),
         progress: false,
         persistent: false,
         ok: { label: $t('OK') }
@@ -1229,7 +1230,7 @@ async function cancelMutualRedemption(position) {
       if (typeof error?.response?.data === 'string') errors = [error.response.data]
       else if (Array.isArray(error?.response?.data)) errors = error.response.data
       else if (Array.isArray(error?.response?.data?.non_field_errors)) errors = error?.response?.data?.non_field_errors
-      dialog.update({ message: errors.join('<br/>') })
+      dialog.update({ message: sanitizeHtml(errors.join('<br/>')) })
     })
     .finally(() => {
       dialog.update({progress: false, persistent: false, ok: true})
@@ -1312,7 +1313,7 @@ async function cancelContract(position) {
       if (typeof error?.response?.data === 'string') errors = [error.response.data]
       else if (Array.isArray(error?.response?.data)) errors = error.response.data
       else if (Array.isArray(error?.response?.data?.non_field_errors)) errors = error?.response?.data?.non_field_errors
-      dialog.update({ message: errors.join('<br/>') })
+      dialog.update({ message: sanitizeHtml(errors.join('<br/>')) })
     })
     .finally(() => {
       dialog.update({progress: false, persistent: false, ok: { label: $t('OK') }})

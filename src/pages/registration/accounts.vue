@@ -72,6 +72,28 @@
                 </div>
               </div>
             </transition>
+
+            <transition appear @enter="onButtonEnter" :style="{ '--delay': '0.6s' }">
+              <div 
+                id="add-readonly-wallet"
+                class="action-glass-card pt-card bg-grad text-bow"
+                :class="[
+                  getDarkModeClass(darkMode),
+                  canCreateOrImportWallet ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+                ]"
+                @click="initReadOnlyWallet"
+              >
+                <div class="action-icon-wrapper">
+                  <div class="row justify-center">
+                    <q-icon name="mdi-eye-outline" class="col-12" :color="darkMode ? 'primary' : 'black'" size="29px"></q-icon>
+                  </div>
+                </div>
+                <div class="action-content">
+                  <div class="text-subtitle1 q-mb-xs">{{ $t('ImportReadOnlyWallet') || 'Read-only wallet (XPub)' }}</div>
+                  <div class="text-body2 q-mt-xs">{{ $t('ImportReadOnlyWalletDescription') || 'Watch an existing wallet from its public key' }}</div>
+                </div>
+              </div>
+            </transition>
           </div>
 
           <!-- Back Button with Animation -->
@@ -101,7 +123,7 @@
     <div
       class="wallet-creation-view"
       :class="getDarkModeClass(darkMode)"
-      v-if="currentStep === 1 || walletRestoreInProgress"
+      v-if="currentStep === 1 || walletRestoreInProgress || walletRestoreError"
     >
       <transition name="fade" mode="out-in">
         <!-- Paytaca Logo with Circle Container Animation -->
@@ -139,8 +161,16 @@
               flat 
               no-caps 
               color="primary" 
-              :label="$t('Back') || 'Back'" 
-              @click="walletRestoreError = ''; walletRestoreInProgress = false" 
+              :label="$t('Retry', {}, 'Retry')" 
+              @click="initCreateWallet" 
+            />
+            <q-btn 
+              v-if="walletRestoreError"
+              flat 
+              no-caps 
+              color="primary" 
+              :label="$t('Back', {}, 'Back')" 
+              @click="cancelWalletRestore" 
             />
           </div>
         </div>
@@ -433,6 +463,114 @@
                 :disable="!validateSeedPhrase()"
               />
       </template>
+      <template v-else-if="authenticationPhase === 'xpub'">
+        <div class="row no-wrap items-center q-mb-sm full-width" style="margin-left: -16px; margin-right: -16px; padding: 0 16px;">
+          <q-btn
+            flat
+            round
+            dense
+            icon="arrow_back"
+            class="glass-button-text"
+            style="margin-top: -6px;"
+            :class="getDarkModeClass(darkMode)"
+            @click="backToWalletOptions()"
+          />
+          <div class="text-subtitle1 text-center text-bow step-title col" :class="getDarkModeClass(darkMode)">{{ $t('ImportReadOnlyWallet') || 'Read-only wallet (XPub)' }}</div>
+          <q-btn flat round dense class="invisible" style="margin-top: -6px;" />
+        </div>
+        <div class="send-option-card pt-card" :class="getDarkModeClass(darkMode)">
+          <div class="send-option-header">
+            <q-icon name="mdi-qrcode-scan" size="28px" class="text-grad"/>
+            <div class="send-option-title">
+              <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                {{ $t('ScanBsmsDescriptor', {}, 'Scan Wallet Descriptor') }}
+              </div>
+              <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                {{ $t('ScanBsmsDescriptorHint', {}, 'Scan a BSMS wallet descriptor QR to fill in the xpub') }}
+              </div>
+            </div>
+          </div>
+          <q-btn
+            unelevated
+            no-caps
+            class="full-width scan-option-btn q-mt-sm"
+            :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
+            @click="openReadOnlyScan"
+          >
+            <div class="column items-center">
+              <q-icon name="mdi-qrcode-scan" size="28px"/>
+              <div class="text-caption q-mt-xs">{{ $t('Scan', {}, 'Scan') }}</div>
+            </div>
+          </q-btn>
+        </div>
+
+        <div class="row items-center q-my-xs" :class="getDarkModeClass(darkMode)">
+          <div class="col text-center text-subtitle1 text-weight-bold">{{ $t('Or', {}, 'OR') }}</div>
+        </div>
+
+        <div class="glass-panel send-option-card q-mt-sm pt-card" :class="getDarkModeClass(darkMode)">
+          <div class="send-option-header q-px-md q-pt-md">
+            <q-icon name="mdi-pencil" size="28px" class="text-grad"/>
+            <div class="send-option-title">
+              <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                {{ $t('EnterWalletDescriptorDetails', {}, 'Enter Wallet Details') }}
+              </div>
+              <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                {{ $t('EnterWalletDescriptorDetailsHint', {}, 'Fill out the form') }}
+              </div>
+            </div>
+          </div>
+          <div class="q-pa-md">
+            <q-label class="q-block q-mb-sm">{{ $t('WalletName', {}, 'Wallet name') }}</q-label>
+            <q-input
+              v-model="walletName"
+              outlined
+              :error="walletNameTaken"
+              :error-message="$t('WalletNameTaken', {}, 'Wallet name is already taken')"
+              bg-color="white"
+            />
+            <q-label class="q-block q-mb-sm">Extended Public Key (xpub)</q-label>
+            <q-input
+              type="textarea"
+              v-model="xpub"
+              rows="3"
+              autogrow
+              outlined
+              :error="Boolean(xpubError)"
+              hide-bottoms
+              bg-color="white"
+              @update:model-value="readOnlyScanIncomplete = false"
+            />
+            <q-label class="q-block q-mb-xs q-mt-md">Master Fingerprint</q-label>
+            <div class="text-caption q-mb-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+              {{ $t('MasterFingerprintHint', {}, 'Required if you want to be able to generate unsigned transactions on this device.') }}
+            </div>
+            <q-input
+              v-model="masterFingerprint"
+              outlined
+              :error="Boolean(masterFingerprintError)"
+              :error-message="masterFingerprintError"
+              bg-color="white"
+            />
+            <template v-if="readOnlyDerivationPath">
+              <q-label class="q-block q-mb-xs q-mt-md">Derivation Path</q-label>
+              <q-input
+                :model-value="readOnlyDerivationPath"
+                disable
+                outlined
+              />
+            </template>
+          </div>
+        </div>
+
+        <q-btn
+          rounded
+          :label="$t('ImportReadOnlyWallet') || 'Import read-only wallet'"
+          class="q-mt-lg full-width primary-cta bg-grad"
+          @click="initCreateWallet()"
+          :disable="!xpub || walletNameTaken || readOnlyScanIncomplete"
+        />
+      </template>
     </div>
 
     <div class="row" v-if="mnemonic.length > 0 && !$route.path.startsWith('/accounts/create/step-') && !$route.path.startsWith('/accounts/restore/step-')">
@@ -613,7 +751,23 @@ import SeedPhraseContainer from 'src/components/SeedPhraseContainer'
 import Onboarding from 'src/components/registration/Onboarding.vue'
 import Login from 'src/components/registration/Login.vue'
 import { ensureCanPerformActionWithDeps } from 'src/composables/useTieredLimitGate'
+import { isWalletNameTaken, nextReadOnlyWalletName } from 'src/lib/readonly-wallet'
 import RewardsStep from 'src/components/registration/RewardsStep.vue'
+import { withTimeout } from 'src/utils/async-utils'
+
+// Upper bound for the whole restore step so a stalled call can never leave the
+// loading overlay on screen indefinitely.
+const RESTORE_TIMEOUT_MS = 60000
+
+// Upper bound for country/language/currency auto-detection on the settings
+// step. On timeout the user is free to continue with the current values.
+const STEP2_DETECTION_TIMEOUT_MS = 60000
+
+// Upper bound for the server-side last-used-index lookup during restore. The
+// index is what keeps an imported wallet from handing out an already-used
+// address, but an unreachable server must not block the restore either, so a
+// timeout falls back to index 0 for that wallet.
+const RESTORE_INDEX_LOOKUP_TIMEOUT_MS = 30000
 
 // Keep in sync with country selector data source (code, currency, language).
 const COUNTRIES = require('../../countries-info.json')
@@ -687,10 +841,12 @@ export default {
       steps: -1,
       totalSteps: 6,
       walletName: 'Personal Wallet',
+      readOnlyDerivationPath: '',
       walletCreationInProgress: false,
       walletCreationComplete: false,
       walletRestoreInProgress: false,
       walletRestoreError: '',
+      restoreAttemptId: 0,
       mnemonicVerified: false,
       pinDialogAction: '',
       pin: '',
@@ -700,6 +856,11 @@ export default {
       openThemeSelector: false,
       useTextArea: false,
       authenticationPhase: 'options',
+      xpub: '',
+      xpubError: '',
+      readOnlyScanIncomplete: false,
+      masterFingerprint: '',
+      masterFingerprintError: '',
       skipToBackupPhrase: false,
       isOnboarding: false, // this.isVaultEmpty
       pageLoaded: false,
@@ -707,6 +868,8 @@ export default {
       isRedirecting: false,
       step2Initialized: false,
       step2Loading: false,
+      // In-flight detection promise; kept off Vuex because it is not reactive UI state.
+      step2DetectionPromise: null,
       subscriptionChecked: false
       // moveToReferral: false,
     }
@@ -732,10 +895,8 @@ export default {
         this.generateSeedPhrase()
       } else if (val === 3 && !this.importSeedPhrase) {
         // Step 3: Auto-detect language and currency (geoip call happens here)
-        this.$nextTick(() => {
-          this.initializeStep2().catch(error => {
-            console.error('[Step 3] Unhandled error in initializeStep2:', error)
-          })
+        this.startStep2Detection().catch(error => {
+          console.error('[Step 3] Unhandled error in initializeStep2:', error)
         })
       } else if (val === 6 && !this.importSeedPhrase) {
         // Step 6: Force theme update when entering step 6 to ensure theme changes from step 4 apply immediately
@@ -754,6 +915,9 @@ export default {
         this.authenticationPhase = 'options'
         this.seedPhraseBackup = null
         this.useTextArea = false
+        this.walletRestoreError = ''
+        this.walletRestoreInProgress = false
+        this.restoreAttemptId += 1
 
         // If user lands back on the main /accounts view and is already blocked by tier limits,
         // show the tier-aware prompt immediately (Free→Plus, Plus→Max coming soon).
@@ -778,7 +942,7 @@ export default {
           }
           // Initialize step 3 when navigating to it (geoip call happens here)
           if (routeStep === 3 && !this.importSeedPhrase) {
-            this.initializeStep2().catch(error => {
+            this.startStep2Detection().catch(error => {
               console.error('[Step 3] Unhandled error in initializeStep2:', error)
             })
           }
@@ -798,16 +962,22 @@ export default {
           if (routeStep === 2) {
             this.importSeedPhrase = true
             // Preserve authenticationPhase if already set, otherwise default to 'backup-phrase'
-            if (!this.authenticationPhase || this.authenticationPhase === 'options') {
+            // (the read-only flow navigates here with phase=xpub)
+            const phase = to.query?.phase
+            const returningFromScan = Boolean(sessionStorage.getItem('readonly-bsms-scan'))
+            if (phase === 'xpub' || returningFromScan) {
+              this.authenticationPhase = 'xpub'
+            } else if (!this.authenticationPhase || this.authenticationPhase === 'options') {
               this.authenticationPhase = 'backup-phrase'
             }
+            this.applyScannedReadonlyDescriptor()
           }
           // Initialize step 3 (settings) when navigating to it (geoip call happens here)
           if (routeStep === 3) {
             // Reset step2Initialized to allow initializeStep2 to run for restore flow
             this.step2Initialized = false
-            this.$nextTick(() => {
-              this.initializeStep2()
+            this.startStep2Detection().catch(error => {
+              console.error('[Step 3] Unhandled error in initializeStep2:', error)
             })
           }
         }
@@ -832,6 +1002,9 @@ export default {
     isVaultEmpty() {
       return this.$store.getters['global/isVaultEmpty']
     },
+    walletNameTaken () {
+      return isWalletNameTaken(this.walletName)
+    },
     currentStep () {
       // Extract step number from route path
       if (this.$route.path.startsWith('/accounts/create/step-')) {
@@ -854,6 +1027,15 @@ export default {
     },
     isFinalStep () {
       return this.currentStep === 6
+    },
+    isReadOnlyWallet () {
+      const index = this.$store.getters['global/getWalletIndex']
+      const entry = this.$store.getters['global/getVault']?.[index]
+      return Boolean(
+        entry &&
+        !entry.deleted &&
+        (entry.settings?.isReadOnly === true || Boolean(entry.readOnly?.xpub))
+      )
     },
     isMobile () {
       return this.$q.platform.is.mobile || this.$q.platform.is.android || this.$q.platform.is.ios
@@ -1308,8 +1490,9 @@ export default {
       vm.$store.dispatch('global/updateOnboardingStep', vm.steps).then(function () {
         return vm.promptEnablePushNotification()?.catch?.(console.error)
       }).then(async function () {
-        // Save wallet name before saving to vault (creation flow only)
-        if (!vm.importSeedPhrase) {
+        // Save wallet name before saving to vault (creation flow only,
+        // and also for read-only wallets which are created directly)
+        if (!vm.importSeedPhrase || vm.isReadOnlyWallet) {
           try {
             await vm.saveWalletName()
           } catch (error) {
@@ -1317,7 +1500,9 @@ export default {
           }
         }
         
-        vm.saveToVault()
+        if (!vm.isReadOnlyWallet) {
+          vm.saveToVault()
+        }
         
         // Initialize nostr chat per-wallet state for the new wallet and reinitialize
         const newWalletHash = vm.$store.getters['global/getWallet']('bch')?.walletHash
@@ -1340,11 +1525,13 @@ export default {
         }
         
         // Ensure mnemonic is readable before navigating to '/' (router guard depends on it)
-        try {
-          await vm.ensureMnemonicReady()
-        } catch (e) { 
-          console.warn('mnemonic readiness wait timeout', e)
-          vm.isRedirecting = false
+        if (!vm.isReadOnlyWallet) {
+          try {
+            await vm.ensureMnemonicReady()
+          } catch (e) { 
+            console.warn('mnemonic readiness wait timeout', e)
+            vm.isRedirecting = false
+          }
         }
         vm.$router.push({
           path: '/',
@@ -1370,6 +1557,23 @@ export default {
       }
       throw new Error('mnemonic not ready')
     },
+    cancelWalletRestore () {
+      // Reset the restore flow so the user can start over from the chooser.
+      // `mnemonic` must be cleared or the step-2 view stays hidden by its v-if.
+      // Bumping the attempt id orphans any in-flight restore.
+      this.restoreAttemptId += 1
+      this.walletRestoreError = ''
+      this.walletRestoreInProgress = false
+      this.mnemonic = ''
+      this.mnemonicVerified = false
+      this.seedPhraseBackup = null
+      this.useTextArea = false
+      this.authenticationPhase = 'options'
+      this.steps = -1
+      this.newWalletSnapshot.walletInfo = []
+      this.newWalletSnapshot.xpubKeysInfo = []
+      this.$router.push('/accounts/restore/step-1')
+    },
     async initCreateWallet () {
       const allowed = await ensureCanPerformActionWithDeps(
         { $q: this.$q, $store: this.$store },
@@ -1380,16 +1584,60 @@ export default {
       
       // Handle restore flow
       if (this.importSeedPhrase && this.restoreStep === 2) {
+        // Read-only (xpub) wallet import branch
+        if (this.authenticationPhase === 'xpub') {
+          const validation = await this.validateXpub()
+          if (!validation.valid) {
+            this.xpubError = validation.error
+            return
+          }
+          this.xpubError = ''
+          const fingerprintValidation = this.validateMasterFingerprint()
+          if (!fingerprintValidation.valid) {
+            this.masterFingerprintError = fingerprintValidation.error
+            return
+          }
+          this.masterFingerprintError = ''
+          this.walletRestoreInProgress = true
+          this.walletRestoreError = ''
+          try {
+            await this.createReadOnlyWallets()
+            // Navigate to settings step (step-3)
+            await this.$router.push('/accounts/restore/step-3')
+            this.walletRestoreInProgress = false
+          } catch (error) {
+            console.error('Error creating read-only wallet:', error)
+            this.walletRestoreError = this.$t('ErrorCreatingReadOnlyWallet') || 'Failed to add read-only wallet. Please try again.'
+            this.walletRestoreInProgress = false
+          }
+          return
+        }
+
         // Validate seed phrase before proceeding
         if (!this.validateSeedPhrase() && this.authenticationPhase === 'backup-phrase') {
           return
         }
+        // Ignore repeated taps while a restore is already running
+        if (this.walletRestoreInProgress) return
         // Show loading animation during restore
         this.walletRestoreInProgress = true
         this.walletRestoreError = ''
+        // A timed-out attempt keeps running in the background. Tag each attempt
+        // so a stale one can never overwrite the state of a newer retry.
+        const attemptId = ++this.restoreAttemptId
         try {
-          // Create wallet from seed phrase
-          await this.createWallets()
+          // Create wallet from seed phrase. Bound the whole step so a stalled
+          // network call can never leave the loading overlay on screen forever.
+          const restoreData = await withTimeout(
+            this.createWallets(),
+            RESTORE_TIMEOUT_MS,
+            'Wallet restore timed out'
+          )
+          if (attemptId !== this.restoreAttemptId) return
+          this.newWalletSnapshot.walletInfo = restoreData.walletInfo
+          this.newWalletSnapshot.xpubKeysInfo = restoreData.xpubKeysInfo
+          this.newWalletHash = restoreData.walletHash
+          this.$pushNotifications?.subscribe?.(restoreData.walletHashes, true)
           // Initialize vault entry so settings can be saved during step 3
           // This must be done before navigation to ensure vault entry exists
           this.initializeVaultEntryForRestore()
@@ -1398,12 +1646,13 @@ export default {
           this.$store.commit('global/setLastBackupTimestamp', Date.now())
           // Navigate to settings step (step-3)
           await this.$router.push('/accounts/restore/step-3')
-          // Hide loading animation after navigation
-          this.walletRestoreInProgress = false
         } catch (error) {
+          if (attemptId !== this.restoreAttemptId) return
           console.error('Error restoring wallet:', error)
-          this.walletRestoreError = this.$t('ErrorRestoringWallet') || 'Failed to restore wallet. Please try again.'
-          this.walletRestoreInProgress = false
+          this.walletRestoreError = this.$t('ErrorRestoringWallet', {}, 'Failed to restore wallet. Please try again.')
+        } finally {
+          // Always clear the overlay; the error state renders instead when set.
+          if (attemptId === this.restoreAttemptId) this.walletRestoreInProgress = false
         }
         return
       }
@@ -1431,6 +1680,123 @@ export default {
         this.authenticationPhase = 'options'
       })
     },
+    async initReadOnlyWallet () {
+      const allowed = await ensureCanPerformActionWithDeps(
+        { $q: this.$q, $store: this.$store },
+        'wallets',
+        { darkMode: this.darkMode, forceRefresh: true }
+      )
+      if (!allowed) return
+
+      // Flag importSeedPhrase so the restore steps render, but use the 'xpub'
+      // authentication phase so the XPub entry UI is shown.
+      this.importSeedPhrase = true
+      this.authenticationPhase = 'xpub'
+      this.walletName = nextReadOnlyWalletName()
+      this.resetReadOnlyForm()
+      this.$router.push({ path: '/accounts/restore/step-2', query: { phase: 'xpub' } })
+    },
+    backToWalletOptions () {
+      this.walletName = 'Personal Wallet'
+      this.authenticationPhase = 'options'
+      this.resetReadOnlyForm()
+      this.$router.push('/accounts')
+    },
+    resetReadOnlyForm () {
+      this.xpub = ''
+      this.xpubError = ''
+      this.readOnlyScanIncomplete = false
+      this.masterFingerprint = ''
+      this.masterFingerprintError = ''
+      this.readOnlyDerivationPath = ''
+    },
+    getThemeColor () {
+      const theme = this.$store.getters['global/theme']
+      const themeMap = {
+        'glassmorphic-blue': '#42a5f5',
+        'glassmorphic-green': '#4caf50',
+        'glassmorphic-gold': '#ffa726',
+        'glassmorphic-red': '#f54270'
+      }
+      return themeMap[theme] || '#42a5f5'
+    },
+    openReadOnlyScan () {
+      this.$router.push({
+        name: 'qr-reader',
+        query: {
+          scanType: 'bsms',
+          backnavpath: '/accounts/restore/step-2?phase=xpub'
+        }
+      })
+    },
+    async applyScannedReadonlyDescriptor () {
+      const raw = sessionStorage.getItem('readonly-bsms-scan')
+      if (!raw) return
+      sessionStorage.removeItem('readonly-bsms-scan')
+
+      let parsed
+      try {
+        const { parseReadOnlyDescriptor } = await import('src/lib/readonly-wallet/bsms')
+        try {
+          parsed = parseReadOnlyDescriptor(raw)
+        } catch {
+          parsed = parseReadOnlyDescriptor(raw, { lenient: true })
+        }
+      } catch (error) {
+        this.$q.notify({
+          type: 'negative',
+          message: error?.message || this.$t('InvalidDescriptor', {}, 'Could not parse wallet descriptor'),
+          timeout: 5000
+        })
+        return
+      }
+
+      this.xpub = parsed.xpub
+      this.masterFingerprint = parsed.masterFingerprint || ''
+      this.readOnlyDerivationPath = parsed.derivationPath
+      this.readOnlyScanIncomplete = !parsed.complete
+
+      if (parsed.complete) {
+        this.$q.notify({
+          type: 'positive',
+          message: this.$t('DescriptorValidImported', {}, 'Wallet descriptor valid — review the fields and add the wallet'),
+          timeout: 4000
+        })
+      } else {
+        this.$q.notify({
+          type: 'warning',
+          message: parsed.error || this.$t('DescriptorIncomplete', {}, 'Wallet descriptor is incomplete or invalid — review the fields'),
+          timeout: 5000
+        })
+      }
+    },
+    async validateXpub () {
+      if (!this._isValidXpub) {
+        const { isValidXpub } = await import('src/lib/readonly-wallet')
+        this._isValidXpub = isValidXpub
+      }
+      if (!this._getXpubNetwork) {
+        const { getXpubNetwork } = await import('src/lib/readonly-wallet')
+        this._getXpubNetwork = getXpubNetwork
+      }
+      const trimmed = (this.xpub || '').trim()
+      if (!trimmed) return { valid: false, error: this.$t('PasteXpubPlaceholder') || 'Enter an xpub' }
+      if (!this._isValidXpub(trimmed)) {
+        return { valid: false, error: this.$t('InvalidXpubFormat') || 'Invalid xpub format' }
+      }
+      if (this._getXpubNetwork(trimmed) !== 'mainnet') {
+        return { valid: false, error: this.$t('MainnetXpubRequired', {}, 'Please enter a mainnet xpub (starts with xpub…)') }
+      }
+      return { valid: true, error: '' }
+    },
+    validateMasterFingerprint () {
+      const trimmed = (this.masterFingerprint || '').trim()
+      if (trimmed === '') return { valid: true, error: '' }
+      if (!/^[0-9a-fA-F]{8}$/.test(trimmed)) {
+        return { valid: false, error: this.$t('InvalidMasterFingerprint', {}, 'Master fingerprint must be 8 hex characters (e.g. aabbccdd)') }
+      }
+      return { valid: true, error: '' }
+    },
     async createWallets () {
       const vm = this
 
@@ -1450,89 +1816,268 @@ export default {
       vm.steps += 1
 
       const wallet = new Wallet(vm.mnemonic)
-      const bchWallets = [wallet.BCH, wallet.BCH_CHIP]
-      const slpWallets = [wallet.SLP, wallet.SLP_TEST]
-
-      vm.newWalletSnapshot.walletInfo = []
-      vm.newWalletSnapshot.xpubKeysInfo = []
-
-      for (const bchWallet of bchWallets) {
-        const isChipnet = bchWallets.indexOf(bchWallet) === 1
-
-        await bchWallet.getNewAddressSet(0).then(function (response) {
-          const addresses = response?.addresses || null
-          const walletTypeInfo = {
-            isChipnet,
-            type: 'bch',
-            walletHash: bchWallet.walletHash,
-            derivationPath: bchWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
-            lastAddressIndex: 0,
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateWallet', walletTypeInfo)
-          else vm.newWalletSnapshot.walletInfo.push(walletTypeInfo)
-          vm.steps += 1
-          try {
-            vm.$store.dispatch('global/refetchWalletPreferences')
-          } catch(error) { console.error(error) }
-        })
-
-        await bchWallet.getXPubKey().then(function (xpub) {
-          const xPubInfo = {
-            isChipnet,
-            type: 'bch',
-            xPubKey: xpub
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateXPubKey', xPubInfo)
-          else vm.newWalletSnapshot.xpubKeysInfo.push(xPubInfo)
-          vm.steps += 1
-        })
-      }
-
-      for (const slpWallet of slpWallets) {
-        const isChipnet = slpWallets.indexOf(slpWallet) === 1
-
-        await slpWallet.getNewAddressSet(0).then(function (addresses) {
-          const walletTypeInfo = {
-            isChipnet,
-            type: 'slp',
-            walletHash: slpWallet.walletHash,
-            derivationPath: slpWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
-            lastAddressIndex: 0
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateWallet', walletTypeInfo)
-          else vm.newWalletSnapshot.walletInfo.push(walletTypeInfo)
-          vm.steps += 1
-        })
-
-        await slpWallet.getXPubKey().then(function (xpub) {
-          const xPubInfo = {
-            isChipnet,
-            type: 'slp',
-            xPubKey: xpub
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateXPubKey', xPubInfo)
-          else vm.newWalletSnapshot.xpubKeysInfo.push(xPubInfo)
-          vm.steps += 1
-        })
-      }
-
-
-      const walletHashes = [
-        wallet.BCH.walletHash,
-        wallet.BCH_CHIP.walletHash,
-        wallet.SLP.walletHash,
-        wallet.SLP_TEST.walletHash,
+      const walletTypes = [
+        { wallet: wallet.BCH, type: 'bch', isChipnet: false },
+        { wallet: wallet.BCH_CHIP, type: 'bch', isChipnet: true },
+        { wallet: wallet.SLP, type: 'slp', isChipnet: false },
+        { wallet: wallet.SLP_TEST, type: 'slp', isChipnet: true },
       ]
-      this.$pushNotifications?.subscribe?.(walletHashes, this.walletIndex, true)
-      this.newWalletHash = wallet.BCH.walletHash
+
+      // Build the snapshot locally so a stale (timed-out) attempt can never
+      // clobber the state of a newer retry. The caller commits it on success.
+      const walletInfo = []
+      const xpubKeysInfo = []
+
+      // Resume each imported wallet from the last address index the server has
+      // seen, so newly generated addresses are always past anything already
+      // used. Without this an imported wallet starts at index 0 and can hand
+      // out an already-used address (e.g. when auto-generate is disabled).
+      // Lookups run concurrently and are bounded: an unreachable server must
+      // never block the restore, it only falls back to index 0.
+      const lastAddressIndices = await this.getRestoreLastAddressIndices(walletTypes)
+
+      for (let i = 0; i < walletTypes.length; i++) {
+        const { wallet: networkWallet, type, isChipnet } = walletTypes[i]
+        const lastAddressIndex = lastAddressIndices[i]
+        // Derive the address pair locally for the resolved index. Restoring a
+        // wallet must not depend on watchtower answering: the keys are all that
+        // is needed to own the funds.
+        const addresses = await networkWallet.getAddressSetAt(lastAddressIndex)
+        walletInfo.push({
+          isChipnet,
+          type,
+          walletHash: networkWallet.walletHash,
+          derivationPath: networkWallet.derivationPath,
+          lastAddress: addresses.receiving,
+          lastChangeAddress: addresses.change,
+          lastAddressIndex,
+        })
+        vm.steps += 1
+
+        xpubKeysInfo.push({
+          isChipnet,
+          type,
+          xPubKey: await networkWallet.getXPubKey(),
+        })
+        vm.steps += 1
+      }
+
+      // Register the resolved addresses with watchtower so the restored wallet
+      // receives updates. Deliberately not awaited: this is best-effort and a
+      // slow server must never hold up the restore. Each batch is bounded and
+      // swallows its own errors, so nothing rejects in the background.
+      for (let i = 0; i < walletInfo.length; i++) {
+        this.subscribeRestoreAddressRange(walletTypes[i].wallet, walletInfo[i].lastAddressIndex)
+      }
+
+      return {
+        walletInfo,
+        xpubKeysInfo,
+        walletHash: wallet.BCH.walletHash,
+        // Chipnet wallets share the hash of their mainnet counterpart.
+        walletHashes: [
+          wallet.BCH.walletHash,
+          wallet.SLP.walletHash,
+        ],
+      }
+    },
+    /**
+     * Resolves the highest address index the server has seen for each imported
+     * wallet. Used so a restored wallet never generates an address that was
+     * already used (address reuse leaks spending history between payments).
+     *
+     * The lookup is bounded and best-effort: a timeout or network error falls
+     * back to 0 for that wallet rather than blocking the restore. The index only
+     * covers addresses this server has already seen; a seed used in another app
+     * still needs an exhaustive scan before its history is complete.
+     *
+     * @param {Array<{wallet: Object, type: string, isChipnet: boolean}>} walletTypes
+     * @returns {Promise<number[]>} last address index per entry of walletTypes
+     */
+    async getRestoreLastAddressIndices (walletTypes) {
+      const results = await Promise.all(walletTypes.map(async ({ wallet: networkWallet, type, isChipnet }) => {
+        try {
+          const index = await withTimeout(
+            networkWallet.getLastAddressIndex({ exclude_pos: true }),
+            RESTORE_INDEX_LOOKUP_TIMEOUT_MS,
+            'Last address index lookup timed out'
+          )
+          if (Number.isInteger(index) && index >= 0) return index
+          return 0
+        } catch (error) {
+          console.warn(`[Restore] Could not resolve last address index for ${type} (chipnet: ${isChipnet}):`, error)
+          return 0
+        }
+      }))
+
+      // Receiving index 0/0 is reserved for message encryption, so a wallet with
+      // no server-side history still starts at 1.
+      return results.map(index => Math.max(1, index))
+    },
+    /**
+     * Subscribes indices 0..lastAddressIndex of a restored wallet so watchtower
+     * starts indexing them. Chunked because a large range in a single request
+     * can exceed the API timeout. Failures are logged only: notifications and
+     * history catch up on the next resubscribe pass.
+     *
+     * @param {Object} networkWallet
+     * @param {number} lastAddressIndex
+     */
+    async subscribeRestoreAddressRange (networkWallet, lastAddressIndex) {
+      const batchSize = 50
+      for (let start = 0; start <= lastAddressIndex; start += batchSize) {
+        const count = Math.min(batchSize, lastAddressIndex - start + 1)
+        try {
+          const result = await networkWallet.scanAddresses({ startIndex: start, count })
+          if (!result?.success) {
+            console.warn('[Restore] Address subscription failed:', result?.error)
+            return
+          }
+        } catch (error) {
+          console.warn('[Restore] Address subscription failed:', error)
+          return
+        }
+      }
+    },
+    async createReadOnlyWallets () {
+      const { ReadOnlyWallet } = await import('src/lib/readonly-wallet')
+
+      const cleanedXpub = (this.xpub || '').trim()
+      const walletName = this.walletName && !isWalletNameTaken(this.walletName)
+        ? this.walletName
+        : nextReadOnlyWalletName()
+      const walletConfig = {
+        name: walletName,
+        xpub: cleanedXpub,
+        masterFingerprint: (this.masterFingerprint || '').trim(),
+        derivationPath: this.readOnlyDerivationPath || undefined,
+        networks: {
+          mainnet: {},
+          chipnet: {}
+        }
+      }
+
+      const mainnetWallet = new ReadOnlyWallet(walletConfig, { network: 'mainnet' })
+      const chipnetWallet = new ReadOnlyWallet(walletConfig, { network: 'chipnet' })
+
+      // Derive and subscribe address set at index 0 for both networks
+      const addressSetMainnet = mainnetWallet.getAddressSet(0, 'mainnet')
+      const addressSetChipnet = chipnetWallet.getAddressSet(0, 'chipnet')
+      const subscriptions = await Promise.allSettled([
+        mainnetWallet.subscribeWalletAddressIndex(0, 'pair', 'mainnet'),
+        chipnetWallet.subscribeWalletAddressIndex(0, 'pair', 'chipnet')
+      ])
+      subscriptions.forEach(result => {
+        if (result.status === 'rejected') {
+          console.error('[ReadOnlyWallet] Failed to subscribe addresses:', result.reason)
+        }
+      })
+
+      const bchWalletHash = mainnetWallet.walletHashFor('mainnet')
+      const chipnetWalletHash = chipnetWallet.walletHashFor('chipnet')
+      const derivationPath = mainnetWallet.derivationPath
+
+      const walletStructure = {
+        bch: {
+          walletHash: bchWalletHash,
+          derivationPath: derivationPath,
+          xPubKey: cleanedXpub,
+          lastAddress: addressSetMainnet.receiving,
+          lastChangeAddress: addressSetMainnet.change,
+          lastAddressIndex: 0
+        },
+        slp: {
+          walletHash: '',
+          derivationPath: '',
+          xPubKey: '',
+          lastAddress: '',
+          lastChangeAddress: '',
+          lastAddressIndex: -1
+        }
+      }
+
+      const chipnetStructure = {
+        bch: {
+          walletHash: chipnetWalletHash,
+          derivationPath: derivationPath,
+          xPubKey: cleanedXpub,
+          lastAddress: addressSetChipnet.receiving,
+          lastChangeAddress: addressSetChipnet.change,
+          lastAddressIndex: 0
+        },
+        slp: {
+          walletHash: '',
+          derivationPath: '',
+          xPubKey: '',
+          lastAddress: '',
+          lastChangeAddress: '',
+          lastAddressIndex: -1
+        }
+      }
+
+      const vaultEntry = {
+        wallet: walletStructure,
+        chipnet: chipnetStructure,
+        name: walletName,
+        readOnly: mainnetWallet.toJSON(),
+        settings: {
+          isReadOnly: true
+        }
+      }
+
+      // Reuse an existing entry with the same walletHash if present
+      const existingVault = this.$store.getters['global/getVault']
+      const existingIndex = existingVault.findIndex(v => {
+        if (!v || v.deleted) return false
+        const existingHash = v?.wallet?.bch?.walletHash
+        const normalizedExisting = existingHash ? String(existingHash).trim() : null
+        return normalizedExisting && normalizedExisting === String(bchWalletHash).trim()
+      })
+
+      if (existingIndex !== -1) {
+        this.walletIndex = existingIndex
+        this.$store.commit('global/updateWalletSnapshot', {
+          index: existingIndex,
+          walletSnapshot: walletStructure,
+          chipnetSnapshot: chipnetStructure,
+          name: existingVault[existingIndex]?.name || this.walletName || 'Read-Only Wallet',
+          deleted: false
+        })
+        this.$store.commit('global/updateWalletSettings', {
+          index: existingIndex,
+          settings: vaultEntry.settings
+        })
+        this.$store.commit('global/updateWalletIndex', existingIndex)
+        this.$store.commit('global/updateCurrentWallet', existingIndex)
+        this.newWalletHash = bchWalletHash
+        return
+      }
+
+      // Create a new vault entry
+      this.$store.commit('global/updateVault', vaultEntry)
+      const vaultLengthAfter = this.$store.getters['global/getVault'].length
+      const newWalletIndex = vaultLengthAfter - 1
+      this.walletIndex = newWalletIndex
+      this.$store.commit('global/updateWalletSettings', {
+        index: newWalletIndex,
+        settings: vaultEntry.settings
+      })
+      this.$store.commit('global/updateWalletIndex', newWalletIndex)
+      this.$store.commit('global/updateCurrentWallet', newWalletIndex)
+
+      // Initialize assets vault entry to prevent errors
+      const assetsVault = this.$store.getters['assets/getRemovedAssetIds']
+      if (!assetsVault[newWalletIndex]) {
+        const emptyAssets = getAllAssets(initialAssetState())
+        emptyAssets.removedAssetIds = []
+        this.$store.commit('assets/updateVault', {
+          index: newWalletIndex,
+          asset: emptyAssets
+        })
+        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
+      }
+
+      this.newWalletHash = bchWalletHash
     },
     initializeVaultEntryForRestore () {
       // Create vault entry for restore flow using wallet data from createWallets()
@@ -1844,6 +2389,8 @@ export default {
       }
     },
     goToStep4 () {
+      // Continue stays disabled while detection runs; ignore stray triggers too.
+      if (this.step2Loading) return
       if (this.importSeedPhrase) {
         this.$router.push('/accounts/restore/step-4')
       } else {
@@ -1851,6 +2398,12 @@ export default {
       }
     },
     goToStep5 () {
+      // Read-only wallets have no mnemonic, so PIN/biometric (keyed to the
+      // mnemonic) is skipped entirely - finish registration right away.
+      if (this.isReadOnlyWallet) {
+        this.saveAndRedirect()
+        return
+      }
       if (this.importSeedPhrase) {
         this.$router.push('/accounts/restore/step-5')
       } else {
@@ -1890,138 +2443,170 @@ export default {
       
       this.$store.commit('global/updateWalletName', { name: name, index: walletIndex })
     },
-    async initializeStep2 () {
-      // Prevent duplicate calls
+    startStep2Detection () {
+      // Disable Continue synchronously, before the next tick, so the user cannot
+      // skip past the settings while detection is still pending.
+      if (!this.step2Initialized) this.step2Loading = true
+      return this.initializeStep2()
+    },
+    initializeStep2 () {
+      // A second caller must not restart or clear step2Loading while detection is
+      // running, otherwise it re-enables Continue mid-detection.
+      if (this.step2DetectionPromise) return this.step2DetectionPromise
+      // Prevent duplicate calls once detection has completed.
       if (this.step2Initialized) {
         this.step2Loading = false
-        return
+        return Promise.resolve()
       }
+
       this.step2Initialized = true
       this.step2Loading = true
-      
-      try {
-        // Auto-detect language and currency for step 2
-        await this.$store.dispatch('market/updateSupportedCurrencies', {})
-        const devicePrefs = await this.getDeviceLocalePreferences()
-        const deviceRegion = devicePrefs?.regionCode
-        const deviceLangs = Array.isArray(devicePrefs?.langs) ? devicePrefs.langs : []
 
-        // Device-first: use region from device locale (when available) to pick default country/currency.
-        let detectedCountry = null
-        if (deviceRegion && Array.isArray(COUNTRIES)) {
-          detectedCountry = COUNTRIES.find(c => String(c?.code || '').toUpperCase() === String(deviceRegion).toUpperCase()) || null
-        }
-
-        // IP fallback only when device locale doesn't provide enough data
-        const ipGeoPreferences = (!detectedCountry || !detectedCountry?.currency)
-          ? await this.getIPGeolocationPreferences()
-          : { country: detectedCountry, currency: { symbol: detectedCountry.currency }, langs: deviceLangs }
-
-        // set currency immediately (no timeout) and persist
-        // Currency options have 'symbol' which is the currency code (e.g., "PHP", "USD")
-        const currencyOptions = this.$store.getters['market/currencyOptions']
-        // Match by symbol (which is the currency code like "PHP")
-        const desiredCurrencySymbol = ipGeoPreferences?.currency?.symbol
-        let currency = currencyOptions.find(o => o.symbol === desiredCurrencySymbol)
-        
-        // If currency not found in options, create it from geoip data
-        if (!currency && desiredCurrencySymbol) {
-          const desiredCurrencyName = ipGeoPreferences?.currency?.name || desiredCurrencySymbol
-          const newCurrency = {
-            symbol: desiredCurrencySymbol,
-            name: desiredCurrencyName
-          }
-          // Add to currency options if not already there
-          const updatedOptions = [...currencyOptions]
-          if (!updatedOptions.some(c => c.symbol === newCurrency.symbol)) {
-            updatedOptions.push(newCurrency)
-            this.$store.commit('market/updateCurrencyOptions', updatedOptions)
-          }
-          // Get the currency reference from the store after updating (must be same reference for indexOf to work)
-          const updatedCurrencyOptions = this.$store.getters['market/currencyOptions']
-          currency = updatedCurrencyOptions.find(c => c.symbol === newCurrency.symbol)
-        }
-        
-        if (currency?.symbol) {
-          // Get the exact reference from state.currencyOptions (required for indexOf to work)
-          // The mutation uses indexOf which compares by reference, not value
-          const stateCurrencyOptions = this.$store.state.market.currencyOptions
-          const currencyFromState = stateCurrencyOptions.find(c => c.symbol === currency.symbol)
-          
-          if (currencyFromState) {
-            // Update currency in market store (must be exact reference from state array)
-            this.$store.commit('market/updateSelectedCurrency', currencyFromState)
-            // Also save to vault settings for wallet-specific storage
-            this.$store.commit('global/saveWalletSetting', { key: 'currency', value: currencyFromState })
-          } else {
-            // Fallback: use mutation to set currency if not found in state options array
-            console.warn('[Step 2] Currency not in state options array, using fallback mutation')
-            this.$store.commit('market/setSelectedCurrency', currency)
-            this.$store.commit('global/saveWalletSetting', { key: 'currency', value: currency })
-          }
-        } else {
-          console.warn('[Step 2] Currency not found and could not be created for:', ipGeoPreferences.currency.symbol)
-          console.warn('[Step 2] Available symbols:', currencyOptions.map(c => c.symbol))
-        }
-        this.currencySelectorRerender = true
-        
-        // Device-first language: use device locale languages; fall back to GeoIP languages
-        const languageCodes = (deviceLangs?.length ? deviceLangs : (ipGeoPreferences.langs || ['en-us']))
-        
-        // Sort language codes (prefer codes with dashes, e.g., 'en-us' over 'en')
-        languageCodes.sort((a, b) => {
-          const aHasDash = a.includes('-') ? 0 : 1
-          const bHasDash = b.includes('-') ? 0 : 1
-          return aHasDash - bHasDash
+      const detection = this.detectStep2Preferences()
+      // Continue stays disabled until detection settles. Bound the wait so a
+      // stalled network call cannot block the user indefinitely.
+      const bounded = withTimeout(
+        detection,
+        STEP2_DETECTION_TIMEOUT_MS,
+        'Preference auto-detection timed out'
+      )
+        .catch(error => {
+          console.error('[Step 2] Error initializing step 2:', error)
+          // Reset flag so detection can be retried
+          this.step2Initialized = false
         })
-        
-        // Find first matching supported language
-        let selectedLangCode = 'en-us' // default fallback
-        const supportedLanguageCodes = Object.keys(supportedLangsI18n)
-        for (let languageCode of languageCodes) {
-          // Try exact match first
-          if (supportedLanguageCodes.includes(languageCode)) {
-            selectedLangCode = languageCode
-            break
-          }
-          // Try matching general language code (e.g., 'en' from 'en-ph')
-          const generalLanguageCode = languageCode.replace(/-.*$/, '')
-          const languageMatched = supportedLanguageCodes.find(langOption => {
-            // Check if supported language starts with the general code (e.g., 'en-us' starts with 'en')
-            return langOption.startsWith(generalLanguageCode + '-') || langOption === generalLanguageCode
-          })
-          if (languageMatched) {
-            selectedLangCode = languageMatched
-            break
-          }
-        }
-        
-        // Always set language during registration (step 2), regardless of vault state
-        // The vault entry exists but settings should be updated
-        if (selectedLangCode && supportedLangsI18n[selectedLangCode]) {
-          this.setLanguage(selectedLangCode)
-          // Also save to vault settings explicitly
-          this.$store.commit('global/saveWalletSetting', { key: 'language', value: selectedLangCode })
-        } else {
-          console.warn('[Step 2] Invalid language code or not supported:', selectedLangCode)
-        }
-        
-        // set country
-        const countryToUse = detectedCountry || ipGeoPreferences.country
-        this.$store.commit('global/setCountry', {
-          country: countryToUse,
-          denomination: 'BCH' // Default denomination, can be changed by user later
+        .finally(() => {
+          // Always re-enable Continue, even when detection failed or timed out
+          this.step2Loading = false
         })
 
-        // persist preferences to avoid later overrides (e.g., refetchWalletPreferences)
-        await this.$store.dispatch('global/saveWalletPreferences').catch(() => {})
-      } catch (error) {
-        console.error('[Step 2] Error initializing step 2:', error)
-        // Reset flag so it can be retried
-        this.step2Initialized = false
-      } finally {
-        this.step2Loading = false
+      this.step2DetectionPromise = bounded
+      // Hold the guard until the underlying detection actually settles so a
+      // timed-out run cannot overlap with a retry and clobber its results.
+      detection
+        .catch(() => {})
+        .finally(() => {
+          if (this.step2DetectionPromise === bounded) this.step2DetectionPromise = null
+        })
+
+      return bounded
+    },
+    async detectStep2Preferences () {
+      // Auto-detect language and currency for step 2
+      await this.$store.dispatch('market/updateSupportedCurrencies', {})
+      const devicePrefs = await this.getDeviceLocalePreferences()
+      const deviceRegion = devicePrefs?.regionCode
+      const deviceLangs = Array.isArray(devicePrefs?.langs) ? devicePrefs.langs : []
+
+      // Device-first: use region from device locale (when available) to pick default country/currency.
+      let detectedCountry = null
+      if (deviceRegion && Array.isArray(COUNTRIES)) {
+        detectedCountry = COUNTRIES.find(c => String(c?.code || '').toUpperCase() === String(deviceRegion).toUpperCase()) || null
       }
+
+      // IP fallback only when device locale doesn't provide enough data
+      const ipGeoPreferences = (!detectedCountry || !detectedCountry?.currency)
+        ? await this.getIPGeolocationPreferences()
+        : { country: detectedCountry, currency: { symbol: detectedCountry.currency }, langs: deviceLangs }
+
+      // set currency immediately (no timeout) and persist
+      // Currency options have 'symbol' which is the currency code (e.g., "PHP", "USD")
+      const currencyOptions = this.$store.getters['market/currencyOptions']
+      // Match by symbol (which is the currency code like "PHP")
+      const desiredCurrencySymbol = ipGeoPreferences?.currency?.symbol
+      let currency = currencyOptions.find(o => o.symbol === desiredCurrencySymbol)
+    
+      // If currency not found in options, create it from geoip data
+      if (!currency && desiredCurrencySymbol) {
+        const desiredCurrencyName = ipGeoPreferences?.currency?.name || desiredCurrencySymbol
+        const newCurrency = {
+          symbol: desiredCurrencySymbol,
+          name: desiredCurrencyName
+        }
+        // Add to currency options if not already there
+        const updatedOptions = [...currencyOptions]
+        if (!updatedOptions.some(c => c.symbol === newCurrency.symbol)) {
+          updatedOptions.push(newCurrency)
+          this.$store.commit('market/updateCurrencyOptions', updatedOptions)
+        }
+        // Get the currency reference from the store after updating (must be same reference for indexOf to work)
+        const updatedCurrencyOptions = this.$store.getters['market/currencyOptions']
+        currency = updatedCurrencyOptions.find(c => c.symbol === newCurrency.symbol)
+      }
+    
+      if (currency?.symbol) {
+        // Get the exact reference from state.currencyOptions (required for indexOf to work)
+        // The mutation uses indexOf which compares by reference, not value
+        const stateCurrencyOptions = this.$store.state.market.currencyOptions
+        const currencyFromState = stateCurrencyOptions.find(c => c.symbol === currency.symbol)
+      
+        if (currencyFromState) {
+          // Update currency in market store (must be exact reference from state array)
+          this.$store.commit('market/updateSelectedCurrency', currencyFromState)
+          // Also save to vault settings for wallet-specific storage
+          this.$store.commit('global/saveWalletSetting', { key: 'currency', value: currencyFromState })
+        } else {
+          // Fallback: use mutation to set currency if not found in state options array
+          console.warn('[Step 2] Currency not in state options array, using fallback mutation')
+          this.$store.commit('market/setSelectedCurrency', currency)
+          this.$store.commit('global/saveWalletSetting', { key: 'currency', value: currency })
+        }
+      } else {
+        console.warn('[Step 2] Currency not found and could not be created for:', ipGeoPreferences.currency.symbol)
+        console.warn('[Step 2] Available symbols:', currencyOptions.map(c => c.symbol))
+      }
+      this.currencySelectorRerender = true
+    
+      // Device-first language: use device locale languages; fall back to GeoIP languages
+      const languageCodes = (deviceLangs?.length ? deviceLangs : (ipGeoPreferences.langs || ['en-us']))
+    
+      // Sort language codes (prefer codes with dashes, e.g., 'en-us' over 'en')
+      languageCodes.sort((a, b) => {
+        const aHasDash = a.includes('-') ? 0 : 1
+        const bHasDash = b.includes('-') ? 0 : 1
+        return aHasDash - bHasDash
+      })
+    
+      // Find first matching supported language
+      let selectedLangCode = 'en-us' // default fallback
+      const supportedLanguageCodes = Object.keys(supportedLangsI18n)
+      for (let languageCode of languageCodes) {
+        // Try exact match first
+        if (supportedLanguageCodes.includes(languageCode)) {
+          selectedLangCode = languageCode
+          break
+        }
+        // Try matching general language code (e.g., 'en' from 'en-ph')
+        const generalLanguageCode = languageCode.replace(/-.*$/, '')
+        const languageMatched = supportedLanguageCodes.find(langOption => {
+          // Check if supported language starts with the general code (e.g., 'en-us' starts with 'en')
+          return langOption.startsWith(generalLanguageCode + '-') || langOption === generalLanguageCode
+        })
+        if (languageMatched) {
+          selectedLangCode = languageMatched
+          break
+        }
+      }
+    
+      // Always set language during registration (step 2), regardless of vault state
+      // The vault entry exists but settings should be updated
+      if (selectedLangCode && supportedLangsI18n[selectedLangCode]) {
+        this.setLanguage(selectedLangCode)
+        // Also save to vault settings explicitly
+        this.$store.commit('global/saveWalletSetting', { key: 'language', value: selectedLangCode })
+      } else {
+        console.warn('[Step 2] Invalid language code or not supported:', selectedLangCode)
+      }
+    
+      // set country
+      const countryToUse = detectedCountry || ipGeoPreferences.country
+      this.$store.commit('global/setCountry', {
+        country: countryToUse,
+        denomination: 'BCH' // Default denomination, can be changed by user later
+      })
+
+      // persist preferences to avoid later overrides (e.g., refetchWalletPreferences)
+      await this.$store.dispatch('global/saveWalletPreferences').catch(() => {})
     },
     async generateSeedPhrase () {
       if (this.mnemonic || this.walletCreationInProgress) return
@@ -2181,81 +2766,59 @@ export default {
       // This runs in background - no UI updates needed
       const vm = this
       const wallet = new Wallet(vm.mnemonic)
-      const bchWallets = [wallet.BCH, wallet.BCH_CHIP]
-      const slpWallets = [wallet.SLP, wallet.SLP_TEST]
+      const walletTypes = [
+        { wallet: wallet.BCH, type: 'bch', isChipnet: false },
+        { wallet: wallet.BCH_CHIP, type: 'bch', isChipnet: true },
+        { wallet: wallet.SLP, type: 'slp', isChipnet: false },
+        { wallet: wallet.SLP_TEST, type: 'slp', isChipnet: true },
+      ]
 
       vm.newWalletSnapshot.walletInfo = []
       vm.newWalletSnapshot.xpubKeysInfo = []
 
-      for (const bchWallet of bchWallets) {
-        const isChipnet = bchWallets.indexOf(bchWallet) === 1
+      for (const { wallet: networkWallet, type, isChipnet } of walletTypes) {
+        // Derive locally; never block wallet creation on a watchtower response.
+        const addresses = await networkWallet.getAddressSetAt(0)
+        const walletTypeInfo = {
+          isChipnet,
+          type,
+          walletHash: networkWallet.walletHash,
+          derivationPath: networkWallet.derivationPath,
+          lastAddress: addresses.receiving,
+          lastChangeAddress: addresses.change,
+          lastAddressIndex: 0,
+        }
 
-        await bchWallet.getNewAddressSet(0).then(function (response) {
-          const addresses = response?.addresses || null
-          const walletTypeInfo = {
-            isChipnet,
-            type: 'bch',
-            walletHash: bchWallet.walletHash,
-            derivationPath: bchWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
-            lastAddressIndex: 0,
-          }
+        if (vm.isVaultEmpty) vm.$store.commit('global/updateWallet', walletTypeInfo)
+        else vm.newWalletSnapshot.walletInfo.push(walletTypeInfo)
 
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateWallet', walletTypeInfo)
-          else vm.newWalletSnapshot.walletInfo.push(walletTypeInfo)
-        })
+        const xPubInfo = {
+          isChipnet,
+          type,
+          xPubKey: await networkWallet.getXPubKey()
+        }
 
-        await bchWallet.getXPubKey().then(function (xpub) {
-          const xPubInfo = {
-            isChipnet,
-            type: 'bch',
-            xPubKey: xpub
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateXPubKey', xPubInfo)
-          else vm.newWalletSnapshot.xpubKeysInfo.push(xPubInfo)
-        })
+        if (vm.isVaultEmpty) vm.$store.commit('global/updateXPubKey', xPubInfo)
+        else vm.newWalletSnapshot.xpubKeysInfo.push(xPubInfo)
       }
 
-      for (const slpWallet of slpWallets) {
-        const isChipnet = slpWallets.indexOf(slpWallet) === 1
-
-        await slpWallet.getNewAddressSet(0).then(function (addresses) {
-          const walletTypeInfo = {
-            isChipnet,
-            type: 'slp',
-            walletHash: slpWallet.walletHash,
-            derivationPath: slpWallet.derivationPath,
-            lastAddress: addresses !== null ? addresses.receiving : '',
-            lastChangeAddress: addresses !== null ? addresses.change : '',
-            lastAddressIndex: 0
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateWallet', walletTypeInfo)
-          else vm.newWalletSnapshot.walletInfo.push(walletTypeInfo)
+      // Best-effort address registration; failures only cost notifications.
+      await Promise.all(walletTypes.map(({ wallet: networkWallet }) =>
+        networkWallet.getNewAddressSet(0).catch(error => {
+          console.warn('[Create] Address subscription failed:', error)
         })
-
-        await slpWallet.getXPubKey().then(function (xpub) {
-          const xPubInfo = {
-            isChipnet,
-            type: 'slp',
-            xPubKey: xpub
-          }
-
-          if (vm.isVaultEmpty) vm.$store.commit('global/updateXPubKey', xPubInfo)
-          else vm.newWalletSnapshot.xpubKeysInfo.push(xPubInfo)
-        })
-      }
+      ))
 
 
+      // BCH_CHIP/SLP_TEST report the same hash as their mainnet counterparts
+      // (the hash has no network component), so list each wallet once.
       const walletHashes = [
         wallet.BCH.walletHash,
-        wallet.BCH_CHIP.walletHash,
         wallet.SLP.walletHash,
-        wallet.SLP_TEST.walletHash,
       ]
-      this.$pushNotifications?.subscribe?.(walletHashes, this.walletIndex, true)
+      // Additive on purpose: the new wallet is not in the vault yet, so this
+      // list is not the device's complete set and must not prune anything.
+      this.$pushNotifications?.subscribe?.(walletHashes, true)
       this.newWalletHash = wallet.BCH.walletHash
       
       // Mark wallet creation as complete
@@ -2572,9 +3135,14 @@ export default {
         this.authenticationPhase = 'options'
       } else if (this.restoreStep === 2) {
         // Preserve authenticationPhase if already set, otherwise default to 'backup-phrase'
-        if (!this.authenticationPhase || this.authenticationPhase === 'options') {
+        const phase = this.$route.query?.phase
+        const returningFromScan = Boolean(sessionStorage.getItem('readonly-bsms-scan'))
+        if (phase === 'xpub' || returningFromScan) {
+          this.authenticationPhase = 'xpub'
+        } else if (!this.authenticationPhase || this.authenticationPhase === 'options') {
           this.authenticationPhase = 'backup-phrase'
         }
+        this.applyScannedReadonlyDescriptor()
       }
     }
 
@@ -2602,20 +3170,15 @@ export default {
     
     // If user lands directly on step-3, ensure geoip call happens
     if (this.currentStep === 3 && !this.importSeedPhrase) {
-      this.$nextTick(() => {
-        this.initializeStep2().catch(error => {
-          console.error('[Step 3] Unhandled error in initializeStep2:', error)
-        })
+      this.startStep2Detection().catch(error => {
+        console.error('[Step 3] Unhandled error in initializeStep2:', error)
       })
     }
     
     // If user lands directly on restore step-3, ensure geoip call happens
     if (this.restoreStep === 3) {
-      this.step2Initialized = false
-      this.$nextTick(() => {
-        this.initializeStep2().catch(error => {
-          console.error('[Step 2] Unhandled error in initializeStep2:', error)
-        })
+      this.startStep2Detection().catch(error => {
+        console.error('[Step 2] Unhandled error in initializeStep2:', error)
       })
     }
   },
@@ -2630,6 +3193,43 @@ export default {
 <style lang="scss">
 [v-cloak] {
   display: none;
+}
+
+.send-option-card {
+  width: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+  }
+}
+
+.send-option-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.send-option-title {
+  flex: 1;
+}
+
+.scan-option-btn {
+  border-radius: 12px;
+  min-height: 100px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
 }
 /* Use the same main background as wallet home page */
 .pt-wallet {
@@ -2779,6 +3379,9 @@ export default {
 
 /* Restore step 2 container with additional mobile-safe padding */
 .restore-step-2 {
+  /* clear the fixed chipnet banner (height set via App.vue CSS variable) plus safe-area */
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px) + var(--chipnet-banner-height, 0px));
+
   @media (max-width: 768px) {
     padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 40px)) !important;
   }

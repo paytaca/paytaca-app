@@ -1,28 +1,33 @@
 import { signMessage } from 'src/utils/bch-keys'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
-import { setupCache } from 'axios-cache-interceptor'
+import { setupCache } from 'src/utils/axios-cache'
 import axios from 'axios'
 import { getCurrentWalletStorageKey, getWalletStorageKey } from 'src/utils/wallet-storage'
 import { requestManager } from 'src/utils/request-manager'
+import { constructSignData } from './sign-data'
 
+export { constructSignData }
 
+const API_VERSION = 'v2'
 export const backend = axios.create({
   baseURL: process.env.MARKETPLACE_BASE_URL || 'https://commercehub.paytaca.com/api',
   // baseURL: 'http://localhost:8000/api',
 
   /**
    * @param {import('axios').AxiosRequestConfig} config 
-   * @param {{ data:any, customSignData:String, timestamp:Number }} opts 
+   * @param {{ data:any, customSignData:String, timestamp:Number, version?:String }} opts 
    */
-  signFunction: async (config, opts={data, customSignData, timestamp}) => {
+  signFunction: async (config, opts={data, customSignData, timestamp, version}) => {
     const data = opts?.data
     const customSignData = opts?.customSignData
     const timestamp = opts?.timestamp
+    const version = opts?.version
 
     const signResponse = await signPaytacaCustomerData(data)
     if (!signResponse.signature) return config
 
     if (customSignData) config.headers['X-Paytaca-Signdata'] = customSignData
+    if (version) config.headers['X-Paytaca-Customer-Auth-Version'] = version
     config.headers['X-Paytaca-Customer'] = [signResponse.walletHash, timestamp, signResponse.signature].join(':')
 
     return config
@@ -30,30 +35,18 @@ export const backend = axios.create({
 })
 
 requestManager.attachTo(backend)
+const MARKETPLACE_ORIGIN = new URL(backend.defaults.baseURL).origin
+function isMarketplaceRequest(config) {
+  const url = config.url || ''
+  if (!/^https?:\/\//i.test(url)) return true
+  try { return new URL(url).origin === MARKETPLACE_ORIGIN } catch { return false }
+}
 
 export async function sigAuthInterceptor(config) {
-  if (['get', 'option'].indexOf(config.method) >= 0 && !config.forceSign) return config
-  if (config.skipSigning) return config
-
-  let data = config.data
-  let timestamp = Date.now()
-  try {
-    data = JSON.stringify(data)
-  } catch(error) {}
-
-  let customSignData
-  if (config.signData) {
-    data = config.signData
-    customSignData = config.signData
-  }
-
-  if (data === null || data === undefined) data = ''
-  if (customSignData) console.log('Custom sign data before', data)
-  const dataBuffer = Buffer.from(`${data}${timestamp}`, 'utf-8')
-  data = dataBuffer.toString('hex')
-
+  // if (['get', 'option'].indexOf(config.method) >= 0 && !config.forceSign) return config
+  if (config.skipSigning || !isMarketplaceRequest(config)) return config
   if (typeof config?.signFunction !== 'function') return config
-  return await config.signFunction?.(config, { data, customSignData, timestamp })
+  return await config.signFunction?.(config, constructSignData(config, API_VERSION));
 }
 backend.interceptors.request.use(sigAuthInterceptor)
 
@@ -82,6 +75,20 @@ export async function signPaytacaCustomerData(data, walletHash = null) {
 
   response.signature = signMessage(privkey, data)
   return response
+}
+
+/**
+ * Builds the legacy websocket customer signature query value.
+ * The websocket auth signature uses its own payload format and freshness window.
+ * @param {String} walletHash
+ * @returns {Promise<String>} wallet_hash:timestamp:signature
+ */
+export async function getPaytacaCustomerWebsocketSignature(walletHash = null) {
+  const timestamp = Date.now()
+  const data = Buffer.from(`${timestamp}`).toString('hex')
+  const signResponse = await signPaytacaCustomerData(data, walletHash)
+  if (!signResponse.signature) return
+  return [signResponse.walletHash, timestamp, signResponse.signature].join(':')
 }
 
 export async function getSignerData(walletHash = null) {

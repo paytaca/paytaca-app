@@ -3,13 +3,9 @@ import axios from 'axios'
 import { Store } from 'src/store'
 import { convertCashAddress } from 'src/wallet/chipnet'
 import { getWalletHash } from 'src/utils/engagementhub-utils/shared'
-import { requestManager } from 'src/utils/request-manager'
+import { walletAuthFailure } from 'src/utils/request-signing'
+import { REWARDS_URL } from 'src/utils/engagementhub-utils/api'
 
-const ENGAGEMENT_HUB_URL =
-  process.env.ENGAGEMENT_HUB_URL || 'https://engagementhub.paytaca.com/api/'
-// const ENGAGEMENT_HUB_URL = 'http://127.0.0.1:8000/api/'
-export const REWARDS_URL = axios.create({ baseURL: `${ENGAGEMENT_HUB_URL}rewards/` })
-requestManager.attachTo(REWARDS_URL)
 export const PROMO_TOKEN_CATEGORY = process.env.PROMO_TOKEN_CATEGORY
 export const PROMO_TOKEN_DECIMALS = 2
 export const PROMO_CONTRACT_VERSION = 'v2'
@@ -57,6 +53,16 @@ function describeError (error) {
     || error?.response?.data?.detail
     || error?.message
     || 'Unknown error'
+}
+
+function toRewardsApiError (error) {
+  const data = error?.response?.data
+  const message = typeof data === 'string' && data ? data : describeError(error)
+  return {
+    ...(data && typeof data === 'object' ? data : {}),
+    error: message,
+    status: error?.response?.status ?? null
+  }
 }
 
 function delay (ms) {
@@ -108,6 +114,27 @@ export async function getWalletTokenAddress (use0thAddressIndex=false) {
 // functions with calls to engagement hub
 // ================================
 
+/**
+ * Logs a wallet-auth rejection once, with the reason the server gave.
+ *
+ * These helpers all resolve to a falsy value so their callers can bootstrap
+ * instead of rendering an error card. That is right for a 404, but it also
+ * hides a signature refusal: the page would look like "no record yet" while
+ * every request is being rejected. Surface that, and leave the return value
+ * alone.
+ */
+function logSigningFailure (error, context) {
+  if (error?.response?.status !== 403) return
+  const { detail, isClockSkew, offsetSeconds } = walletAuthFailure(error)
+  const suffix = isClockSkew
+    ? ` (device clock is ${offsetSeconds}s off the server; check the device time)`
+    : ''
+  console.error(
+    'Wallet signature rejected on ' + context +
+    (detail ? ': ' + detail : '') + suffix
+  )
+}
+
 // ========== reusable functions ==========
 
 async function processPoints (url, data, skipAbortManager=false) {
@@ -117,7 +144,10 @@ async function processPoints (url, data, skipAbortManager=false) {
       if (response.status === 200) return response.data
       else return null
     })
-    .catch(() => { return null })
+    .catch(error => {
+      logSigningFailure(error, 'POST ' + url)
+      return null
+    })
 }
 
 /**
@@ -145,6 +175,7 @@ async function getData (url, skipAbortManager = false) {
     // teardown; neither is worth reporting. Anything else is logged, but is
     // still not fatal — the caller falls back to bootstrapping.
     if (error?.response?.status !== 404 && !isCanceledError(error)) {
+      logSigningFailure(error, 'GET ' + url)
       console.error('Failed to GET ' + url + ': ' + describeError(error))
     }
     return {}
@@ -157,6 +188,7 @@ async function createData (url, data = {}) {
     .then(response => { return response.data })
     .catch(error => {
       if (!isCanceledError(error)) {
+        logSigningFailure(error, 'POST ' + url)
         console.error('Failed to POST ' + url + ': ' + describeError(error))
       }
       return null
@@ -172,6 +204,7 @@ async function updateData (url, data, skipAbortManager = false) {
     })
     .catch(error => {
       if (!isCanceledError(error)) {
+        logSigningFailure(error, 'PATCH ' + url)
         console.error('Failed to PATCH ' + url + ': ' + describeError(error))
       }
       return null
@@ -183,17 +216,17 @@ async function postFetchData (url, data) {
     .post(url, data)
     .then(response => {
       if (response.status === 200) return response.data
-      else if (response.status === 404) return {}
       else return null
     })
     .catch(error => {
       if (!isCanceledError(error)) {
+        logSigningFailure(error, 'POST ' + url)
         console.error('Failed to POST ' + url + ': ' + describeError(error))
       }
-      // These callers surface their own error state on a falsy result, so only
-      // a genuine 404 (nothing to list yet) becomes an empty object here.
-      if (error?.response?.status === 404) return {}
-      else return null
+      // These endpoints always answer with a body. A 404 means the record the
+      // caller asked for is missing, and every caller renders its own error
+      // state on a falsy result, so do not turn it into `{}`.
+      return null
     })
 }
 
@@ -324,7 +357,7 @@ export async function getPromoRedeemHistory (promo, data) {
 export async function processReferralCode (data) {
   return await REWARDS_URL
     .post('userreward/process_referral_code/', data)
-    .then(_response => { return {} })
+    .then(() => { return {} })
     .catch(error => {
       console.error(error)
       return error.response?.data || { error: error.message || 'Network error' }
@@ -334,11 +367,12 @@ export async function processReferralCode (data) {
 export async function awardInitialUP (data) {
   return await REWARDS_URL
     .post('userreward/award_initial_points/', data)
-    .then(_response => { })
+    .then(() => {})
     .catch(error => { console.error(error) })
 }
 
 export async function processMerchantOtcPoints (data) {
+  if (Store.getters['global/isChipnet']) return null
   return await processPoints('userreward/process_merchant_otc_points/', data)
 }
 
@@ -359,8 +393,10 @@ export async function processPromoTokensSwap (data) {
     .post('userpromo/process_promo_tokens_swap/', data)
     .then(response => { return response.data })
     .catch(error => {
-      console.error(error)
-      return error.response?.data || { error: error.message || 'Network error' }
+      if (!isCanceledError(error)) {
+        console.error('Failed to POST userpromo/process_promo_tokens_swap/: ' + describeError(error))
+      }
+      return toRewardsApiError(error)
     })
 }
 
@@ -368,11 +404,23 @@ export async function recordPointsRedemption (data) {
   return await REWARDS_URL
     .post('userpromo/record_points_redemption/', data)
     .then(response => {
-      if (response.status === 200) return { error: '' }
-      else return response.data
+      if (response.status >= 200 && response.status < 300) {
+        return { error: '', status: response.status }
+      }
+      const responseData = response.data
+      const message = typeof responseData === 'string' && responseData
+        ? responseData
+        : responseData?.error || responseData?.detail || `Unexpected status ${response.status}`
+      return {
+        ...(responseData && typeof responseData === 'object' ? responseData : {}),
+        error: message,
+        status: response.status
+      }
     })
     .catch(error => {
-      console.error(error)
-      return error.response?.data || { error: error.message || 'Network error' }
+      if (!isCanceledError(error)) {
+        console.error('Failed to POST userpromo/record_points_redemption/: ' + describeError(error))
+      }
+      return toRewardsApiError(error)
     })
 }
