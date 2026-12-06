@@ -215,13 +215,9 @@ async function processAttachmentData (data, key, iv, decrypt = false) {
       await new Promise(resolve => setTimeout(resolve, 0))
       lastYield = performance.now()
     }
-    const cipher = decrypt
-      ? crypto.createDecipheriv('aes-256-cbc', key, iv)
-      : crypto.createCipheriv('aes-256-cbc', key, iv)
-    const updated = cipher.update(bytes.subarray(i, i + chunkSize))
-    const final = cipher.final()
-    offset += updated.copy(output, offset)
-    offset += final.copy(output, offset)
+    const transformed = cbc(key, iv)[decrypt ? 'decrypt' : 'encrypt'](bytes.subarray(i, i + chunkSize))
+    output.set(transformed, offset)
+    offset += transformed.length
   }
   return output.subarray(0, offset)
 }
