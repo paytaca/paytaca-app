@@ -1362,6 +1362,8 @@ const phrases = {
       ReservationPaid: 'Reservation is paid in full',
       UnidentifiedAddress: 'Unable to identify address.',
       AddressAlreadyAdded: 'You already added this address.',
+      AddressAlreadyOwned: 'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history cannot be indexed until those addresses are released.',
+      UnableToGetBalance: 'Unable to get balance from server. Please refresh later.',
       PriceOrder: 'Price Order',
       FilterAdOrderAmount: 'Filter Ad by Order Amount',
       SelectPaymentType: 'Select Payment Type',

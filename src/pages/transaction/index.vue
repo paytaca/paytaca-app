@@ -1849,6 +1849,16 @@ export default {
             if (recovery?.success === true) {
               try {
                 await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                if (vm._balanceErrorNotified) {
+                  vm._balanceErrorNotified.delete(
+                    `${recoveryWalletHash}:${recoveryNetwork}:balance`
+                  )
+                  if (recovery?.error) {
+                    vm._balanceErrorNotified.delete(
+                      `${recoveryWalletHash}:${recoveryNetwork}:${recovery.error}`
+                    )
+                  }
+                }
                 if (recovery.incomplete && !vm._unmounted) {
                   vm.$q.notify({
                     type: 'warning',

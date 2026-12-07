@@ -12,11 +12,13 @@ function getCurrentWalletHash (store, walletType) {
   return store?.getters?.['global/getWallet']?.(walletType)?.walletHash || null
 }
 
-function isCurrentWallet (store, walletType, walletHash, network) {
+export function isCurrentWallet (store, walletType, walletHash, network) {
   if (Boolean(store?.getters?.['global/isChipnet']) !== (network === 'chipnet')) {
     return false
   }
-  if (!walletHash || walletHash === 'unknown') return true
+  // A response that cannot be scoped to a concrete wallet must not be applied.
+  // Unknown hashes only occur while the wallet snapshot is incomplete.
+  if (!walletHash || walletHash === 'unknown') return false
   const currentHash = getCurrentWalletHash(store, walletType)
   // Fail closed once a wallet hash was captured: a missing current hash means
   // the store is between wallet states, so a late response must not be applied.
