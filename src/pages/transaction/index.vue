@@ -374,8 +374,8 @@
 
     <teleport to="body">
       <div v-if="homeTour.active" class="home-tour-overlay" @click.self="endHomeTour">
+        <template v-if="homeTour.scrims && homeTour.targetRect">
         <div
-          v-if="homeTour.scrims && homeTour.targetRect"
           v-for="(rect, key) in homeTour.scrims"
           :key="key"
           class="home-tour-scrim"
@@ -386,6 +386,7 @@
             height: rect.height + 'px',
           }"
         />
+        </template>
 
         <div
           v-if="homeTour.targetRect"
@@ -448,7 +449,7 @@ import { mapState } from 'vuex'
 import { getWeb3Wallet, isWalletConnectInitialized } from 'src/wallet/walletconnect2'
 import Watchtower from 'watchtower-cash-js'
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { bus } from 'src/wallet/event-bus'
 import { getMnemonic, getPin } from '../../wallet'
 import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
@@ -460,6 +461,7 @@ import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
 import { getBackendWsUrl, backend } from 'src/exchange/backend'
 import { WebSocketManager } from 'src/exchange/websocket/manager'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { withTimeout } from 'src/utils/async-utils'
 import { debounce } from 'quasar'
 import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
@@ -490,6 +492,19 @@ import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
 
 const INITIAL_VISIBLE_TOKEN_COUNT = 3
+
+const walletRecoveryMap = new Map()
+
+function recoverWalletOnce (walletKey, task) {
+  if (!walletKey) return task()
+  if (!walletRecoveryMap.has(walletKey)) {
+    walletRecoveryMap.set(
+      walletKey,
+      task().finally(() => walletRecoveryMap.delete(walletKey))
+    )
+  }
+  return walletRecoveryMap.get(walletKey)
+}
 
 export default {
   name: 'Transaction-page',
@@ -1753,8 +1768,149 @@ export default {
         id = vm.selectedAsset.id
       }
       vm.transactionsPageHasNext = false
-      await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
-      vm.balanceLoaded = true
+      const recoveryWalletType = String(id).startsWith('slp/') ? 'slp' : 'bch'
+      const recoveryWallet = getWalletByNetwork(vm.wallet, recoveryWalletType)
+      const recoveryWalletHash = recoveryWallet?.walletHash || 'unknown'
+      const recoveryNetwork = recoveryWallet?.isChipnet ? 'chipnet' : 'mainnet'
+      const recoveryKey = recoveryWalletHash === 'unknown'
+        ? null
+        : `${recoveryWalletHash}:${recoveryNetwork}`
+      const storedRecoveryWallet =
+        vm.$store.getters['global/getWallet']?.(recoveryWalletType)
+      const recoveryLastAddressIndex = Math.max(
+        0,
+        Number(storedRecoveryWallet?.lastAddressIndex) || 0
+      )
+      try {
+        await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+      } catch (error) {
+        let subscriptionError = null
+        if (error?.response?.status === 404) {
+          try {
+            const recovery = await withTimeout(recoverWalletOnce(recoveryKey, async () => {
+              const subscription = await recoveryWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
+              const rawResponses = subscription?.subscriptionResponses
+              const responses = Array.isArray(rawResponses)
+                ? rawResponses
+                : (Array.isArray(rawResponses?.results) ? rawResponses.results : [])
+              const responseError =
+                responses.find(response => response?.error === 'address_already_owned')?.error ||
+                responses.find(response => response?.error)?.error
+              const subscribedAny = Array.isArray(rawResponses)
+                ? responses.some(response => response?.success === true)
+                : subscription?.success === true
+
+              let created = null
+              let discovery = null
+              if (subscription?.success === true && !subscribedAny) {
+                // The v1 address-scan endpoint is a no-op when none of the
+                // scanned addresses have history. Subscribe the wallet's
+                // current address so it gets a Watchtower wallet row.
+                created = await recoveryWallet?.getNewAddressSet?.(recoveryLastAddressIndex)
+              }
+
+              if (subscription?.success === true && (created || recoveryLastAddressIndex > 19)) {
+                // The initial scan may have missed funded addresses beyond
+                // its window; do not let the new wallet row mask them. Scan
+                // through the last known index, capped to avoid an unbounded
+                // home-screen delay.
+                const recoveryGapLimit = Math.max(
+                  20,
+                  Math.min(recoveryLastAddressIndex + 1, 500)
+                )
+                try {
+                  discovery = await recoveryWallet?.discoverAddresses?.({
+                    gapLimit: recoveryGapLimit,
+                    maxScans: Math.max(200, recoveryGapLimit + 20)
+                  })
+                } catch (discoveryError) {
+                  console.warn('[Balance] Address discovery failed:', discoveryError)
+                }
+              }
+
+              return {
+                success: subscription?.success === true && (subscribedAny || Boolean(created)),
+                error:
+                  responseError ||
+                  subscription?.error?.response?.data?.error ||
+                  subscription?.error?.message ||
+                  subscription?.error ||
+                  null,
+                incomplete:
+                  recoveryLastAddressIndex > 500 ||
+                  discovery?.hitScanLimit === true,
+                scanned: discovery?.scanned || null,
+                discovered: discovery
+                  ? (discovery.discoveredReceiving?.length || 0) +
+                    (discovery.discoveredChange?.length || 0)
+                  : null
+              }
+            }), 30000, 'Wallet recovery timed out')
+
+            if (recovery?.success === true) {
+              try {
+                await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                if (vm._balanceErrorNotified) {
+                  vm._balanceErrorNotified.delete(
+                    `${recoveryWalletHash}:${recoveryNetwork}:balance`
+                  )
+                  if (recovery?.error) {
+                    vm._balanceErrorNotified.delete(
+                      `${recoveryWalletHash}:${recoveryNetwork}:${recovery.error}`
+                    )
+                  }
+                }
+                if (recovery.incomplete && !vm._unmounted) {
+                  vm.$q.notify({
+                    type: 'warning',
+                    message: vm.$t(
+                      'ExhaustiveScanIncomplete',
+                      {
+                        scanned:
+                          Number(recovery.scanned) ||
+                          Math.min(recoveryLastAddressIndex + 1, 500),
+                        total: Number(recovery.discovered) || 0
+                      },
+                      'Address discovery reached its scan limit. Some addresses may still be unscanned.'
+                    ),
+                    timeout: 10000
+                  })
+                }
+                return
+              } catch (retryError) {
+                console.warn('[Balance] Retry after subscription failed:', retryError)
+              }
+            }
+            subscriptionError = recovery?.error || null
+          } catch (subscriptionFailure) {
+            console.warn('[Balance] Re-subscribe/retry failed:', subscriptionFailure)
+          }
+        }
+
+        console.warn('[Balance] Failed to load balance:', error)
+        const message = subscriptionError === 'address_already_owned'
+          ? vm.$t(
+            'AddressAlreadyOwned',
+            {},
+            'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history cannot be indexed until those addresses are released.'
+          )
+          : vm.$t('UnableToGetBalance', {}, 'Unable to get balance from server. Please refresh later.')
+
+        if (!vm._balanceErrorNotified) vm._balanceErrorNotified = new Set()
+        const notifyKey = `${recoveryWalletHash}:${recoveryNetwork}:${subscriptionError || 'balance'}`
+        if (!vm._balanceErrorNotified.has(notifyKey)) {
+          vm._balanceErrorNotified.add(notifyKey)
+          if (!vm._unmounted) {
+            vm.$q.notify({
+              type: 'error',
+              message,
+              timeout: 10000
+            })
+          }
+        }
+      } finally {
+        vm.balanceLoaded = true
+      }
     },
     resetAndRefetchData () {
       this.assets.map((asset) => {
@@ -2162,7 +2318,7 @@ export default {
         state: { tx: serializedTx }
       })
     },
-    async findTransaction(data = {txid, assetId, logIndex, chain: 'BCH'}) {
+    async findTransaction(data = { chain: 'BCH' }) {
       if (!data) return
       const { txid, assetId } = data
       const transaction = this.transactions?.find?.(tx => (tx?.txid || tx?.tx_hash) === txid)
@@ -2465,6 +2621,7 @@ export default {
   },
 
   unmounted () {
+    this._unmounted = true
     bus.off('handle-push-notification', this.handleOpenedNotification)
     if (this.backupAlertTimeout) {
       clearTimeout(this.backupAlertTimeout)

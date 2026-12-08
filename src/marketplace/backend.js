@@ -17,7 +17,7 @@ export const backend = axios.create({
    * @param {import('axios').AxiosRequestConfig} config 
    * @param {{ data:any, customSignData:String, timestamp:Number, version?:String }} opts 
    */
-  signFunction: async (config, opts={data, customSignData, timestamp, version}) => {
+  signFunction: async (config, opts={}) => {
     const data = opts?.data
     const customSignData = opts?.customSignData
     const timestamp = opts?.timestamp

@@ -5,13 +5,29 @@ import { parseWalletConnectUri } from '../wallet/walletconnect'
 import { parsePaymentUri } from 'src/wallet/payment-uri'
 import { extractWifFromUrl } from 'src/wallet/sweep'
 
+let wizDeliverySeq = 0
+
 export default boot(({ router, /* store */ }) => {
 
   App.addListener('appUrlOpen', event => {
     const url = new URL(event.url);
-    console.log('App URL open', { url });
+    // The query can carry secrets (e.g. the wiz: key-exchange `s`, which
+    // authenticates this wallet to the dapp), so log a copy without it.
+    const logUrl = new URL(event.url);
+    logUrl.search = '';
+    console.log('App URL open', { url: logUrl });
 
-    if (/\/payment-request\/?$/.test(url.pathname) || /\/apps\/connecta\/?$/.test(url.pathname)) {
+    if (url.protocol === 'wiz:') {
+      router.push({
+        name: 'app-wizard-connect',
+        // String(event.url) rather than String(url): keeps the URI exactly as
+        // it was tapped, no URL normalization. `t` is a per-delivery nonce —
+        // without it, re-tapping the same link while the page is open pushes an
+        // identical location, which resolves with a NavigationFailure and the
+        // page never sees the delivery (its props come from route.query).
+        query: { uri: String(event.url), confirm: 'true', t: `${Date.now()}-${++wizDeliverySeq}` }
+      })
+    } else if (/\/payment-request\/?$/.test(url.pathname) || /\/apps\/connecta\/?$/.test(url.pathname)) {
       const query = {}
       if (url.searchParams.has('d')) query.paymentRequestData = url.searchParams.get('d')
       else if (url.searchParams.has('orderId')) query.orderId = url.searchParams.get('orderId')
