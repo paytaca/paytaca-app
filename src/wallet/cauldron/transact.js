@@ -3,7 +3,7 @@ import { NATIVE_BCH_TOKEN_ID, PayoutAmountRuleType } from '@cashlab/common';
 import { cashAddressToLockingBytecode, generateRandomBytes, privateKeyToP2pkhLockingBytecode, bigIntToCompactUint } from "@cashlab/common/libauth.js";
 import { binToHex, createVirtualMachineBCH, encodeTransaction } from '@bitauth/libauth';
 import { build as buildPayouts } from '@cashlab/common/payout-builder.js';
-import { SignatureTemplate, TransactionBuilder } from 'cashscript';
+import { SignatureTemplate, TransactionBuilder, Network } from 'cashscript';
 import { generateLibauthSourceOutputs } from 'cashscript/dist/utils.js';
 import { poolUnlock, protocolOutput } from './api';
 import { quoteTrade } from './mixed-route';
@@ -456,7 +456,7 @@ export function buildSwapTransaction(exlab, entries, coins, payouts, feeRate) {
     return built
   }
   const layout = poolLayout(entries);
-  const builder = new TransactionBuilder({});
+  const builder = new TransactionBuilder({ provider: { network: Network.MAINNET } });
   builder.addInputs(layout.inputs);
   const balances = new Map();
   const credit = (id, value) => balances.set(id, (balances.get(id) || 0n) + value);

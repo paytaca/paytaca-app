@@ -98,7 +98,8 @@ try {
   const address = path => lockingBytecodeToCashAddress(privateKeyToP2pkhLockingBytecode({
     privateKey: decodePrivateKeyWif(wallet.getPrivateKeyWifAt(path)).privateKey,
   }))
-  globalThis.testChangeAddress = address('0/0')
+  const testChangeAddress = address('0/0')
+  globalThis.testChangeAddress = testChangeAddress
   const recipientAddress = address('0/1')
   const bchWallet = { mnemonic, getUtxos: async ({ category: token }) => [{
     address_path: '0/0', txid: (token ? 'ee' : 'ff').repeat(32), vout: 0, value: token ? 1000 : 200000000,
@@ -121,7 +122,7 @@ try {
     assert.deepEqual(dex.selectFundingUtxos([coin], [coin], category), [])
   }
   assert.throws(() => dex.selectFundingUtxos([baseCoin, baseCoin], [], category), /Duplicate/)
-  const oversizedFee = new TransactionBuilder({})
+  const oversizedFee = new TransactionBuilder({ provider: { network: 'mainnet' } })
   oversizedFee.addInput({ txid: baseCoin.txid, vout: 0, satoshis: 100000n }, new SignatureTemplate(key).unlockP2PKH())
   oversizedFee.addOutput({ to: testChangeAddress, amount: 1000n })
   assert.throws(() => dex.verifyBuiltSwap(oversizedFee), /Network fee/)
