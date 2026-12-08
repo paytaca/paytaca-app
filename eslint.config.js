@@ -116,7 +116,7 @@ export default [
   },
 
   {
-    files: [ 'test/**/*.spec.{js,mjs}' ],
+    files: [ 'test/**/*.spec.{js,mjs}', 'test/*.smoke.mjs' ],
     languageOptions: {
       globals: {
         ...globals.mocha

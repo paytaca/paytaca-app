@@ -362,6 +362,7 @@ export default {
 
       calculatingCauldronTrade: false,
       poolTracker: new MultiCauldronPoolTracker({
+        enableGuanaco: () => !this.$store.getters['global/isChipnet'],
         reconnectionOpts: { enable: true, baseInterval: 3000, exponentialBackoff: 1.25, maxAttempts: 10 },
       }),
       /** @type {(import("@cashlab/cauldron").TradeResult | undefined)[]} */

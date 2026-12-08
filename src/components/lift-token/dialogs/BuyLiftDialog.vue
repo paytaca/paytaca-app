@@ -33,8 +33,8 @@
               color="primary"
               no-caps
             >
-              <q-icon name="img:cauldron-logo.svg" size="18px" class="q-mr-sm" />
-              <span>{{ $t('BuyOnCauldron') }}</span>
+              <q-icon name="swap_horiz" size="18px" class="q-mr-sm" />
+              <span>{{ $t('BuyOnDex', {}, 'Buy on DEX') }}</span>
             </q-btn>
           </div>
           

@@ -164,6 +164,8 @@ export function getWallet (type) {
  *
  * @param {string} walletType - 'bch' or 'slp'
  * @param {Object} [opts]
+ * @param {number} [opts.walletIndex]
+ * @param {string} [opts.walletHash]
  * @param {boolean} [opts.isChipnet] - Overrides the store network (used by pages paying from a chipnet address)
  * @returns {Promise<string>} The change address
  * @throws {Error} If no unused change address could be verified or subscribed
@@ -173,7 +175,7 @@ export async function getChangeAddress (walletType, opts = {}) {
   const queueKey = `${walletType}:${isChipnetVal ? 'chipnet' : 'mainnet'}`
 
   return queueChangeAddressSelection(queueKey, () => (
-    selectChangeAddress(walletType, isChipnetVal)
+    selectChangeAddress(walletType, isChipnetVal, opts.walletIndex, opts.walletHash)
   ))
 }
 
@@ -182,8 +184,13 @@ export async function getChangeAddress (walletType, opts = {}) {
  * @param {boolean} isChipnetVal
  * @returns {Promise<string>}
  */
-async function selectChangeAddress (walletType, isChipnetVal) {
+async function selectChangeAddress (walletType, isChipnetVal, expectedIndex, expectedHash) {
   const walletIndex = Store.getters['global/getWalletIndex']
+  const checkWallet = () => {
+    if (expectedHash && getWallet(walletType)?.walletHash !== expectedHash) throw new Error('Funding wallet changed')
+    if (expectedIndex !== undefined && (expectedIndex !== Store.getters['global/getWalletIndex'] || isChipnetVal !== isChipnet())) throw new Error('Wallet or network changed')
+  }
+  checkWallet()
   const derivationPath = getDerivationPathForWalletType(walletType)
   const storedIndex = readLastAddressIndex(walletType)
 
@@ -230,6 +237,7 @@ async function selectChangeAddress (walletType, isChipnetVal) {
       cursorUpdate.lastChangeAddress = nextAddresses.change
     }
 
+    checkWallet()
     Store.commit('global/generateNewAddressSet', cursorUpdate)
 
     return changeAddr

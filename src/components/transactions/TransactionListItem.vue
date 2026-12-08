@@ -98,6 +98,8 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
+import { fetchFungibleDecimals } from 'src/wallet/cashtokens'
+import { convertToTokenAmountWithDecimals } from 'src/wallet/chipnet'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAttributeToBadge } from 'src/utils/tx-attributes'
 import * as memoService from 'src/utils/memo-service'
@@ -139,7 +141,7 @@ const props = defineProps({
   }
 })
 
-const asset = computed(() => {
+const transactionAsset = computed(() => {
   // When "All" is selected, always use the transaction's specific asset
   // Never fall back to "All" asset - if transaction asset is missing, use BCH as fallback
   if (props?.selectedAsset?.id === 'all') {
@@ -172,6 +174,19 @@ const asset = computed(() => {
   // For specific asset selection, use transaction asset if available, otherwise selected asset
   return props?.transaction?.asset || props?.selectedAsset
 })
+
+const registryDecimals = ref(null)
+watch([() => transactionAsset.value?.id, () => $store.getters['global/isChipnet']], async ([id], _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  registryDecimals.value = null
+  if (!id?.startsWith('ct/')) return
+  const decimals = await fetchFungibleDecimals(id).catch(() => null)
+  if (active) registryDecimals.value = decimals
+}, { immediate: true })
+
+const asset = computed(() => registryDecimals.value == null ? transactionAsset.value
+  : { ...transactionAsset.value, decimals: registryDecimals.value })
 
 const showAssetInfo = computed(() => {
   // Hide asset info if explicitly requested
@@ -246,13 +261,8 @@ const marketValueData = computed(() => {
   }
 
   if (data.marketAssetPrice) {
-    data.marketValue = (Number(props.transaction?.amount) * Number(data.marketAssetPrice)).toFixed(5)
-    if (asset.value?.id !== 'bch') {
-      const decimals = parseInt(asset.value?.decimals) || 0; 
-      if (decimals > 0) {
-        data.marketValue = (Number(data.marketValue) / (10 ** decimals)).toFixed(5)
-      }
-    }
+    const quantity = convertToTokenAmountWithDecimals(props.transaction?.amount, asset.value?.decimals, asset.value?.id === 'bch')
+    data.marketValue = (Number(quantity) * Number(data.marketAssetPrice)).toFixed(5)
   }
   return data
 })

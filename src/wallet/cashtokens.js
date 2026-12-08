@@ -19,6 +19,15 @@ export function getBcmrBackend() {
 }
 
 
+export async function fetchFungibleDecimals(assetId) {
+  if (!/^ct\/[a-f0-9]{64}$/.test(assetId)) return null
+  const category = assetId.slice(3)
+  const { data } = await getBcmrBackend().get('tokens/' + category + '/', { timeout: 5000 })
+  if (data?.token?.category !== category) return null
+  const decimals = data.token.decimals === undefined ? 0 : data.token.decimals
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? decimals : null
+}
+
 export const IPFS_DOMAINS = [
   'https://ipfs.paytaca.com/ipfs/',
   'https://nftstorage.link/ipfs/',
@@ -30,19 +39,33 @@ export function convertIpfsUrl(url='', baseURL='https://ipfs.paytaca.com/ipfs/')
   return url.replace('ipfs://', baseURL)
 }
 
-export function getTokenImage(url) {
-  const ipfsUrl = convertIpfsUrl(url);
+export function getTokenImage(url, category) {
+  const mirror = marketTokenIcon(category)
+  if (typeof url !== 'string' || !url) return mirror
   try {
-    const url = new URL(ipfsUrl);
-    if (url.host === 'ipfs.paytaca.com') {
-      url.searchParams.set('pinataGatewayToken', process.env.PINATA_GATEWAY_TOKEN);
+    const image = new URL(convertIpfsUrl(url))
+    if (image.protocol !== 'https:' || image.username || image.password) return mirror
+    if (image.origin === 'https://ipfs.paytaca.com' && image.pathname.startsWith('/ipfs/')) {
+      if (process.env.PINATA_GATEWAY_TOKEN) image.searchParams.set('pinataGatewayToken', process.env.PINATA_GATEWAY_TOKEN)
+      return image.href
     }
-    return String(url);
+    return mirror || image.href
   } catch {
-    return ipfsUrl;
+    return mirror
   }
 }
 
+export function marketTokenIcon(category) {
+  if (typeof category !== 'string' || !/^[a-f0-9]{64}$/.test(category) || getBlockChainNetwork() === 'chipnet') return ''
+  return 'https://meta.riften.net/icon/' + category
+}
+
+export function retryMarketTokenIcon(event, category) {
+  const image = event.currentTarget
+  const fallback = marketTokenIcon(category)
+  if (fallback && image.src !== fallback) image.src = fallback
+  else image.style.display = 'none'
+}
 
 export class CashNonFungibleToken {
   static parse(...args) {

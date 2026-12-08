@@ -1304,7 +1304,7 @@ export default {
 
             const name = storeAsset?.name || result.name || 'Unknown Token'
             const symbol = storeAsset?.symbol || result.symbol || ''
-            const decimals = storeAsset?.decimals !== undefined ? storeAsset.decimals : (result.decimals || 0)
+            const decimals = result.decimals ?? storeAsset?.decimals ?? 0
             const effectiveLogo = storeAsset?.logo || logo
 
             return {

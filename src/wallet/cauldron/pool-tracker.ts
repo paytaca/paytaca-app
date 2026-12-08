@@ -5,7 +5,8 @@ import { binToHex } from "@bitauth/libauth";
 import { attemptTrade } from "./transact";
 import type { PoolV0 } from "@cashlab/cauldron";
 import type { Fraction } from "@cashlab/common";
-import { cauldronApiAxios } from "./api";
+import type { LiquidityPool } from "./mixed-route";
+import { cauldronApiAxios, fetchGuanacoPools } from "./api";
 
 // const SERVER_URL = 'wss://rostrum.cauldron.quest:50002'
 const SERVER_URL = 'wss://rostrum.riften.net:443'
@@ -45,6 +46,7 @@ interface ReconnectionOptions {
 }
 
 interface TrackerOptions {
+  enableGuanaco?: () => boolean;
   reconnectionOpts?: ReconnectionOptions;
 }
 
@@ -79,7 +81,7 @@ interface PriceOptions {
  * Use this class when you need to track pools for multiple tokens at once.
  */
 export class MultiCauldronPoolTracker extends EventEmitter {
-  private tokenPools: Map<string, PoolV0[]>;
+  private tokenPools: Map<string, Array<PoolV0 & { utxoHash: string }>>;
   private apiFetchPromises: Map<string, Promise<PoolV0[]>>;
   private subscribedTokenIds: Set<string>;
   private pendingTokenIds: Set<string>;
@@ -92,8 +94,44 @@ export class MultiCauldronPoolTracker extends EventEmitter {
   private rpcClient: RpcWebSocketClient;
   private _rpcClientConnectPromise: Promise<unknown> | undefined;
 
+  private disposed = false;
+  private guanacoPools = new Map<string, LiquidityPool[]>();
+  private guanacoWatches = new Map<string, { controller: AbortController, timer?: ReturnType<typeof setTimeout> }>();
+  private enableGuanaco?: () => boolean;
+
+  private watchGuanaco(tokenId: string) {
+    if (this.disposed || !this.enableGuanaco?.() || this.guanacoWatches.has(tokenId)) return;
+    const watch = { controller: new AbortController(), timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    this.guanacoWatches.set(tokenId, watch);
+    const refresh = async () => {
+      try {
+        const pools = this.enableGuanaco?.() ? await fetchGuanacoPools(tokenId, watch.controller.signal) : [];
+        if (!watch.controller.signal.aborted) this.guanacoPools.set(tokenId, pools);
+      } catch {
+        if (!watch.controller.signal.aborted) this.guanacoPools.delete(tokenId);
+      } finally {
+        if (!watch.controller.signal.aborted) {
+          watch.timer = setTimeout(refresh, 30000);
+          this.emit('pool-updated', { tokenId, type: 'update' });
+        }
+      }
+    };
+    void refresh();
+  }
+
+  stopWatchingGuanaco(tokenId?: string) {
+    for (const [id, watch] of this.guanacoWatches) {
+      if (tokenId && tokenId !== id) continue;
+      watch.controller.abort();
+      clearTimeout(watch.timer);
+      this.guanacoWatches.delete(id);
+      this.guanacoPools.delete(id);
+    }
+  }
+
   constructor(opts: TrackerOptions = {}) {
     super();
+    this.enableGuanaco = opts.enableGuanaco;
     
     this.tokenPools = new Map();
     this.apiFetchPromises = new Map();
@@ -117,6 +155,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
     
     // Setup connection event handlers
     this.rpcClient.onOpen(() => {
+      if (this.disposed) return;
       this._currentRetries = 0;
       if (this._reconnectTimeout) {
         clearTimeout(this._reconnectTimeout);
@@ -204,35 +243,37 @@ export class MultiCauldronPoolTracker extends EventEmitter {
   /**
    * Get pools for a specific token
    */
-  getPoolsForToken(tokenId: string): PoolV0[] {
-    return this.tokenPools.get(tokenId) || [];
+  getPoolsForToken(tokenId: string): LiquidityPool[] {
+    const cauldron = this.tokenPools.get(tokenId) || [];
+    const guanaco = this.enableGuanaco?.() ? this.guanacoPools.get(tokenId) : undefined;
+    return guanaco?.length ? [...cauldron, ...guanaco] : cauldron;
   }
 
   /**
    * Returns all pools across all subscribed tokens
    */
-  getAllPools(): PoolV0[] {
-    const allPools: PoolV0[] = [];
-    for (const pools of this.tokenPools.values()) {
-      allPools.push(...pools);
-    }
-    return allPools;
+  getAllPools(): LiquidityPool[] {
+    return Array.from(this.getTokenPoolsMap().values()).flat();
   }
 
   /**
    * Returns the internal Map of token IDs to their pools.
    * This is used by prepareSendWithCauldron which expects a Map.
    */
-  getTokenPoolsMap(): Map<string, PoolV0[]> {
-    return this.tokenPools;
+  getTokenPoolsMap(): Map<string, LiquidityPool[]> {
+    const ids = new Set([...this.tokenPools.keys(), ...this.guanacoPools.keys()]);
+    return new Map(Array.from(ids, id => [id, this.getPoolsForToken(id)]));
   }
 
   /**
    * Handle connection close with reconnection logic
    */
   private handleConnectionClose(): void {
+    if (this.disposed) return;
+    const stale = Array.from(this.tokenPools.keys())
+    this.tokenPools.clear()
     this.setConnectionState('disconnected');
-    
+    for (const tokenId of stale) this.emit('pool-updated', { tokenId, type: 'update' })
     if (!this.reconnectionOpts.enable) {
       console.log('MultiCauldronPoolTracker | Websocket closed. Reconnection disabled.');
       return;
@@ -280,7 +321,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
    * Resubscribe to all subscribed & pending tokens after reconnection
    */
   async resubscribeTokens(): Promise<void> {
-    const tokenIds = this.subscribedTokenIds.union(this.pendingTokenIds);
+    const tokenIds = new Set([...this.subscribedTokenIds, ...this.pendingTokenIds]);
     if (tokenIds.size === 0) return;
     
     const errors: Array<{ tokenId: string; error: Error }> = [];
@@ -288,7 +329,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
     for (const tokenId of tokenIds) {
       try {
         const response = await this.rpcClient.call('cauldron.contract.subscribe', [2, tokenId]);
-        this.contractSubscribeUpdate(response as ContractSubscribeData);
+        this.contractSubscribeUpdate(response as ContractSubscribeData, tokenId);
         this.subscribedTokenIds.add(tokenId);
         this.pendingTokenIds.delete(tokenId);
       } catch (error) {
@@ -310,6 +351,8 @@ export class MultiCauldronPoolTracker extends EventEmitter {
       throw new Error('Token ID is required');
     }
 
+    this.watchGuanaco(tokenId);
+
     // If already subscribed to the same token, return
     if (this.subscribedTokenIds.has(tokenId) && this._connectionState === 'connected') {
       return;
@@ -329,7 +372,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
 
       // Subscribe to new token
       const response = await this.rpcClient.call('cauldron.contract.subscribe', [2, tokenId]);
-      this.contractSubscribeUpdate(response as ContractSubscribeData);
+      this.contractSubscribeUpdate(response as ContractSubscribeData, tokenId);
       this.subscribedTokenIds.add(tokenId);
       this.pendingTokenIds.delete(tokenId);
     } catch (error) {
@@ -374,6 +417,9 @@ export class MultiCauldronPoolTracker extends EventEmitter {
    */
   async unsubscribeToken(opts: UnsubscribeOptions = {}): Promise<void> {
     const { tokenId, closeConnection = false } = opts;
+    if (tokenId) this.pendingTokenIds.delete(tokenId);
+    else this.pendingTokenIds.clear();
+    this.stopWatchingGuanaco(tokenId);
     
     try {
       if (this.rpcClient.ws?.readyState === WebSocket.OPEN) {
@@ -429,6 +475,8 @@ export class MultiCauldronPoolTracker extends EventEmitter {
    * Cleanup and destroy the pool tracker instance
    */
   async cleanup(): Promise<void> {
+    this.disposed = true;
+    this.stopWatchingGuanaco();
     try {
       // Disable reconnection to prevent new attempts
       this.reconnectionOpts.enable = false;
@@ -482,53 +530,46 @@ export class MultiCauldronPoolTracker extends EventEmitter {
   /**
    * Process contract subscription updates
    */
-  private contractSubscribeUpdate(data: ContractSubscribeData): PoolV0[] {
-    console.log('MultiCauldronPoolTracker | contractSubscribeUpdate', data);
-    // Store pools per token (extract token_id from first utxo if available)
-    const tokenId = data.utxos?.[0]?.token_id;
-    const pools = data.utxos.map(microPoolToPoolV0) as PoolV0[];
-    
-    if (data.type === 'initial') {
-      if (tokenId) {
-        this.tokenPools.set(tokenId, pools);
+  private contractSubscribeUpdate(data: ContractSubscribeData, requestedId?: string): PoolV0[] {
+    if (this.disposed) return []
+    if (!Array.isArray(data.utxos) || data.utxos.length > 10000) throw new Error('Invalid Cauldron pool snapshot')
+    const tokenId = requestedId ?? data.utxos[0]?.token_id
+    if (!tokenId || !/^[0-9a-f]{64}$/.test(tokenId)) return []
+    if (!requestedId && !this.subscribedTokenIds.has(tokenId)) return []
+    const next = new Map(data.type === 'initial' ? [] :
+      (this.tokenPools.get(tokenId) || []).map(pool => [pool.utxoHash, pool] as const))
+    for (const row of data.utxos) {
+      if (row.token_id !== tokenId || typeof row.is_withdrawn !== 'boolean') throw new Error('Invalid Cauldron pool category')
+      if (!row.is_withdrawn) {
+        if (!/^[0-9a-f]{40}$/.test(row.pkh) || !/^[0-9a-f]{64}$/.test(row.new_utxo_txid) ||
+          !Number.isInteger(row.new_utxo_n) || row.new_utxo_n < 0 || row.new_utxo_n > 0xffffffff ||
+          !this.validReserve(row.sats, 2100000000000000n) || !this.validReserve(row.token_amount, 0x7fffffffffffffffn)) {
+          throw new Error('Invalid Cauldron pool')
+        }
+        const utxoHash = row.spent_utxo_hash === '' ? row.new_utxo_txid + ':' + row.new_utxo_n : row.new_utxo_hash
+        next.set(utxoHash, { ...microPoolToPoolV0(row) as PoolV0, utxoHash })
       }
-    } else if (data.type === 'update') {
-      this.updatePools(tokenId, data.utxos);
     }
-    
-    this.emit('pool-updated', { tokenId, type: data.type } as PoolUpdatedEvent);
-    return pools;
+    if (data.type === 'update') for (const row of data.utxos) next.delete(row.spent_utxo_hash)
+    const pools = Array.from(next.values())
+    const outpoints = new Set(pools.map(pool => binToHex(pool.outpoint.txhash) + ':' + pool.outpoint.index))
+    if (outpoints.size !== pools.length) throw new Error('Duplicate Cauldron pool outpoint')
+    this.tokenPools.set(tokenId, pools)
+    this.emit('pool-updated', { tokenId, type: data.type } as PoolUpdatedEvent)
+    return pools
   }
 
-  /**
-   * Update pools for a specific token
-   */
-  private updatePools(tokenId: string | undefined, updatedMicroPools: MicroPool[]): void {
-    if (!tokenId) return;
-    
-    const currentPools = this.tokenPools.get(tokenId) || [];
-    
-    updatedMicroPools
-      .map(microPool => microPoolToPoolV0(microPool) as PoolV0)
-      .forEach((updatedMicroPool: PoolV0) => {
-        const index = currentPools.findIndex(pool => {
-          return binToHex(pool.parameters.withdraw_pubkey_hash) === binToHex(updatedMicroPool.parameters.withdraw_pubkey_hash)
-        });
-
-        if (index !== -1) {
-          currentPools[index] = updatedMicroPool;
-        } else {
-          currentPools.push(updatedMicroPool);
-        }
-      });
-    
-    this.tokenPools.set(tokenId, currentPools);
+  private validReserve(value: unknown, maximum: bigint) {
+    if (!(typeof value === 'number' && Number.isSafeInteger(value)) &&
+      !(typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value))) return false
+    const amount = BigInt(value as string | number)
+    return amount > 0n && amount <= maximum
   }
 
   /**
    * Returns filtered pools for a specific token
    */
-  getFilteredPools(tokenId: string): PoolV0[] {
+  getFilteredPools(tokenId: string): LiquidityPool[] {
     const MAX = (1n << 63n) - 1n;
     const pools = this.getPoolsForToken(tokenId);
     return pools.filter(pool => {
@@ -581,7 +622,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
    * @param pools - Array of mock PoolV0 objects
    */
   setMockPools(tokenId: string, pools: PoolV0[]): void {
-    this.tokenPools.set(tokenId, pools);
+    this.tokenPools.set(tokenId, pools.map(pool => ({ ...pool, utxoHash: binToHex(pool.outpoint.txhash) + ':' + pool.outpoint.index })));
     this.subscribedTokenIds.add(tokenId);
   }
 
@@ -600,10 +641,9 @@ export class MultiCauldronPoolTracker extends EventEmitter {
    * @fires MultiCauldronPoolTracker#"pool-updated"
    */
   async updatePoolsViaAPI(tokenId: string): Promise<PoolV0[]> {
+    const existing = this.apiFetchPromises.get(tokenId);
+    if (existing) return existing;
     try {
-      const existing = this.apiFetchPromises.get(tokenId);
-      if (existing) return existing;
-
       const promise = this._updatePoolsViaAPI(tokenId);
       this.apiFetchPromises.set(tokenId, promise);
       return await promise;
@@ -613,6 +653,7 @@ export class MultiCauldronPoolTracker extends EventEmitter {
   }
 
   private async _updatePoolsViaAPI(tokenId: string): Promise<PoolV0[]> {
+    this.watchGuanaco(tokenId);
     const params = { token: tokenId };
     const path = 'cauldron/pool/active';
     const response = await cauldronApiAxios.get(path, { params });
@@ -620,7 +661,8 @@ export class MultiCauldronPoolTracker extends EventEmitter {
     const apiPools = response.data?.active;
     if (!Array.isArray(apiPools)) return Promise.reject({ response });
     const microPools = apiPools.map(pool => apiPoolToMicroPool(pool));
-    return this.contractSubscribeUpdate({ type: 'initial', utxos: microPools });
+    if (this.isSubscribed(tokenId) && this._connectionState === 'connected') return this.tokenPools.get(tokenId) || [];
+    return this.contractSubscribeUpdate({ type: 'initial', utxos: microPools }, tokenId);
   }
 }
 

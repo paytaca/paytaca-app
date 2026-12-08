@@ -72,7 +72,7 @@ export default defineComponent({
       if (tab === 'swap') {
         $router.push({ name: 'app-cauldron' })
       } else if (tab === 'pools') {
-        $router.push({ name: 'app-cauldron-pools' })
+        $router.push({ name: 'app-cauldron-pools', query: { dex: $route.query.dex, feeLevel: $route.query.feeLevel } })
       }
     }
 
