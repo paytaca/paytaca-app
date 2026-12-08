@@ -453,10 +453,6 @@ export default {
       locationSearchQuery: '',
       // Local display location - updates immediately when user changes location
       displayLocation: null,
-      // Debounce timer for saving merchants
-      saveDebounceTimer: null,
-      // Flag to prevent saving during initialization
-      isInitializing: false,
       lastGeolocatePosition: null,
       darkMode: this.$store.getters['darkmode/getStatus'],
       selectedNFT: {
@@ -534,44 +530,8 @@ export default {
   },
 
   methods: {
-    // Initialize component - called on mount and when card changes
     satoshiToBch,
     getDarkModeClass,
-    async initializeComponent() {
-      this.isInitializing = true
-      
-      // Reset state first
-      this.merchants = []
-      this.displayLocation = null
-      
-      // Load saved data for this card
-      
-      // Load saved merchants from card storage
-      this.loadSavedMerchants()
-      
-      // Load merchants if we have no saved merchants or they're expired
-      if (this.merchants.length === 0) {
-        await this.loadMerchantList({ reset: true })
-        // Save merchants after loading
-        this.saveMerchantsToCard()
-      }
-      
-      // Load merchant spend limits from card if available
-      if (this.card && this.card.merchantSpendLimits) {
-        this.merchants.forEach(merchant => {
-          if (this.card.merchantSpendLimits[merchant.id]) {
-            merchant.spendLimit = this.card.merchantSpendLimits[merchant.id];
-          }
-        });
-      }
-      
-      // Mark initialization complete
-      this.$nextTick(() => {
-        this.isInitializing = false
-      })
-
-      this.loadGlobalAuthNft()
-    },
 
     mutateGlobalAuthNft(authorized, spendLimitSats) {
       this.$q.loading.show({
@@ -727,7 +687,7 @@ export default {
           userLocationComponents.country = components.country
           userLocationComponents.formatted = coordinates.label || [components.street, components.city, components.country].filter(Boolean).join(', ')
           this.$store.commit('card/setUserLocation', userLocationComponents)
-          this.loadMerchantList({ reset: true }).then(() => this.saveMerchantsToCard())
+          this.loadMerchantList({ reset: true })
           return
         }
 
@@ -748,7 +708,7 @@ export default {
           userLocationComponents.formatted = `${coordinates.lat}, ${coordinates.lng}`
         }
         this.$store.commit('card/setUserLocation', userLocationComponents)
-        this.loadMerchantList({ reset: true }).then(() => this.saveMerchantsToCard())
+        this.loadMerchantList({ reset: true })
       })
     },
 
@@ -1162,7 +1122,6 @@ export default {
 
       // Reload merchants with new location
       await this.loadMerchantList({ reset: true });
-      this.saveMerchantsToCard();
 
       this.$q.notify({
         message: this.$t('LocationUpdatedSuccessfully', {}, 'Location updated successfully. Reloading nearby merchants...'),
@@ -1190,100 +1149,6 @@ export default {
       
       // Verify it was saved
       // const verify = CardStorage.getCardProperty(cardId, 'merchantLocation');
-    },
-
-    // Load saved location from card storage
-    loadSavedLocation() {      
-      const cardId = String(this.card.id);
-      
-      // Debug: Check localStorage directly
-      const rawStorage = localStorage.getItem('mock_subcards');
-      const allCards = rawStorage ? JSON.parse(rawStorage) : [];
-      const thisCard = allCards.find(c => String(c.id) === cardId);
-      
-      // const savedLocation = CardStorage.getCardProperty(cardId, 'merchantLocation');
-      
-      if (savedLocation && savedLocation.displayLocation) {
-        // Check if saved location is not too old (e.g., 7 days)
-        const savedTime = new Date(savedLocation.timestamp);
-        const now = new Date();
-        const daysDiff = (now - savedTime) / (1000 * 60 * 60 * 24);
-        
-        if (daysDiff < 7) {
-          this.displayLocation = savedLocation.displayLocation;
-          this.$store.commit('card/setUserLocation', {
-            latitude: savedLocation.displayLocation.latitude,
-            longitude: savedLocation.displayLocation.longitude,
-            formatted: savedLocation.displayLocation.formatted || ''
-          });
-        }
-      }
-    },
-
-    // Save merchants to card storage
-    saveMerchantsToCard() {
-      if (!this.card || !this.card.id || this.merchants.length === 0) {
-        return;
-      }
-      
-      // Save only essential merchant data (not UI state)
-      const merchantsToSave = this.merchants.map(m => ({
-        id: m.id,
-        name: m.name,
-        // Add other essential fields you want to persist
-      }));
-      
-      const merchantData = {
-        merchants: merchantsToSave,
-        pagination: this.merchantsPagination,
-        timestamp: new Date().toISOString()
-      };
-      
-      const cardId = String(this.card.id);
-      CardStorage.setCardProperty(cardId, 'merchantList', merchantData);
-    },
-
-    // Load saved merchants from card storage
-    loadSavedMerchants() {
-      if (!this.card || !this.card.id) {
-        return;
-      }
-      
-      const cardId = String(this.card.id);
-      const savedData = CardStorage.getCardProperty(cardId, 'merchantList');
-      
-      if (savedData && savedData.merchants && savedData.merchants.length > 0) {
-        // Check if saved merchants are not too old (e.g., 1 day)
-        const savedTime = new Date(savedData.timestamp);
-        const now = new Date();
-        const hoursDiff = (now - savedTime) / (1000 * 60 * 60);
-        
-        if (hoursDiff < 24) {
-          // Restore merchants with UI state
-          this.merchants = savedData.merchants.map(m => ({
-            ...m,
-            isEnabled: false,
-            wasEnabledBeforeGeneric: false,
-            spendLimit: null
-          }));
-          
-          if (savedData.pagination) {
-            this.merchantsPagination = savedData.pagination;
-          }
-        }
-      }
-    },
-
-    // Watch for merchant changes and save them
-    saveMerchantsOnChange() {
-      // Debounce the save to avoid excessive writes
-      if (this.saveDebounceTimer) {
-        clearTimeout(this.saveDebounceTimer);
-      }
-      
-      this.saveDebounceTimer = setTimeout(() => {
-        this.saveMerchantsToCard();
-      }, 2000); // Save 2 seconds after last change
     }
   },
   
@@ -1296,13 +1161,6 @@ export default {
         })
       } else {
         this.destroyLocationMap()
-      }
-    },
-    // Save merchants when they change
-    merchants: {
-      deep: true,
-      handler() {
-        this.saveMerchantsOnChange();
       }
     },
     selectedNFT(val) {

@@ -100,18 +100,10 @@ export default [
   {
     files: [
       'src/components/card/TerminalList.vue',
-      'src/components/card/manageAuthNFTs.vue',
       'src/pages/apps/card/auth-nfts.vue',
     ],
     rules: {
       'no-undef': 'warn'
-    }
-  },
-
-  {
-    files: [ 'src/lib/watchtower/index.js' ],
-    rules: {
-      'no-dupe-class-members': 'warn'
     }
   },
 
