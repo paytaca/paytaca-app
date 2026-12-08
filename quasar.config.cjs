@@ -47,6 +47,7 @@ module.exports = defineConfig((ctx) => {
       'deep-link',
       'nostr-chat',
       'directives',
+      ...(ctx.mode.bex ? ['bex'] : []),
       'sanitize-html',
     ],
 
@@ -108,6 +109,10 @@ module.exports = defineConfig((ctx) => {
 
       // Options below are automatically set depending on the env, set them if you want to override
       // extractCSS: false,
+
+      esbuildTarget: {
+        browser: ['es2022', 'firefox115', 'chrome115', 'safari14.1']
+      },
 
       // Manually added
       // https://quasar.dev/quasar-cli-webpack/upgrade-guide
