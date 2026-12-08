@@ -180,8 +180,11 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
     chipnet: entry.chipnet || {}
   }
   const migrated = []
+  const activeNetwork = storeInstance.getters['global/isChipnet']
+    ? 'chipnet'
+    : 'mainnet'
 
-  for (const network of ['mainnet', 'chipnet']) {
+  for (const network of [activeNetwork]) {
     const currentHash = snapshots[network]?.bch?.walletHash
     if (!currentHash || currentHash === wallet.xpubWalletHashFor()) continue
 

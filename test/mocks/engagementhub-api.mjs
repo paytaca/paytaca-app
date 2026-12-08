@@ -21,9 +21,23 @@ export const REWARDS_URL = {
   post: NOT_STUBBED('REWARDS_URL.post'),
 }
 
+export const LIFTTOKEN_URL = {
+  get: NOT_STUBBED('LIFTTOKEN_URL.get'),
+  post: NOT_STUBBED('LIFTTOKEN_URL.post'),
+}
+
+export const NOTIFS_URL = {
+  get: NOT_STUBBED('NOTIFS_URL.get'),
+  post: NOT_STUBBED('NOTIFS_URL.post'),
+}
+
 export function resetEngagementHubApiMock () {
   ELITEPROGRAM_URL.get = NOT_STUBBED('ELITEPROGRAM_URL.get')
   ELITEPROGRAM_URL.post = NOT_STUBBED('ELITEPROGRAM_URL.post')
   REWARDS_URL.get = NOT_STUBBED('REWARDS_URL.get')
   REWARDS_URL.post = NOT_STUBBED('REWARDS_URL.post')
+  LIFTTOKEN_URL.get = NOT_STUBBED('LIFTTOKEN_URL.get')
+  LIFTTOKEN_URL.post = NOT_STUBBED('LIFTTOKEN_URL.post')
+  NOTIFS_URL.get = NOT_STUBBED('NOTIFS_URL.get')
+  NOTIFS_URL.post = NOT_STUBBED('NOTIFS_URL.post')
 }

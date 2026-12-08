@@ -16,9 +16,10 @@ const SUBSCRIPTION_STUB = dataModule(
   'export const LIFT_TOKEN_DECIMALS = 2'
 )
 
+const API_MOCK = new URL('./mocks/engagementhub-api.mjs', import.meta.url).href
+
 const MODULE_STUBS = {
   'src/store': new URL('./mocks/store.mjs', import.meta.url).href,
-  'src/utils/engagementhub-utils/api': new URL('./mocks/engagementhub-api.mjs', import.meta.url).href,
   'src/wallet/chipnet': dataModule(
     'export function convertToTokenAmountWithDecimals () { return 0 }\n' +
     'export function convertCashAddress (address) { return address }'
@@ -28,6 +29,12 @@ const MODULE_STUBS = {
 }
 
 export async function resolve (specifier, context, nextResolve) {
+  if (
+    specifier === 'src/utils/engagementhub-utils/api' &&
+    context.parentURL?.endsWith('/src/utils/engagementhub-utils/rewards.js')
+  ) {
+    return { url: API_MOCK, shortCircuit: true }
+  }
   if (MODULE_STUBS[specifier]) {
     return { url: MODULE_STUBS[specifier], shortCircuit: true }
   }
