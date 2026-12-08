@@ -296,7 +296,10 @@ function sessionRequestFor (origin, permission, method, params) {
 function formatAddress (address, lockingBytecode) {
   if (lockingBytecode instanceof Uint8Array) {
     const result = lockingBytecodeToCashAddress({ bytecode: lockingBytecode, prefix: addressPrefix(), tokenSupport: false })
-    if (typeof result !== 'string') return shortenAddressForDisplay(result.address)
+    if (typeof result === 'object' && result !== null && typeof result.address === 'string') {
+      return shortenAddressForDisplay(result.address)
+    }
+    return address ? shortenAddressForDisplay(address) : ''
   }
   return address ? shortenAddressForDisplay(address) : ''
 }

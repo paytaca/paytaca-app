@@ -36,6 +36,7 @@ interface QueuedRequest {
   internalRequestId: number
   origin: string
   tabId?: number
+  frameId?: number
   message: Wc2Request
   createdAt: number
 }
@@ -251,7 +252,11 @@ function contentPortFor (entry: QueuedRequest): chrome.runtime.Port | undefined 
   const source = sourcePorts.get(entry.internalRequestId)
   if (source) return source
   if (entry.tabId === undefined) return undefined
-  return [...contentPorts].find(port => port.sender?.origin === entry.origin && port.sender?.tab?.id === entry.tabId)
+  return [...contentPorts].find(port =>
+    port.sender?.origin === entry.origin &&
+    port.sender?.tab?.id === entry.tabId &&
+    (entry.frameId === undefined || port.sender?.frameId === entry.frameId)
+  )
 }
 
 function respond (port: chrome.runtime.Port, id: number, outcome: Outcome) {
@@ -337,6 +342,9 @@ async function bringToFront (appPort: chrome.runtime.Port) {
 async function handleAppResponse (response: AppResponse, appPort: chrome.runtime.Port) {
   if (response?.type !== 'response' || typeof response.internalRequestId !== 'number') return
   await queueReady
+  // Only the port the request was dispatched to may settle it; a null binding
+  // means the worker restarted or the app port bounced mid-flight.
+  if (dispatchedPort !== null && (dispatchedPort !== appPort || dispatchedId !== response.internalRequestId)) return
   const outcome: Outcome = response.error ? { error: response.error } : { result: response.result }
   const entry = await settleRequest(response.internalRequestId, outcome)
   if (!entry) return
@@ -372,6 +380,7 @@ async function enqueueRequest (port: chrome.runtime.Port, origin: string, messag
     internalRequestId: nextInternalRequestId++,
     origin,
     ...(port.sender?.tab?.id !== undefined ? { tabId: port.sender.tab.id } : {}),
+    ...(port.sender?.frameId !== undefined ? { frameId: port.sender.frameId } : {}),
     message,
     createdAt: Date.now()
   }

@@ -182,6 +182,7 @@ export function normalizeQueue (raw) {
       internalRequestId: entry.internalRequestId,
       origin: entry.origin,
       ...(typeof entry.tabId === 'number' ? { tabId: entry.tabId } : {}),
+      ...(typeof entry.frameId === 'number' ? { frameId: entry.frameId } : {}),
       message: entry.message,
       createdAt: entry.createdAt
     })

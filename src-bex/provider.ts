@@ -58,13 +58,21 @@ class ProviderRpcError extends Error {
 
 const pending = new Map<number, PendingRequest>()
 const listeners = new Map<string, Set<Listener>>()
-let nextWireId = crypto.getRandomValues(new Uint32Array(1))[0]! * 2 ** 20
 let nextRequestId = 1
 let chainId: string | undefined
 let networkVersion: string | undefined
 let accounts: string[] = []
 let connectAnnounced = false
 let declaredMetadata: unknown
+
+function randomWireId (): number {
+  let id: number
+  do {
+    const words = crypto.getRandomValues(new Uint32Array(2))
+    id = words[0]! * 2 ** 20 + (words[1]! % 2 ** 20)
+  } while (pending.has(id))
+  return id
+}
 
 function emit (event: string, data: unknown) {
   for (const listener of [...listeners.get(event) ?? []]) {
@@ -167,15 +175,15 @@ function send (message: Wc2Request): Promise<Wc2Response> {
     return Promise.reject(new TypeError('Request params must be JSON, apart from Uint8Array and bigint values'))
   }
 
-  const wireId = nextWireId++
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      pending.delete(wireId)
-      resolve({ jsonrpc: '2.0', id: message.id, error: { code: 4000, message: 'Paytaca request timed out' } })
-    }, REQUEST_TIMEOUT_MS)
-    pending.set(wireId, { callerId: message.id, resolve, timer })
-    window.postMessage({ channel: CHANNEL, type: 'request', message: { ...message, id: wireId, params } }, window.location.origin)
-  })
+  const wireId = randomWireId()
+  const { promise, resolve } = Promise.withResolvers<Wc2Response>()
+  const timer = setTimeout(() => {
+    pending.delete(wireId)
+    resolve({ jsonrpc: '2.0', id: message.id, error: { code: 4000, message: 'Paytaca request timed out' } })
+  }, REQUEST_TIMEOUT_MS)
+  pending.set(wireId, { callerId: message.id, resolve, timer })
+  window.postMessage({ channel: CHANNEL, type: 'request', message: { ...message, id: wireId, params } }, window.location.origin)
+  return promise
 }
 
 async function request ({ method, params }: ProviderRequest): Promise<unknown> {
