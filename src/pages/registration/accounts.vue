@@ -1967,22 +1967,64 @@ export default {
         mainnetWallet.bootstrapWallet('mainnet'),
         chipnetWallet.bootstrapWallet('chipnet')
       ])
-      subscriptions.forEach(result => {
+      subscriptions.forEach((result, index) => {
         if (result.status === 'rejected') {
           console.error('[ReadOnlyWallet] Failed to subscribe addresses:', result.reason)
+          this.$q.notify({
+            type: 'warning',
+            message: this.$t(
+              'ReadOnlyAddressSubscriptionFailed',
+              { network: index === 0 ? 'mainnet' : 'chipnet' },
+              'Failed to subscribe {network} addresses. Some balances or history may be missing.'
+            ),
+            timeout: 8000
+          })
         }
       })
 
-      const mainnetHighestIndex = subscriptions[0].status === 'fulfilled'
-        ? subscriptions[0].value.highestIndex
-        : -1
-      const chipnetHighestIndex = subscriptions[1].status === 'fulfilled'
-        ? subscriptions[1].value.highestIndex
-        : -1
-      const lastAddressIndexMainnet = mainnetHighestIndex >= 0 ? mainnetHighestIndex : 0
-      const lastAddressIndexChipnet = chipnetHighestIndex >= 0 ? chipnetHighestIndex : 0
+      const mainnetResult = subscriptions[0].status === 'fulfilled'
+        ? subscriptions[0].value
+        : null
+      const chipnetResult = subscriptions[1].status === 'fulfilled'
+        ? subscriptions[1].value
+        : null
+
+      const incompleteResult = [mainnetResult, chipnetResult].find(result =>
+        result && result.success === true && (result.complete === false || result.hitScanLimit === true)
+      )
+      if (incompleteResult) {
+        this.$q.notify({
+          type: 'warning',
+          message: this.$t(
+            'ReadOnlyAddressScanIncomplete',
+            {},
+            'Address discovery was incomplete; some addresses may be missing. Run a full rescan from Wallet Info.'
+          ),
+          timeout: 8000
+        })
+      }
+
+      const mainnetReceivingIndex = Number.isInteger(mainnetResult?.highestReceivingIndex)
+        ? mainnetResult.highestReceivingIndex
+        : (mainnetWallet.networks?.mainnet?.lastUsedDepositAddressIndex ?? -1)
+      const mainnetChangeIndex = Number.isInteger(mainnetResult?.highestChangeIndex)
+        ? mainnetResult.highestChangeIndex
+        : (mainnetWallet.networks?.mainnet?.lastUsedChangeAddressIndex ?? -1)
+      const chipnetReceivingIndex = Number.isInteger(chipnetResult?.highestReceivingIndex)
+        ? chipnetResult.highestReceivingIndex
+        : (chipnetWallet.networks?.chipnet?.lastUsedDepositAddressIndex ?? -1)
+      const chipnetChangeIndex = Number.isInteger(chipnetResult?.highestChangeIndex)
+        ? chipnetResult.highestChangeIndex
+        : (chipnetWallet.networks?.chipnet?.lastUsedChangeAddressIndex ?? -1)
+
+      const lastAddressIndexMainnet = Math.max(mainnetReceivingIndex + 1, 0)
+      const lastChangeIndexMainnet = Math.max(mainnetChangeIndex + 1, 0)
+      const lastAddressIndexChipnet = Math.max(chipnetReceivingIndex + 1, 0)
+      const lastChangeIndexChipnet = Math.max(chipnetChangeIndex + 1, 0)
       const addressSetMainnet = mainnetWallet.getAddressSet(lastAddressIndexMainnet, 'mainnet')
+      const changeAddressSetMainnet = mainnetWallet.getAddressSet(lastChangeIndexMainnet, 'mainnet')
       const addressSetChipnet = chipnetWallet.getAddressSet(lastAddressIndexChipnet, 'chipnet')
+      const changeAddressSetChipnet = chipnetWallet.getAddressSet(lastChangeIndexChipnet, 'chipnet')
 
       const bchWalletHash = mainnetWallet.walletHashFor('mainnet')
       const chipnetWalletHash = chipnetWallet.walletHashFor('chipnet')
@@ -1994,7 +2036,7 @@ export default {
           derivationPath: derivationPath,
           xPubKey: cleanedXpub,
           lastAddress: addressSetMainnet.receiving,
-          lastChangeAddress: addressSetMainnet.change,
+          lastChangeAddress: changeAddressSetMainnet.change,
           lastAddressIndex: lastAddressIndexMainnet
         },
         slp: {
@@ -2013,7 +2055,7 @@ export default {
           derivationPath: derivationPath,
           xPubKey: cleanedXpub,
           lastAddress: addressSetChipnet.receiving,
-          lastChangeAddress: addressSetChipnet.change,
+          lastChangeAddress: changeAddressSetChipnet.change,
           lastAddressIndex: lastAddressIndexChipnet
         },
         slp: {
@@ -2058,8 +2100,13 @@ export default {
           index: existingIndex,
           settings: vaultEntry.settings
         })
+        this.$store.commit('global/updateReadOnlyWalletConfig', {
+          index: existingIndex,
+          config: vaultEntry.readOnly
+        })
         this.$store.commit('global/updateWalletIndex', existingIndex)
         this.$store.commit('global/updateCurrentWallet', existingIndex)
+        this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         this.newWalletHash = bchWalletHash
         return
       }
@@ -2085,8 +2132,8 @@ export default {
           index: newWalletIndex,
           asset: emptyAssets
         })
-        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
       }
+      this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
 
       this.newWalletHash = bchWalletHash
     },

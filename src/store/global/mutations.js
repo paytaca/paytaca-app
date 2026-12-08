@@ -592,6 +592,30 @@ export function updateReadOnlyWalletAddressIndex (state, { index, network, kind,
 }
 
 /**
+ * Persist a read-only wallet's serialized xpub/network config after a
+ * re-import or address scan.
+ * @param {Object} state
+ * @param {{index: number, config: Object}} data
+ */
+export function updateReadOnlyWalletConfig (state, { index, config }) {
+  const entry = state.vault?.[index]
+  if (!entry || !config) return
+  const current = entry.readOnly || {}
+  entry.readOnly = {
+    ...current,
+    ...config,
+    networks: {
+      ...(current.networks || {}),
+      ...(config.networks || {})
+    },
+    settings: {
+      ...(current.settings || {}),
+      ...(config.settings || {})
+    }
+  }
+}
+
+/**
  * @param {Object} state
  * @param {Object} data
  * @param {String} data.walletHash

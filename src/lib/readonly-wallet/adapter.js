@@ -15,7 +15,7 @@ import {
   UNKNOWN_MASTER_FINGERPRINT,
   toFullDerivationPath,
   READONLY_WALLET_GAP_LIMIT,
-  READONLY_WALLET_INITIAL_SCAN_LIMIT
+  READONLY_WALLET_MAX_SCAN_LIMIT
 } from './readonly-wallet'
 
 const projectId = {
@@ -64,7 +64,7 @@ export class ReadOnlyBchWallet {
   getNewAddressSet (addressIndex) {
     const addressSet = this._wallet.getAddressSet(addressIndex, this.network)
     return this._wallet.subscribeAddressSet(addressSet, addressIndex, this.network).then(result => {
-      if (result?.success) {
+      if (result?.success === true) {
         return { addresses: addressSet }
       }
       return null
@@ -92,10 +92,12 @@ export class ReadOnlyBchWallet {
       params.is_cashtoken = true
       params.is_cashtoken_nft = Boolean(opts?.nft)
     }
-    return this.watchtower.BCH._api.get(url, { params }).then(response => {
-      if (!Array.isArray(response?.data?.utxos)) return Promise.reject({ response })
-      return response.data.utxos
-    })
+    return this._wallet.retryAfterBootstrap(() => {
+      return this.watchtower.BCH._api.get(url, { params }).then(response => {
+        if (!Array.isArray(response?.data?.utxos)) return Promise.reject({ response })
+        return response.data.utxos
+      })
+    }, this.network)
   }
 
   scanAddresses (opts = {}) {
@@ -118,7 +120,7 @@ export class ReadOnlyBchWallet {
 
     return this._wallet.subscribeAddressSets(addressSets, this.network)
       .then(result => {
-        response.success = result?.success !== false
+        response.success = result?.success === true
         response.subscriptionResponses = result
         if (!response.success) response.error = result?.error || 'subscription_failed'
         return response
@@ -131,123 +133,26 @@ export class ReadOnlyBchWallet {
   }
 
   /**
-   * Discover addresses with transaction history using a gap-limit scan.
+   * Discover addresses with transaction history using the read-only wallet's
+   * gap-limit scan, then subscribe the discovered range.
    * @param {Object} opts
    * @param {number} [opts.gapLimit=20]
    * @param {number} [opts.batchSize=50]
    * @param {number} [opts.maxScans=500]
+   * @param {number} [opts.subscribeGap=0]
    * @param {Function} [opts.onProgress]
    * @returns {Promise<Object>}
    */
   async discoverAddresses (opts = {}) {
-    const {
-      gapLimit = READONLY_WALLET_GAP_LIMIT,
-      batchSize = 50,
-      maxScans = READONLY_WALLET_INITIAL_SCAN_LIMIT
-    } = opts
-
-    const result = {
-      success: false,
-      discoveredReceiving: [],
-      discoveredChange: [],
-      highestReceivingIndex: -1,
-      highestChangeIndex: -1,
-      subscribed: 0,
-      scanned: 0,
-      error: null
-    }
-
-    let receivingGapCount = 0
-    let changeGapCount = 0
-    let receivingDone = false
-    let changeDone = false
-    let currentIndex = 0
-    let totalScanned = 0
-    const scanAddressSets = []
-
-    while (totalScanned < maxScans && !(receivingDone && changeDone)) {
-      const batchEnd = Math.min(currentIndex + batchSize, maxScans)
-      const addressSets = []
-
-      for (let i = currentIndex; i < batchEnd; i++) {
-        const addresses = this._wallet.getAddressSet(i, this.network)
-        addressSets.push({ address_index: i, receiving: addresses.receiving, change: addresses.change })
-        scanAddressSets.push({ address_index: i, addresses: { receiving: addresses.receiving, change: addresses.change } })
-      }
-
-      try {
-        const apiResponse = await this.watchtower.BCH._api.post(
-          'wallet/address-discover/',
-          {
-            address_sets: addressSets,
-            wallet_hash: this.walletHash,
-            project_id: this.projectId
-          }
-        )
-
-        const discoveryResults = apiResponse.data?.results || []
-        for (const discovery of discoveryResults) {
-          const idx = discovery.address_index
-
-          if (!receivingDone) {
-            const receivingHasHistory = discovery.receiving?.has_history === true
-            if (receivingHasHistory) {
-              receivingGapCount = 0
-              result.discoveredReceiving.push({ address_index: idx, address: discovery.receiving.address })
-              if (idx > result.highestReceivingIndex) result.highestReceivingIndex = idx
-            } else {
-              receivingGapCount++
-              if (receivingGapCount >= gapLimit) receivingDone = true
-            }
-          }
-
-          if (!changeDone) {
-            const changeHasHistory = discovery.change?.has_history === true
-            if (changeHasHistory) {
-              changeGapCount = 0
-              result.discoveredChange.push({ address_index: idx, address: discovery.change.address })
-              if (idx > result.highestChangeIndex) result.highestChangeIndex = idx
-            } else {
-              changeGapCount++
-              if (changeGapCount >= gapLimit) changeDone = true
-            }
-          }
-        }
-
-        totalScanned += addressSets.length
-        currentIndex = batchEnd
-      } catch (error) {
-        result.error = error?.message || String(error)
-        return result
-      }
-    }
-
-    result.scanned = totalScanned
-
-    const highestIndex = Math.max(result.highestReceivingIndex, result.highestChangeIndex)
-    const subscribeSets = highestIndex >= 0
-      ? scanAddressSets.slice(0, highestIndex + 1)
-      : [{
-          address_index: 0,
-          addresses: this._wallet.getAddressSet(0, this.network)
-        }]
-
-    try {
-      const subscription = await this._wallet.subscribeAddressSets(subscribeSets, this.network)
-      if (subscription?.success === false) {
-        result.error = subscription?.error || 'subscription_failed'
-        result.success = false
-        return result
-      }
-      result.subscribed = subscribeSets.length
-    } catch (error) {
-      result.error = error?.message || String(error)
-      result.success = false
-      return result
-    }
-
-    result.success = true
-    return result
+    return this._wallet.discoverAddressRange({
+      network: this.network,
+      gapLimit: opts.gapLimit || READONLY_WALLET_GAP_LIMIT,
+      batchSize: opts.batchSize || 50,
+      maxScans: opts.maxScans || READONLY_WALLET_MAX_SCAN_LIMIT,
+      subscribe: true,
+      subscribeGap: opts.subscribeGap,
+      onProgress: opts.onProgress
+    })
   }
 
   getBalance (tokenId = '', txid = '', index = 0) {
