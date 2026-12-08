@@ -454,6 +454,69 @@ export default {
           }
 
           if (discoveryResult?.success) {
+            const network = vm.$store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
+            const entry = vm.$store.getters['global/getVault']?.[walletIndex]
+            const existing = entry?.readOnly?.networks?.[network] || {}
+            const indexValues = [
+              {
+                kind: 'lastUsedDepositAddressIndex',
+                value: Math.max(existing.lastUsedDepositAddressIndex ?? -1, discoveryResult.highestReceivingIndex)
+              },
+              {
+                kind: 'lastUsedChangeAddressIndex',
+                value: Math.max(existing.lastUsedChangeAddressIndex ?? -1, discoveryResult.highestChangeIndex)
+              },
+              {
+                kind: 'lastIssuedDepositAddressIndex',
+                value: Math.max(existing.lastIssuedDepositAddressIndex ?? -1, discoveryResult.highestReceivingIndex)
+              }
+            ]
+            indexValues.forEach(({ kind, value }) => {
+              if (!Number.isInteger(value)) return
+              vm.$store.commit('global/updateReadOnlyWalletAddressIndex', {
+                index: walletIndex,
+                network,
+                kind,
+                value
+              })
+            })
+
+            if (entry) {
+              const walletSnapshot = JSON.parse(JSON.stringify(entry.wallet || {}))
+              const chipnetSnapshot = JSON.parse(JSON.stringify(entry.chipnet || {}))
+              const targetSnapshot = network === 'chipnet' ? chipnetSnapshot : walletSnapshot
+              const existingBch = targetSnapshot.bch || {}
+              const nextReceivingIndex = Math.max(
+                Number.isInteger(existingBch.lastAddressIndex) ? existingBch.lastAddressIndex : -1,
+                discoveryResult.highestReceivingIndex + 1,
+                0
+              )
+              const nextChangeIndex = Math.max(
+                (existing.lastUsedChangeAddressIndex ?? -1) + 1,
+                discoveryResult.highestChangeIndex + 1,
+                0
+              )
+              const nextAddressSet = bchWallet.getAddressSetAt(nextReceivingIndex)
+              const nextChangeSet = bchWallet.getAddressSetAt(nextChangeIndex)
+              targetSnapshot.bch = {
+                ...existingBch,
+                lastAddress: nextAddressSet.receiving,
+                lastChangeAddress: nextChangeSet.change,
+                lastAddressIndex: nextReceivingIndex
+              }
+
+              vm.$store.commit('global/updateWalletSnapshot', {
+                index: walletIndex,
+                walletSnapshot,
+                chipnetSnapshot,
+                name: entry.name || '',
+                deleted: Boolean(entry.deleted)
+              })
+              if (vm.$store.getters['global/getWalletIndex'] === walletIndex) {
+                vm.$store.commit('global/updateCurrentWallet', walletIndex)
+              }
+            }
+
             const total = (discoveryResult.discoveredReceiving?.length || 0) +
               (discoveryResult.discoveredChange?.length || 0)
 
