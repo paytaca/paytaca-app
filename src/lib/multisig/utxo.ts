@@ -8,7 +8,78 @@
 * @property {{capability:'none'|'mutable'|'minting',commitment:string}} [nft]
 */
 
-import { hexToBin } from "bitauth-libauth-v3";
+import 'core-js/modules/web.structured-clone.js'
+import { hexToBin, type Output } from "bitauth-libauth-v3";
+
+export type TokenCapability = 'none' | 'mutable' | 'minting'
+
+export interface CashToken {
+  category: string
+  amount: string | number | bigint
+  capability?: TokenCapability
+  nft?: { capability: TokenCapability, commitment: string }
+}
+
+export interface CommonUtxo {
+  txid: string
+  vout: number
+  satoshis: number
+  token?: CashToken
+  age?: number
+  addressPath: string
+  address?: string
+}
+
+type TokenUtxo = CommonUtxo & { token: CashToken }
+
+export interface CoinSelectOptions {
+  targetSatoshis?: number | bigint | string
+  targetTokens?: Record<string, number | bigint | string>
+}
+
+export interface WatchtowerUtxoResponse {
+  txid: string
+  satoshis: number | string
+  vout: number | string
+  height?: number
+  token?: { amount?: number | string, category: string, nft?: { capability: TokenCapability, commitment: string } }
+  address_path: string
+}
+
+export interface WatchtowerCommonUtxo {
+  txid: string
+  satoshis: bigint
+  vout: number
+  height: number | undefined
+  token?: { amount: bigint, category: string, nft?: { capability: TokenCapability, commitment: string } }
+  addressPath?: string
+}
+
+export interface WatchtowerWalletHashUtxo {
+  txid: string
+  value: number
+  vout: number | string
+  block?: number
+  is_cashtoken?: boolean
+  tokenid?: string
+  amount?: number | string
+  capability?: TokenCapability | null
+  commitment?: string
+  [key: string]: unknown
+}
+
+export interface WalletHashCommonUtxo extends WatchtowerWalletHashUtxo {
+  satoshis: number
+  vout: number
+  height: number | undefined
+  token?: { amount: number | string | undefined, category: string | undefined, nft?: { capability: TokenCapability, commitment: string | undefined } }
+}
+
+type OutputDraft = {
+  lockingBytecode: Uint8Array | string
+  valueSatoshis: bigint
+  token?: { amount?: bigint, category?: Uint8Array, nft?: { capability?: TokenCapability, commitment?: Uint8Array } }
+}
 
 /**
 * @typedef {object} CommonUtxo
@@ -41,7 +112,7 @@ import { hexToBin } from "bitauth-libauth-v3";
 /**
 * @typedef  {object} CoinSelectOptions
 * @property {number} targetSatoshis - BCH target in satoshis.
-* @property {{Object.<string, TokenRequirement>}} targetTokens - Map of token category -> required amount
+* @property {Object.<string, bigint>} [targetTokens] - Map of token category -> required amount
 * @property {UtxoSelectionStrategy} [strategy='smallest']
 * @property {TokenFilter} [tokenFilter]
 * @property {boolean} [changeFirst=true] - Prefer change addresses first.
@@ -126,7 +197,7 @@ import { hexToBin } from "bitauth-libauth-v3";
  * @param {bigint} targetSatoshis
  * @returns {{ selectedUtxos: CommonUtxo[], total: bigint, satisfied: boolean }}
  */
-function knapsackSatoshis(utxos, targetSatoshis) {
+function knapsackSatoshis(utxos: CommonUtxo[], targetSatoshis: bigint): { selectedUtxos: CommonUtxo[], total: number | bigint, satisfied: boolean } {
   // Sort descending by satoshis for early pruning
   const sorted = 
     [...utxos]
@@ -140,16 +211,16 @@ function knapsackSatoshis(utxos, targetSatoshis) {
     if (!aIsChange && bIsChange) return 1;
 
     // If both are change or both are deposit, sort by n
-    const aIndex = parseInt(a.addressPath.split('/')[1], 10);
-    const bIndex = parseInt(b.addressPath.split('/')[1], 10);
+    const aIndex = parseInt(String(a.addressPath.split('/')[1]), 10);
+    const bIndex = parseInt(String(b.addressPath.split('/')[1]), 10);
     return aIndex - bIndex;
   })
 
   const sats = sorted.map(u => BigInt(u.satoshis))
   const n = sorted.length
 
-  let bestSolution = null
-  let bestExcess = null
+  let bestSolution: CommonUtxo[] | null = null
+  let bestExcess: bigint | null = null
 
   // Early exit: if any utxo >= target, pick smallest such utxo
   for (const u of sorted) {
@@ -162,7 +233,7 @@ function knapsackSatoshis(utxos, targetSatoshis) {
     }
   }
   if (bestExcess === 0n) {
-    return { selectedUtxos: bestSolution, total: bestSolution[0].satoshis, satisfied: true }
+    return { selectedUtxos: bestSolution!, total: bestSolution![0]!.satoshis, satisfied: true }
   }
 
   /**
@@ -172,7 +243,7 @@ function knapsackSatoshis(utxos, targetSatoshis) {
    * @param {CommonUtxo[]} currentSelection
    * @param {bigint} remainingSum Sum of utxos from idx to end
    */
-  function search(idx, currentSum, currentSelection, remainingSum) {
+  function search(idx: number, currentSum: bigint, currentSelection: CommonUtxo[], remainingSum: bigint) {
     // If currentSum >= target, check if best
     if (currentSum >= targetSatoshis) {
       const excess = currentSum - targetSatoshis
@@ -186,7 +257,7 @@ function knapsackSatoshis(utxos, targetSatoshis) {
     // No more utxos or even all remaining can't reach target => prune
     if (idx === n || currentSum + remainingSum < targetSatoshis) return
 
-    const utxo = sorted[idx]
+    const utxo = sorted[idx]!
 
     // Choose utxo
     currentSelection.push(utxo)
@@ -216,9 +287,9 @@ function knapsackSatoshis(utxos, targetSatoshis) {
  * @param {object} TokenRequirement
  * @returns {{ selectedUtxos: CommonUtxo[], total: bigint, satisfied: boolean }}
  */
-function knapsackTokens(utxos, targetToken) {
+function knapsackTokens(utxos: TokenUtxo[], targetToken: Record<string, number | bigint | string> | undefined): { selectedUtxos: TokenUtxo[], total: number | bigint | string, satisfied: boolean } {
   const firstCategory = Object.keys(targetToken || {})[0]
-  const targetTokenAmount = firstCategory ? BigInt(targetToken[firstCategory].toString()) : 0n
+  const targetTokenAmount = firstCategory ? BigInt(targetToken![firstCategory]!.toString()) : 0n
 
   let sorted = 
     [...utxos]
@@ -237,8 +308,8 @@ function knapsackTokens(utxos, targetToken) {
   const tokens = sorted.map(u => BigInt(u.token.amount))
   const n = sorted.length
 
-  let bestSolution = null
-  let bestExcess = null
+  let bestSolution: TokenUtxo[] | null = null
+  let bestExcess: bigint | null = null
 
   for (const u of sorted) {
     const val = BigInt(u.token.amount)
@@ -250,7 +321,7 @@ function knapsackTokens(utxos, targetToken) {
     }
   }
   if (bestExcess === 0n) {
-    return { selectedUtxos: bestSolution, total: bestSolution[0].token.amount, satisfied: true }
+    return { selectedUtxos: bestSolution!, total: bestSolution![0]!.token.amount, satisfied: true }
   }
 
   /**
@@ -260,7 +331,7 @@ function knapsackTokens(utxos, targetToken) {
    * @param {CommonUtxo[]} currentSelection
    * @param {bigint} remainingSum Sum of utxos from idx to end
    */
-  function search(idx, currentSum, currentSelection, remainingSum) {
+  function search(idx: number, currentSum: bigint, currentSelection: TokenUtxo[], remainingSum: bigint) {
     // If currentSum >= target, check if best
     if (currentSum >= targetTokenAmount) {
       const excess = currentSum - targetTokenAmount
@@ -274,7 +345,7 @@ function knapsackTokens(utxos, targetToken) {
     // No more utxos or even all remaining can't reach target => prune
     if (idx === n || currentSum + remainingSum < targetTokenAmount) return
 
-    const utxo = sorted[idx]
+    const utxo = sorted[idx]!
 
     // Choose utxo
     currentSelection.push(utxo)
@@ -302,22 +373,22 @@ function knapsackTokens(utxos, targetToken) {
 * @param {CoinSelectOptions} options
 * @returns {CoinSelectResult}
 */
-export function selectUtxos (utxos, options) {
+export function selectUtxos (utxos: CommonUtxo[], options: CoinSelectOptions) {
   const {
     targetSatoshis,
     targetTokens,
   } = options
 
   const nonTokenUtxos = utxos.filter(u => !u.token)
-  const tokenUtxos = utxos.filter(u => Boolean(u.token?.category))
+  const tokenUtxos = utxos.filter((u): u is TokenUtxo => Boolean(u.token?.category))
   
   const normalizedTargetSatoshis = BigInt((targetSatoshis ?? 0).toString())
   const satsUtxosSelected = knapsackSatoshis(nonTokenUtxos, normalizedTargetSatoshis)
 
   const firstCategory = Object.keys(targetTokens || {})[0]
-  const targetTokenAmount = firstCategory ? BigInt(targetTokens[firstCategory].toString()) : 0n 
+  const targetTokenAmount = firstCategory ? BigInt(targetTokens![firstCategory]!.toString()) : 0n 
   
-  let candidates = [...satsUtxosSelected.selectedUtxos]
+  let candidates: CommonUtxo[] = [...satsUtxosSelected.selectedUtxos]
 
   if (targetTokenAmount > 0) {  
     const tokensSelected = knapsackTokens(tokenUtxos, targetTokens)
@@ -328,7 +399,7 @@ export function selectUtxos (utxos, options) {
   }
 
   let totalSatoshis = 0n
-  let totalTokens = {}
+  let totalTokens: Record<string, { total: bigint }> = {}
 
   for (const utxo of candidates) {
     if (!utxo.token) {
@@ -340,14 +411,14 @@ export function selectUtxos (utxos, options) {
           total: BigInt(utxo.token.amount)
         }
       }
-      totalTokens[utxo.token.category].total = totalTokens[utxo.token.category].total + BigInt(utxo.token.amount)
+      totalTokens[utxo.token.category]!.total = totalTokens[utxo.token.category]!.total + BigInt(utxo.token.amount)
     }
   }
-  let tokensSatisfied = {}
+  let tokensSatisfied: Record<string, boolean> = {}
 
   for (const category of Object.keys(targetTokens || {})) {
     if (!totalTokens[category]) continue
-    tokensSatisfied[category] = totalTokens[category].total >= BigInt(targetTokens[category].toString())
+    tokensSatisfied[category] = totalTokens[category].total >= BigInt(targetTokens![category]!.toString())
   }
 
   return {
@@ -364,10 +435,10 @@ export function selectUtxos (utxos, options) {
 
 /**
  * @param { object } utxo // Multisig endpoint utxos
- * @returns { CommonUtxo[] }
+ * @returns { CommonUtxo }
  */
-export function watchtowerUtxoToCommonUtxo (utxo) {
-  const commonUtxo = {
+export function watchtowerUtxoToCommonUtxo (utxo: WatchtowerUtxoResponse): WatchtowerCommonUtxo {
+  const commonUtxo: WatchtowerCommonUtxo = {
     txid: utxo.txid,
     satoshis: BigInt(utxo.satoshis),
     vout: Number(utxo.vout),
@@ -386,8 +457,8 @@ export function watchtowerUtxoToCommonUtxo (utxo) {
   return commonUtxo
 }
 
-export function watchtowerWalletHashUtxoToCommonUtxo(utxo) {
-  const commonUtxo = {
+export function watchtowerWalletHashUtxoToCommonUtxo(utxo: WatchtowerWalletHashUtxo): WalletHashCommonUtxo {
+  const commonUtxo: WalletHashCommonUtxo = {
     ...utxo,
     txid: utxo.txid,
     satoshis: utxo.value,
@@ -414,7 +485,7 @@ export function watchtowerWalletHashUtxoToCommonUtxo(utxo) {
  * @param { CommonUtxo } utxo
  * @returns { import("@bitauth/libauth").Input }
  */
-export function commonUtxoToLibauthInput (utxo, unlockingBytecode, sequenceNumber = 0) {
+export function commonUtxoToLibauthInput (utxo: { txid: string, vout: number | string }, unlockingBytecode: Uint8Array | number[], sequenceNumber = 0) {
   return {
     outpointIndex: Number(utxo.vout),
     outpointTransactionHash: hexToBin(utxo.txid),
@@ -427,14 +498,14 @@ export function commonUtxoToLibauthInput (utxo, unlockingBytecode, sequenceNumbe
  * @param { CommonUtxo } utxo
  * @returns { import("@bitauth/libauth").Output }
  */
-export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
-  const output = {
+export function commonUtxoToLibauthOutput (utxo: { satoshis: number | bigint | string, token?: CashToken | undefined }, lockingBytecode: Uint8Array | string): Output {
+  const output: OutputDraft = {
     lockingBytecode,
     valueSatoshis: BigInt(utxo.satoshis)
   }
 
   if (typeof (lockingBytecode) === 'string') {
-    output.lockingBytecode = hexToBin(output.lockingBytecode)
+    output.lockingBytecode = hexToBin(output.lockingBytecode as string)
   }
 
   if (utxo.token) {
@@ -447,5 +518,5 @@ export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
       output.token.nft.commitment = hexToBin(utxo.token.nft.commitment)
     }
   }
-  return output
+  return output as Output
 }

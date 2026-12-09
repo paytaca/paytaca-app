@@ -164,7 +164,7 @@
 
 /// <reference path="./wallet.js" />
 /// <reference path="./network.js" />
-/// <reference path="./utxo.js" />
+/// <reference path="./utxo.ts" />
 
 // ============================================================================
 // SECTION 1: TYPE DEFINITIONS
