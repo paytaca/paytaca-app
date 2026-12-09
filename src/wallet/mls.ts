@@ -30,7 +30,7 @@ const MLS_DERIVATION_PATH = "m/44'/1237'/0'/0/1"
  * @param {string} mnemonic - 12-word BIP39 seed phrase
  * @returns {{ publicKey: Uint8Array, privateKey: Uint8Array, publicKeyHex: string, privateKeyHex: string }}
  */
-export function deriveMlsKeys(mnemonic) {
+export function deriveMlsKeys(mnemonic: string) {
   const seed = new Uint8Array(mnemonicToSeedSync(mnemonic))
   const masterNode = deriveHdPrivateNodeFromSeed(seed)
   const mlsNode = deriveHdPath(masterNode, MLS_DERIVATION_PATH)
@@ -47,7 +47,7 @@ export function deriveMlsKeys(mnemonic) {
   }
 }
 
-export function deriveMlsHpkeIkms(mnemonic) {
+export function deriveMlsHpkeIkms(mnemonic: string) {
   const seed = new Uint8Array(mnemonicToSeedSync(mnemonic))
   const initIkm = hkdf(sha256, seed, undefined, new TextEncoder().encode('paytaca-mls-init-key'), 32)
   const hpkeIkm = hkdf(sha256, seed, undefined, new TextEncoder().encode('paytaca-mls-hpke-key'), 32)
