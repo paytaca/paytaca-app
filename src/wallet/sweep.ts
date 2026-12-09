@@ -1,11 +1,38 @@
 import { wifToCashAddress, toSlpAddress } from 'src/utils/bch-keys'
-const axios = require('axios')
+const axios: typeof import('axios').default = require('axios')
 import Watchtower from 'watchtower-cash-js'
 import { convertCashAddress } from './chipnet'
 import { CashNonFungibleToken } from './cashtokens'
+import type { AxiosResponse } from 'axios'
+import type { WatchtowerClient } from 'src/types/watchtower'
+
+interface BchBalance {
+  balance: number
+  spendable: number
+  pending?: number
+}
+
+interface FungibleTokenBalance {
+  tokenId: string
+  balance?: unknown
+}
+
+interface FungibleTokenDetails {
+  id?: string
+  name?: string
+  symbol?: string
+  decimals?: number
+  image_url?: string
+}
 
 export class SweepPrivateKey {
-  constructor (wif) {
+  declare wif: string
+  declare bchAddress: string
+  declare slpAddress: string
+  declare tokenAddress: string
+  declare subscribed: boolean
+
+  constructor (wif: string) {
     this.wif = wif
     this.bchAddress = wifToCashAddress(this.wif)
     this.slpAddress = toSlpAddress(this.bchAddress)
@@ -34,17 +61,17 @@ export class SweepPrivateKey {
     }
 
     let retries = 0
-    let resp
+    let resp: AxiosResponse<BchBalance> | undefined
 
     while (retries < 3) {
       try {
-        resp = await axios.get(`https://watchtower.cash/api/balance/bch/${this.bchAddress}/`)
+        resp = await axios.get<BchBalance>(`https://watchtower.cash/api/balance/bch/${this.bchAddress}/`)
         // Return response even if balance is 0
         if (resp.data) {
           return resp.data
         }
       } catch (error) {
-        console.error(`BCH balance fetch attempt ${retries + 1} failed:`, error.message)
+        console.error(`BCH balance fetch attempt ${retries + 1} failed:`, (error as Error).message)
       }
       
       retries++
@@ -69,16 +96,16 @@ export class SweepPrivateKey {
     const url = `https://watchtower.cash/api/cts/balances/${encodeURIComponent(this.tokenAddress)}/fts`
     const params = { limit: 100 }
     let retries = 0
-    let resp
+    let resp: AxiosResponse<{ results?: FungibleTokenBalance[] }> | undefined
 
     while (retries < 3) {
       try {
-        resp = await axios.get(url, { params })
+        resp = await axios.get<{ results?: FungibleTokenBalance[] }>(url, { params })
         if (resp.data?.results) {
           break
         }
       } catch (error) {
-        console.error(`Fungible tokens fetch attempt ${retries + 1} failed:`, error.message)
+        console.error(`Fungible tokens fetch attempt ${retries + 1} failed:`, (error as Error).message)
       }
       
       retries++
@@ -101,7 +128,7 @@ export class SweepPrivateKey {
     )
 
     const tokenDataResults = tokenDataPromises
-      .map(result => result?.value?.data)
+      .map(result => (result as { value?: AxiosResponse<FungibleTokenDetails> })?.value?.data)
       .filter(Boolean)
 
     const tokens = resp.data.results
@@ -139,7 +166,7 @@ export class SweepPrivateKey {
       limit: 100,
     }
     let retries = 0
-    let resp
+    let resp: AxiosResponse<{ results?: unknown[] }> | undefined
 
     while (retries < 3) {
       try {
@@ -150,7 +177,7 @@ export class SweepPrivateKey {
           break
         }
       } catch (error) {
-        console.error(`NFT tokens fetch attempt ${retries + 1} failed:`, error.message)
+        console.error(`NFT tokens fetch attempt ${retries + 1} failed:`, (error as Error).message)
       }
       retries++
       if (retries < 3) {
@@ -180,8 +207,8 @@ export class SweepPrivateKey {
    * @param {Number} param0.tokenAmount
    * @param {String} param0.recipient
    */
-  sweepCashToken({ tokenAddress, bchWif, token, tokenAmount, feeFunder, recipient }) {
-    const watchtower = new Watchtower()
+  sweepCashToken({ tokenAddress, bchWif, token, tokenAmount, feeFunder, recipient }: { tokenAddress: string, bchWif: string, token: { tokenId: string, capability?: string, commitment?: string, txid?: string, vout?: number }, tokenAmount: number, feeFunder?: unknown, recipient: string }) {
+    const watchtower: WatchtowerClient = new Watchtower()
     const data = {
       sender: { address: tokenAddress, wif: bchWif },
       recipients: [
@@ -194,8 +221,8 @@ export class SweepPrivateKey {
     return watchtower.BCH.send(data)
   }
 
-  sweepBch (bchAddress, bchWif, spendableBalance, feeFunder, recipient, broadcast = true) {
-    const watchtower = new Watchtower()
+  sweepBch (bchAddress: string, bchWif: string, spendableBalance: number, feeFunder: unknown, recipient: string, broadcast = true) {
+    const watchtower: WatchtowerClient = new Watchtower()
     const data = {
       sender: {
         address: bchAddress,
@@ -215,11 +242,11 @@ export class SweepPrivateKey {
   }
 }
 
-export function isValidWif(value='') {
+export function isValidWif(value: string = '') {
   return /^[5KL][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(value)
 }
 
-export function extractWifFromUrl(value='') {
+export function extractWifFromUrl(value: unknown = '') {
   if (typeof value !== 'string') return
 
   const removePrefixes = ['bitcoincash:', 'bch-wif:']
