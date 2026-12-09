@@ -74,7 +74,6 @@ export default [
       'getter-return': ['error', { allowImplicit: true }],
       'no-self-compare': 'error',
       'no-unreachable-loop': 'error',
-      'vue/return-in-computed-property': 'warn',
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
