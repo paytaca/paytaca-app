@@ -1,5 +1,5 @@
 import { bigIntToCompactUint, binToHex, hash256, secp256k1, utf8ToBin } from "bitauth-libauth-v3"
-import { encryptAES256GCM, encryptECIES } from "./encryption.js";
+import { encryptAES256GCM, encryptECIES } from "./encryption";
 
 export class BsmsDescriptor {
     /**

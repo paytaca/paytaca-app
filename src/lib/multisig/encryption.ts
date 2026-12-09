@@ -14,10 +14,10 @@ import { binToUtf8, hexToBin, binToHex, generateRandomBytes } from 'bitauth-liba
  * @throws {Error} If decryption fails or invalid format is provided.
  */
 export async function decryptECIES(
-  ownerPrivateKeyBytes,
-  encryptedData,
-  outputFormat = 'utf8'
-) {
+  ownerPrivateKeyBytes: Uint8Array | string,
+  encryptedData: string,
+  outputFormat: 'utf8' | 'hex' | 'bytes' = 'utf8'
+): Promise<string | Uint8Array> {
 
   try {
     if (!ownerPrivateKeyBytes || !encryptedData) {
@@ -47,7 +47,7 @@ export async function decryptECIES(
         );
     }
   } catch (error) {
-    throw new Error(`Decryption failed: ${error.message}`);
+    throw new Error(`Decryption failed: ${(error as Error).message}`);
   }
 
   
@@ -61,7 +61,7 @@ export async function decryptECIES(
  * @returns {Promise<string>} The encrypted message in hexadecimal format.
  * @throws {Error} If recipientRawPublicKey is undefined or null, or if encryption fails.
  */
-export async function encryptECIES(recipientRawPublicKey, dataBytes) {
+export async function encryptECIES(recipientRawPublicKey: Uint8Array | string, dataBytes: Uint8Array): Promise<string> {
 
     if (!recipientRawPublicKey) {
         throw new Error('recipientRawPublicKey is required for ECIES encryption');
@@ -74,7 +74,7 @@ export async function encryptECIES(recipientRawPublicKey, dataBytes) {
         const encryptedBytes = encrypt(recipientRawPublicKey, dataBytes);
         return binToHex(encryptedBytes);
     } catch (error) {
-        throw new Error(`ECIES encryption failed: ${error.message}`);
+        throw new Error(`ECIES encryption failed: ${(error as Error).message}`);
     }
 }
 
@@ -85,7 +85,7 @@ export async function encryptECIES(recipientRawPublicKey, dataBytes) {
  * @returns {Promise<CryptoKey|ArrayBuffer>} The generated CryptoKey or its raw key bytes.
  */
 
-export async function generateAES256GCMKey(exportRaw = false) {
+export async function generateAES256GCMKey(exportRaw = false): Promise<CryptoKey | ArrayBuffer> {
   const { subtle } = crypto
   const key = await subtle.generateKey(
     {
@@ -106,21 +106,22 @@ export async function generateAES256GCMKey(exportRaw = false) {
  *
  * @param {Uint8Array} dataBytes - The data to encrypt as a Uint8Array.
  * @param {string} keyHex - The AES-256 key in hexadecimal string format.
- * @returns {Promise<{iv: string, encryptedData: string}>} An object containing:
+ * @returns {Promise<{iv: string, encryptedData: string, combinedIvAndEncryptedData: string}>} An object containing:
  *   - iv: The initialization vector in hexadecimal string format (12 bytes).
  *   - encryptedData: The encrypted data in hexadecimal string format.
+ *   - combinedIvAndEncryptedData: Hex string of the IV followed by the encrypted data.
  * @throws {Error} If encryption fails.
  */
 
-export async function encryptAES256GCM(dataBytes, keyHex) {
+export async function encryptAES256GCM(dataBytes: Uint8Array, keyHex: string): Promise<{ iv: string, encryptedData: string, combinedIvAndEncryptedData: string }> {
 
   const { subtle } = crypto
 
-  const iv = generateRandomBytes(12)
+  const iv = generateRandomBytes(12) as Uint8Array<ArrayBuffer>
 
   const key = await subtle.importKey(
     'raw',
-    hexToBin(keyHex),
+    hexToBin(keyHex) as Uint8Array<ArrayBuffer>,
     { name: 'AES-GCM' },
     false,
     ['encrypt']
@@ -129,7 +130,7 @@ export async function encryptAES256GCM(dataBytes, keyHex) {
   const encryptedBuffer = await subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
-    dataBytes // ← already Uint8Array
+    dataBytes as Uint8Array<ArrayBuffer> // ← already Uint8Array
   )
 
   return {
@@ -142,18 +143,18 @@ export async function encryptAES256GCM(dataBytes, keyHex) {
 /**
  * Decrypts data using AES-256 GCM mode.
  *
- * @param {Uint8Array} encryptedDataBytes - The encrypted data as a hexadecimal string.
- * @param {Uint8Array} dekBytes - The AES-256 key in hexadecimal string format.
- * @param {Uint8Array} ivBytes - The initialization vector (IV) in hexadecimal string format (12 bytes).
+ * @param {Uint8Array} encryptedDataBytes - The encrypted data bytes.
+ * @param {Uint8Array} dekBytes - The raw AES-256 key bytes.
+ * @param {Uint8Array} ivBytes - The initialization vector (IV) bytes (12 bytes).
  * @returns {Promise<string>} The decrypted data as a UTF-8 string.
  * @throws {Error} If decryption fails.
  */
 
-export async function decryptAES256GCM(encryptedDataBytes, dekBytes, ivBytes) {
+export async function decryptAES256GCM(encryptedDataBytes: Uint8Array, dekBytes: Uint8Array, ivBytes: Uint8Array): Promise<string> {
   const { subtle } = crypto
   const key = await subtle.importKey(
     'raw',
-    dekBytes,
+    dekBytes as Uint8Array<ArrayBuffer>,
     { name: 'AES-GCM' },
     false,
     ['decrypt']
@@ -162,10 +163,10 @@ export async function decryptAES256GCM(encryptedDataBytes, dekBytes, ivBytes) {
   const decryptedBuffer = await subtle.decrypt(
     {
       name: 'AES-GCM',
-      iv: ivBytes
+      iv: ivBytes as Uint8Array<ArrayBuffer>
     },
     key,
-    encryptedDataBytes
+    encryptedDataBytes as Uint8Array<ArrayBuffer>
   )
 
   return new TextDecoder().decode(decryptedBuffer)
@@ -179,7 +180,7 @@ export async function decryptAES256GCM(encryptedDataBytes, dekBytes, ivBytes) {
  * @param {Uint8Array} encryptedBytes - ciphertext + 16-byte auth tag (from subtle.encrypt)
  * @returns {string} Hex string of (IV || ciphertext || tag)
  */
-export function combineAES256GCMIvAndEncrypted(iv, encryptedBytes) {
+export function combineAES256GCMIvAndEncrypted(iv: Uint8Array, encryptedBytes: Uint8Array): string {
   if (iv.length !== 12) {
     throw new Error(`Expected 12-byte IV, got ${iv.length} bytes`);
   }
@@ -198,7 +199,7 @@ export function combineAES256GCMIvAndEncrypted(iv, encryptedBytes) {
  * @returns {{ iv: Uint8Array, encryptedBytes: Uint8Array }} 
  * @throws {Error} If input is too short or invalid
  */
-export function splitAES256GCMIvAndEncrypted(combinedHex) {
+export function splitAES256GCMIvAndEncrypted(combinedHex: string): { iv: Uint8Array, encryptedBytes: Uint8Array } {
   const combinedBytes = hexToBin(combinedHex);
   
   if (combinedBytes.length < 12 + 16) { // IV + at least some ciphertext + tag
