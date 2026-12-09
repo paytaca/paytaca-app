@@ -141,7 +141,7 @@
 							<span v-else-if="loadingTokenPrice" class="detail-value">
 								<q-skeleton type="text" width="80px" height="14px" class="inline-block" />
 							</span>
-							<span v-else class="detail-value text-grey-5">{{ $t('N/A') }}</span>
+							<span v-else class="detail-value text-grey-5">{{ $t('NotApplicable', {}, 'N/A') }}</span>
 						</div>
 						<div v-if="assetLink" class="token-link-row">
 							<span class="detail-label">{{ $t('Metadata') }}</span>

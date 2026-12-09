@@ -833,7 +833,7 @@ export default {
       if (this.isReadOnlyWallet) {
         this.$q.notify({
           type: 'info',
-          message: this.$t('ReadOnlyWalletNotice', {}, 'This is a read-only wallet'),
+          message: this.$t('ReadOnlyWalletNoPrivateKey', {}, 'This is a read-only wallet'),
           timeout: 3000
         })
         return
