@@ -18,6 +18,22 @@ describe('promo contract version resolution', () => {
     assert.equal(resolvePromoContractVersion({ contract_version: 'v2' }), 'v2')
   })
 
+  it('warns once when the record has no version', () => {
+    const originalWarn = console.warn
+    const warnings = []
+    console.warn = (...args) => warnings.push(args.join(' '))
+    try {
+      assert.equal(resolvePromoContractVersion({ pk: 1 }), 'v2')
+      assert.equal(resolvePromoContractVersion({ contract_version: '' }), 'v2')
+      assert.equal(resolvePromoContractVersion({}), 'v2')
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], /for promo 1/)
+      assert.match(warnings[0], /falling back to v2/)
+    } finally {
+      console.warn = originalWarn
+    }
+  })
+
   it('falls back to latest when the record has no version', () => {
     assert.equal(resolvePromoContractVersion({}), 'v2')
     assert.equal(resolvePromoContractVersion({ contract_version: null }), 'v2')
