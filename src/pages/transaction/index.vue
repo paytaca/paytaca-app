@@ -183,7 +183,7 @@
             :loaded="balanceLoaded"
             :selectedDenomination="selectedDenomination"
             @get-help="openSupport()"
-            @chart="showAssetInfo(bchAsset)"
+            @chart="showBchPriceChart()"
           />
           
           <div class="row items-center justify-between q-mt-sm">
@@ -230,7 +230,12 @@
               />
             </div>
           </div>
-          <asset-info ref="asset-info" :network="selectedNetwork"></asset-info>
+          <asset-info
+            ref="asset-info"
+            :network="selectedNetwork"
+            @open-full-chart="showBchPriceChart()"
+          ></asset-info>
+          <bch-price-chart-dialog ref="bch-price-chart"></bch-price-chart-dialog>
           <!-- Cards without drag scroll on mobile -->
           <template v-if="$q.platform.is.mobile">
             <asset-cards
@@ -482,6 +487,7 @@ import { requestHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeD
 import Transaction from '../../components/transaction'
 import AssetCards from '../../components/asset-cards'
 import AssetInfo from '../../pages/transaction/dialog/AssetInfo.vue'
+import BchPriceChartDialog from '../../pages/transaction/dialog/BchPriceChartDialog.vue'
 import AddNewAsset from 'src/pages/transaction/dialog/AddNewAsset'
 import securityOptionDialog from '../../components/authOption'
 import pinDialog from '../../components/pin'
@@ -524,6 +530,7 @@ export default {
     TransactionList,
     Transaction,
     AssetInfo,
+    BchPriceChartDialog,
     AssetCards,
     pinDialog,
     securityOptionDialog,
@@ -1731,6 +1738,10 @@ export default {
       this.computeWalletYield()
 
       return parseFiatCurrency(computedBalance.toFixed(2), this.selectedMarketCurrency)
+    },
+    showBchPriceChart () {
+      this.hideAssetInfo()
+      this.$refs['bch-price-chart']?.show()
     },
     showAssetInfo (asset) {
       const vm = this
