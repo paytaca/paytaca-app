@@ -81,6 +81,16 @@ export default [
       'vue/no-reserved-keys': 'warn',
       'vue/no-mutating-props': 'warn',
       'vue/require-toggle-inside-transition': 'warn',
+      'vue/no-undef-components': ['error', {
+        ignorePatterns: [
+          '^q-',
+          '^router-',
+          '^qr-code$',
+          '^footer-menu$',
+          '^qrcode-(stream|capture|drop-zone)$',
+          '^i18n-[tnd]$',
+        ]
+      }],
 
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
