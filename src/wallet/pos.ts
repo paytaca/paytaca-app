@@ -11,8 +11,58 @@ import { requestManager } from 'src/utils/request-manager'
 
 import packageInfo from '../../package.json'
 
+interface PosAuthWallet {
+  BCH: {
+    walletHash: string
+    getPrivateKey (addressPath: string): Promise<string>
+    getPublicKey (addressPath: string): Promise<string>
+  }
+}
+
+interface PosDeviceUnlinkRequestData {
+  id?: number
+  force?: boolean
+  nonce?: number
+  signature?: string
+  updated_at?: string
+}
+
+interface PosDeviceRawData {
+  wallet_hash?: string
+  posid?: number
+  name?: string
+  merchant_id?: number
+  branch_id?: number
+  nfc_payments_enabled?: boolean
+  linked_device?: {
+    link_code?: string
+    name?: string
+    device_model?: string
+    os?: string
+    is_suspended?: boolean
+    unlink_request?: PosDeviceUnlinkRequestData | null
+  } | null
+}
+
+interface PosQrCodeData {
+  walletHash: string
+  xPubKey: string
+  posId: number
+}
+
+interface SalesReportData {
+  month: number
+  year: number
+  day: number
+  total: number
+  currency?: string | null
+  total_market_value?: number | null
+  count: number
+  ft_category?: string | null
+}
+
 export const backend = axios.create({
-  baseURL: process.env.MAINNET_WATCHTOWER_BASE_URL
+  baseURL: process.env.MAINNET_WATCHTOWER_BASE_URL as string
 })
 
 requestManager.attachTo(backend)
@@ -21,7 +71,7 @@ backend.interceptors.request.use(async (config) => {
   const wallet = Store.getters['global/getWallet']('bch')
   config.headers["X-Paytaca-App-Version"] = packageInfo.version
   config.headers['wallet-hash'] = wallet.walletHash
-  if (config.authorize) {
+  if ((config as typeof config & { authorize?: unknown }).authorize) {
     const token = await authToken.get()
     config.headers.Authorization = `Token ${token}`
   }
@@ -36,7 +86,7 @@ const AUTH_TOKEN_STORAGE_KEY_PREFIX = 'paytacapos-admin-auth-key'
  * @param {string} walletHash - Optional wallet hash, if not provided uses current wallet
  * @returns {string} Storage key with wallet hash
  */
-function getAuthTokenStorageKey(walletHash = null) {
+function getAuthTokenStorageKey(walletHash: string | null = null) {
   if (walletHash) {
     return getWalletStorageKey(AUTH_TOKEN_STORAGE_KEY_PREFIX, walletHash)
   }
@@ -47,7 +97,7 @@ export const authToken = Object.freeze({
   /**
    * @param {Wallet} wallet 
    */
-  async generate(wallet) {
+  async generate(wallet: PosAuthWallet) {
     wallet.BCH.getPrivateKey(`0/0`)
     const response = await backend.get(`auth/otp/main`)
     const otp = response?.data?.otp
@@ -71,13 +121,13 @@ export const authToken = Object.freeze({
     await SecureStoragePlugin.set({ key: storageKey, value: loginResponse.data.token })
     return loginResponse.data.token
   },
-  save(value, walletHash = null) {
+  save(value: string, walletHash: string | null = null) {
     const key = getAuthTokenStorageKey(walletHash)
     return SecureStoragePlugin
       .set({ key, value })
       .then(success => { return success.value })
   },
-  get(walletHash = null) {
+  get(walletHash: string | null = null) {
     const key = getAuthTokenStorageKey(walletHash)
     return SecureStoragePlugin.get({ key })
       .then(token => {
@@ -102,7 +152,7 @@ export const authToken = Object.freeze({
         }
       })
   },
-  delete(walletHash = null) {
+  delete(walletHash: string | null = null) {
     const key = getAuthTokenStorageKey(walletHash)
     return SecureStoragePlugin.remove({ key })
   },
@@ -110,7 +160,7 @@ export const authToken = Object.freeze({
    * Delete authentication token for a specific wallet hash
    * @param {string} walletHash - The wallet hash to delete token for
    */
-  deleteForWallet(walletHash) {
+  deleteForWallet(walletHash: string) {
     if (walletHash) {
       const key = getAuthTokenStorageKey(walletHash)
       return SecureStoragePlugin.remove({ key })
@@ -118,9 +168,11 @@ export const authToken = Object.freeze({
   },
 })
 
-export async function signMessage(wif, message) {
+export async function signMessage(wif: string, message: string) {
   const messageHash = await sha256.hash(utf8ToBin(message))
-  const privateKeyBin = decodePrivateKeyWif(wif).privateKey
+  const decodedWif = decodePrivateKeyWif(wif)
+  if (typeof decodedWif === 'string') throw new Error(decodedWif)
+  const privateKeyBin = decodedWif.privateKey
   if (typeof privateKeyBin === 'string') throw new Error(privateKeyBin)
 
   const signatureBin = secp256k1.signMessageHashDER(privateKeyBin, messageHash)
@@ -150,7 +202,7 @@ export async function signMessage(wif, message) {
  * @param {String} data.linked_device.unlink_request.signature
  * @param {String} data.linked_device.unlink_request.updated_at
  */
-export function parsePosDeviceData(data) {
+export function parsePosDeviceData(data: PosDeviceRawData | null | undefined) {
   const response = {
     walletHash: data?.wallet_hash,
     posid: data?.posid,
@@ -186,7 +238,7 @@ export function parsePosDeviceData(data) {
  * 
  * @param {Number} posId 
  */
-export function padPosId(posId, digits=4) {
+export function padPosId(posId: number, digits=4) {
   let val = String(posId)
   while(val.length < digits) {
     val = "0" + val
@@ -212,7 +264,7 @@ export const POS_ADDRESS_INDEX = Object.freeze({
  * resulting address index within the unhardened BIP32 range
  * @param {Number} posid
  */
-export function getPosMaxPaymentIndex(posid) {
+export function getPosMaxPaymentIndex(posid: number) {
   if (posid > POS_ADDRESS_INDEX.MAX_POSID_ON_MAX_PAYMENT_INDEX) {
     return POS_ADDRESS_INDEX.MAX_PAYMENT_INDEX - 1
   }
@@ -224,7 +276,7 @@ export function getPosMaxPaymentIndex(posid) {
  * @param {Number} posid
  * @returns {Number} address index usable for BIP32 derivation (0/<index>)
  */
-export function resolvePosAddressIndex(paymentIndex, posid) {
+export function resolvePosAddressIndex(paymentIndex: number, posid: number) {
   if (!Number.isInteger(paymentIndex) || paymentIndex < 1) {
     throw new Error(`Invalid payment index: ${paymentIndex}`)
   }
@@ -242,9 +294,9 @@ export function resolvePosAddressIndex(paymentIndex, posid) {
  * @param {Number} lastPaymentIndex - last used payment index (0 if none yet)
  * @param {Number} posid
  */
-export function nextPosPaymentIndex(lastPaymentIndex, posid) {
+export function nextPosPaymentIndex(lastPaymentIndex: number | null | undefined, posid: number) {
   const maxPaymentIndex = getPosMaxPaymentIndex(posid)
-  let nextIndex = (Number.isInteger(lastPaymentIndex) ? lastPaymentIndex : 0) + 1
+  let nextIndex = (Number.isInteger(lastPaymentIndex) ? lastPaymentIndex as number : 0) + 1
   if (nextIndex > maxPaymentIndex) nextIndex = 1
   return nextIndex
 }
@@ -256,7 +308,7 @@ export function nextPosPaymentIndex(lastPaymentIndex, posid) {
  * @param {Boolean} isChipnet
  * @returns {Promise<Number|null>} last payment index, null if none
  */
-export async function fetchLastPosPaymentIndex(walletHash, posid, isChipnet=false) {
+export async function fetchLastPosPaymentIndex(walletHash: string, posid: number, isChipnet=false): Promise<number | null> {
   const baseUrl = isChipnet ? 'https://chipnet.watchtower.cash' : 'https://watchtower.cash'
   const response = await axios.get(
     `${baseUrl}/api/last-address-index/wallet/${walletHash}/`,
@@ -272,7 +324,7 @@ export async function fetchLastPosPaymentIndex(walletHash, posid, isChipnet=fals
  * @param {{ compressed: Boolean }} opts
  * @param {Boolean} compressed
  */
-export function createQrCodeData(data, opts) {
+export function createQrCodeData(data: PosQrCodeData | null | undefined, opts?: { compressed?: boolean } | null) {
   if (!data?.walletHash || !data?.xPubKey || !Number.isInteger(data?.posId) || data.posId < 0) return null
 
   if (!opts?.compressed) return JSON.stringify(data)
@@ -293,11 +345,11 @@ export function createQrCodeData(data, opts) {
  * 
  * @param {String} data 
  */
-export function parsePOSLabel(data) {
+export function parsePOSLabel(data: string) {
   const response = { walletHash: '', posId: -1 }
-  const match = data.match(/^([0-9a-fA-F]{64})-(\d+)$/)
+  const match = data.match(/^([0-9a-fA-F]{64})-(\d+)$/) as RegExpMatchArray
   if (match.length >= 3) {
-    response.walletHash = match[1]
+    response.walletHash = match[1]!
     response.posId = Number(match[2])
   }
   return response
@@ -319,13 +371,13 @@ export function parsePOSLabel(data) {
 /**
  * @param {SalesReportData[]} reports
  */
-export function summarizeSalesReports(reports) {
+export function summarizeSalesReports(reports: SalesReportData[]) {
   /** @type {Map<String, Number>} */
-  let tokenAmountsMap = new Map();
+  let tokenAmountsMap: Map<string, number> = new Map();
   let total = 0;
-  let totalMarketValue = 0;
+  let totalMarketValue: number | null = 0;
   let count = 0;
-  let currency;
+  let currency: string | null | undefined;
   let hasMissingMarketValue = false;
 
   for (const reportData of reports) {
@@ -345,11 +397,11 @@ export function summarizeSalesReports(reports) {
       totalMarketValue = null;
     } else {
       currency = reportData.currency;
-      totalMarketValue += reportData.total_market_value;
+      totalMarketValue! += reportData.total_market_value;
     }
   }
 
-  const tokenAmounts = [];
+  const tokenAmounts: { category: string, amount: number }[] = [];
   for (const [ft_category, amount] of tokenAmountsMap.entries()) {
     tokenAmounts.push({ category: ft_category, amount })
   }
@@ -366,7 +418,7 @@ export const aes = {
       iv: binToHex(randomBytes(8)),
     }
   },
-  encrypt(data, password, iv) {
+  encrypt(data: string, password: string, iv: string) {
     const CHUNK_SIZE = 15
     const bytes = Buffer.from(data)
     let encrypted = ''
@@ -377,7 +429,7 @@ export const aes = {
     return encrypted
   },
 
-  decrypt(encryptedData='', password, iv) {
+  decrypt(encryptedData='', password: string, iv: string) {
     const CHUNK_SIZE = 32
     let decryptedData = ''
     for(var i = 0; i < encryptedData.length; i += CHUNK_SIZE) {
