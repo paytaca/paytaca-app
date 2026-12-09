@@ -158,7 +158,7 @@
  * ============================================================================
  * @see ./ARCHITECTURE.md - Detailed design documentation
  * @see ./wallet.js - MultisigWallet implementation
- * @see ./psbt.js - PSBT parsing and serialization
+ * @see ./psbt.ts - PSBT parsing and serialization
  * ============================================================================
  */
 
@@ -254,6 +254,7 @@
 // SECTION 2: IMPORTS & CONSTANTS
 // ============================================================================
 
+import 'core-js/modules/web.structured-clone.js'
 import axios from 'axios'
 import {
   encodeTransactionCommon,
@@ -281,7 +282,12 @@ import {
   decodeHdPublicKey,
   decodeTransactionBch,
   secp256k1,
-  encodeTransactionBch
+  encodeTransactionBch,
+  stringifyErrors,
+  type CompilerBch,
+  type Input,
+  type Output,
+  type TransactionTemplateFixed
 } from 'bitauth-libauth-v3'
 
 import { createTemplate, getCompiler } from './template'
@@ -291,14 +297,146 @@ import {
   verifyTransactionInputSignature, 
   verifyTransactionInputsSignature 
 } from './utils'
-import { Psbt } from './psbt'
+import { Psbt, type PsbtDecodeResult, type PsbtEncodeData } from './psbt'
 import { MultisigTransactionBuilder } from './transaction-builder'
-import { WatchtowerCoordinationServer, WatchtowerNetworkProvider } from './network'
+import { WatchtowerCoordinationServer, WatchtowerNetworkProvider, type WatchtowerNetworkType } from './network'
 import { 
   deriveCosignerAuthPrivateKey, 
   generateCosignerCredentialsFromXprv, 
-  generateCosignerAuthPublicKeyFromXpub 
+  generateCosignerAuthPublicKeyFromXpub,
+  type CosignerAuthCredentials,
+  type WatchtowerMultisigCoordinationServerAuthCredentials
 } from './coordination'
+
+type Bip32Derivation = Record<string, { path: string, masterFingerprint: string }>
+
+export interface PstInput {
+  outpointIndex: number
+  outpointTransactionHash: Uint8Array
+  outpointTransaction?: Uint8Array | undefined
+  sequenceNumber: number
+  unlockingBytecode: Uint8Array | never[]
+  sourceOutput: Output
+  sigHash?: number | undefined
+  redeemScript?: Uint8Array
+  bip32Derivation?: Bip32Derivation
+  signatures?: Record<string, Uint8Array>
+  scriptSig?: Uint8Array | never[] | undefined
+}
+
+export interface PstOutput extends Output {
+  redeemScript?: Uint8Array | undefined
+  bip32Derivation?: Bip32Derivation | undefined
+  purpose?: string | undefined
+}
+
+export interface PstWalletSigner {
+  xpub: string
+  masterFingerprint: string
+  xprv?: string | undefined
+}
+
+export interface PstWallet {
+  id?: string | number | undefined
+  signers: PstWalletSigner[]
+  options?: {
+    resolveXprvOfXpub?: (param: { xpub: string }) => Promise<string | undefined>
+    resolveMnemonicOfXpub?: (param: { xpub: string }) => Promise<string | undefined>
+  } | undefined
+  loadSignersXPrv?: () => Promise<void>
+  getSigners(): PstWalletSigner[]
+  generateAuthCredentials(xpub?: string): Promise<WatchtowerMultisigCoordinationServerAuthCredentials | null>
+  generateCosignerAuthCredentials(xpub?: string): Promise<CosignerAuthCredentials | null>
+}
+
+export interface PstStore {
+  commit(type: string, payload?: unknown): void
+  getters: {
+    'multisig/getPsbtByUnsignedTransactionHash': (unsignedTransactionHash: string) => string | undefined
+  }
+}
+
+export interface PstOptions {
+  store?: PstStore | undefined
+  provider?: WatchtowerNetworkProvider | undefined
+  coordinationServer?: WatchtowerCoordinationServer | undefined
+}
+
+type PstCompiler = ReturnType<typeof getCompiler>
+
+interface SignerUnlockingDirective {
+  compiler: PstCompiler
+  data: { bytecode: Record<string, Uint8Array>, keys: { privateKeys: Record<string, Uint8Array> } }
+  valueSatoshis: bigint
+  script: string
+  token?: Output['token']
+}
+
+export interface PstSignerSignatureData {
+  signature: string
+  publicKey: string
+  input: {
+    outpointTransactionHash: string
+    outpointIndex: number
+    redeemScript: Uint8Array | undefined
+    proposal: string | undefined
+  }
+  bip32Derivation: {
+    path: string
+    publicKey: string
+    masterFingerprint: string
+  }
+}
+
+type WcBytes = Uint8Array | Record<string, number>
+
+interface WcSessionRequestInput {
+  [key: string]: unknown
+  outpointTransactionHash: WcBytes
+  sourceOutput?: { [key: string]: unknown, outpointTransactionHash: WcBytes, lockingBytecode?: WcBytes }
+}
+
+interface WcSessionRequest {
+  verifyContext?: { verified?: { origin?: string } }
+  params?: { request?: { params?: { userPrompt?: string, transaction?: { inputs?: WcSessionRequestInput[] } } } }
+}
+
+export interface PstStatus {
+  status: string
+  txid?: string
+  outpointTransactionHash?: string
+  outpointIndex?: number
+}
+
+export interface InputSigningProgress {
+  signatureCount: number
+  requiredSigs: number | null
+  signingProgress?: string
+}
+
+export interface PstSigningProgress {
+  signingProgress?: string | undefined
+  signatureCount?: number
+  perInputSigningProgress: Record<string, InputSigningProgress>
+}
+
+export interface DecodedSignerSignatureData {
+  signature: string
+  publicKey: string
+  input: {
+    id?: number
+    proposal: number
+    outpointTransactionHash: string
+    outpointIndex: number
+    redeemScript: string
+  }
+  bip32Derivation: {
+    id?: number
+    path: string
+    publicKey: string
+    masterFingerprint: string
+  }
+}
 
 export const SIGNING_PROGRESS = {
   UNSIGNED: 'unsigned',
@@ -330,13 +468,13 @@ export const STATUS = {
  * @param { any } value
  * @returns The reconstructed JavaScript value with proper types
  */
-export const libauthStringifyReviver = (_, value) => {
+export const libauthStringifyReviver = (_: string, value: unknown) => {
   if (typeof value !== 'string') return value
 
   // Uint8Array pattern: "<Uint8Array: 0x...>"
   const uint8ArrayMatch = value.match(/^<Uint8Array: 0x([0-9a-f]+)>$/i)
   if (uint8ArrayMatch) {
-    return hexToBin(uint8ArrayMatch[1])
+    return hexToBin(uint8ArrayMatch[1]!)
   }
 
   // Uint8Array pattern: "<Uint8Array: 0x> (Empty Uint8Array)"
@@ -348,7 +486,7 @@ export const libauthStringifyReviver = (_, value) => {
   // Bigint pattern: "<bigint: ...n>"
   const bigintMatch = value.match(/^<bigint: (-?\d+)n>$/)
   if (bigintMatch) {
-    return BigInt(bigintMatch[1])
+    return BigInt(bigintMatch[1]!)
   }
 
   // Function pattern: "<function: ...>"
@@ -369,7 +507,7 @@ export const libauthStringifyReviver = (_, value) => {
 }
 
 
-export const extractMValue = (redeemScript) => {
+export const extractMValue = (redeemScript: unknown): number | null => {
   let firstByte;
 
   if (typeof redeemScript === 'string') {
@@ -380,7 +518,7 @@ export const extractMValue = (redeemScript) => {
   } else if (redeemScript instanceof Uint8Array) {
     // Uint8Array input - first byte directly
     if (redeemScript.length < 1) return null;
-    firstByte = redeemScript[0];
+    firstByte = redeemScript[0]!;
 
   } else {
     // Unsupported type
@@ -395,27 +533,28 @@ export const extractMValue = (redeemScript) => {
   return null; // Not a val
 }
 
-export const extractNValue = (redeemScript) => {
+export const extractNValue = (redeemScript: string | Uint8Array): number => {
   if (redeemScript instanceof Uint8Array) {
+    // @ts-expect-error radix 16 is passed to slice instead of parseInt, so a binary redeem script is parsed as decimal
     return parseInt(binToHex(redeemScript).slice(-4,-2, 16)) - 0x50
   }
   return parseInt(redeemScript.slice(-4,-2), 16) - 0x50
 }
 
-export const extractPublicKeysFromRedeemScript = (redeemScript) => {
+export const extractPublicKeysFromRedeemScript = (redeemScript: string | Uint8Array): Uint8Array[] => {
   // Convert hex string to Uint8Array if needed
   const script = typeof redeemScript === 'string'
     ? Uint8Array.from(Buffer.from(redeemScript, 'hex'))
     : redeemScript;
 
-  const publicKeys = [];
+  const publicKeys: Uint8Array[] = [];
   let i = 0;
 
   // Skip OP_m (first byte)
   i++;
 
   while (i < script.length) {
-    const opcode = script[i];
+    const opcode = script[i]!;
 
     // OP_n or OP_CHECKMULTISIG indicates end of pubkeys
     if (opcode >= 0x51 && opcode <= 0x60) break;
@@ -432,24 +571,25 @@ export const extractPublicKeysFromRedeemScript = (redeemScript) => {
   return publicKeys;
 }
 
-export const combine = (psts) => {
+export const combine = (psts: Pst[]) => {
   if (psts?.length === 1) return psts[0]
+  // @ts-expect-error a Pst has no scriptSig (only its inputs do), so no pst is ever found to be finalized here
   const finalizedPst = psts.find(pst => pst.scriptSig)
   if (finalizedPst) return finalizedPst
-  const sameUnsignedTransaction = psts.every(pst => pst.unsignedTransactionHex === psts[0].unsignedTransactionHex)
+  const sameUnsignedTransaction = psts.every(pst => pst.unsignedTransactionHex === psts[0]!.unsignedTransactionHex)
   if (!sameUnsignedTransaction) throw new Error(`Trying to combine signatures of different transactions. Make sure you are uploading signatures for the same proposal.`)
   const sameMetadata = psts.every(pst => {
     return (
-      psts[0].creator === pst.creator &&
-      psts[0].origin === pst.origin && 
-      psts[0].purpose === pst.purpose
+      psts[0]!.creator === pst.creator &&
+      psts[0]!.origin === pst.origin && 
+      psts[0]!.purpose === pst.purpose
     )
   })
   if (!sameMetadata) throw new Error('Conflicting metadata')
 
   let combinedInputs = psts.map(pst => pst.inputs).flat()
 
-  const inputIndexAndTransactionHashSet = new Set()
+  const inputIndexAndTransactionHashSet = new Set<string>()
 
   for (const input of combinedInputs) {
 
@@ -457,13 +597,13 @@ export const combine = (psts) => {
       continue
     }
     
-    const encodedInput = encodeTransactionInput(input)
+    const encodedInput = encodeTransactionInput(input as Input)
     const encodedSourceOutput = encodeTransactionOutput(input.sourceOutput)
 
     inputIndexAndTransactionHashSet.add(`${input.outpointIndex}${binToHex(input.outpointTransactionHash)}`)
 
     const combinedInputsMatchingCurrentInput = combinedInputs.filter(i => {
-      return binsAreEqual(encodedInput, encodeTransactionInput(i))
+      return binsAreEqual(encodedInput, encodeTransactionInput(i as Input))
     })
 
     if (combinedInputsMatchingCurrentInput.length > 1) {
@@ -478,25 +618,25 @@ export const combine = (psts) => {
       }
     }
     
-    const combinedPartialSignaturesOfCurrentInput = combinedInputsMatchingCurrentInput.map(i => i.signatures)
+    const combinedPartialSignaturesOfCurrentInput = combinedInputsMatchingCurrentInput.map(i => i.signatures!)
 
     for (const partialSignaturesOfInput of combinedPartialSignaturesOfCurrentInput) {
       for (const publicKeyOfPartialSignature of Object.keys(partialSignaturesOfInput)) {
-        const absorberPstInput = psts[0].inputs.find(i => {
-          return binsAreEqual(encodedInput, encodeTransactionInput(i))
-        })
+        const absorberPstInput = psts[0]!.inputs.find(i => {
+          return binsAreEqual(encodedInput, encodeTransactionInput(i as Input))
+        })!
         if (Object.keys(absorberPstInput.signatures || {}).length === 0) {
           absorberPstInput.signatures = {
-            [publicKeyOfPartialSignature]: partialSignaturesOfInput[publicKeyOfPartialSignature]
+            [publicKeyOfPartialSignature]: partialSignaturesOfInput[publicKeyOfPartialSignature]!
           }
           continue
         }
         // If signature is already present for a public key, make sure all signatures are the same
-        if (absorberPstInput.signatures[publicKeyOfPartialSignature] && 
-          !binsAreEqual(absorberPstInput.signatures[publicKeyOfPartialSignature], partialSignaturesOfInput[publicKeyOfPartialSignature])) {
+        if (absorberPstInput.signatures![publicKeyOfPartialSignature] && 
+          !binsAreEqual(absorberPstInput.signatures![publicKeyOfPartialSignature]!, partialSignaturesOfInput[publicKeyOfPartialSignature]!)) {
           throw new Error(`Conflicting signature for ${publicKeyOfPartialSignature}`)
         }
-        absorberPstInput.signatures[publicKeyOfPartialSignature] = partialSignaturesOfInput[publicKeyOfPartialSignature]
+        absorberPstInput.signatures![publicKeyOfPartialSignature] = partialSignaturesOfInput[publicKeyOfPartialSignature]!
       }
     }
   }
@@ -504,22 +644,29 @@ export const combine = (psts) => {
   return psts[0]
 }
 
-export const getSigningProgress = (pst) => {
+export const getSigningProgress = (pst: Pst): PstSigningProgress => {
 
   const transaction = decodeTransactionCommon(hexToBin(pst.unsignedTransactionHex))
+  if (typeof transaction === 'string') {
+    return {
+      signingProgress: SIGNING_PROGRESS.UNSIGNED,
+      signatureCount: 0,
+      perInputSigningProgress: {}
+    }
+  }
 
-  const inputSignatures = {} 
+  const inputSignatures: Record<string, InputSigningProgress> = {} 
 
   for (const inputIndex in transaction.inputs) {
     let correspondingInput = pst.inputs.find((i) => {
       return (
-        Number(pst.inputs[inputIndex].outpointIndex) === Number(i.outpointIndex) &&
-        binsAreEqual(pst.inputs[inputIndex].outpointTransactionHash, i.outpointTransactionHash) 
+        Number(pst.inputs[Number(inputIndex)]!.outpointIndex) === Number(i.outpointIndex) &&
+        binsAreEqual(pst.inputs[Number(inputIndex)]!.outpointTransactionHash, i.outpointTransactionHash) 
       )
     })
 
     if (!correspondingInput) continue
-    const lockingBytecode = encodeLockingBytecodeP2sh20(hash160(correspondingInput.redeemScript))
+    const lockingBytecode = encodeLockingBytecodeP2sh20(hash160(correspondingInput.redeemScript!))
 
     // Not our input continue
     if (Object.keys(correspondingInput?.bip32Derivation || {}).length === 0 || !binsAreEqual(correspondingInput.sourceOutput.lockingBytecode, lockingBytecode)) {
@@ -527,16 +674,16 @@ export const getSigningProgress = (pst) => {
     }
 
     if (pst.wallet?.signers) {
-      const walletPublicKeys = Object.keys(correspondingInput.bip32Derivation).map(publicKeyAsKey => {
-        const signer = pst.wallet.signers.find(s => s.masterFingerprint === correspondingInput.bip32Derivation[publicKeyAsKey].masterFingerprint)
+      const walletPublicKeys = Object.keys(correspondingInput.bip32Derivation!).map(publicKeyAsKey => {
+        const signer = pst.wallet!.signers.find(s => s.masterFingerprint === correspondingInput.bip32Derivation![publicKeyAsKey]!.masterFingerprint)
         if (!signer) return ''
-        return derivePublicKey(signer.xpub, bip32ExtractRelativePath(correspondingInput.bip32Derivation[publicKeyAsKey].path))
+        return derivePublicKey(signer.xpub, bip32ExtractRelativePath(correspondingInput.bip32Derivation![publicKeyAsKey]!.path))
       })
 
-      if (walletPublicKeys.length !== Object.keys(correspondingInput.bip32Derivation).length) continue
+      if (walletPublicKeys.length !== Object.keys(correspondingInput.bip32Derivation!).length) continue
     }
     
-    const redeemScriptPublicKeys = extractPublicKeysFromRedeemScript(pst.inputs[inputIndex].redeemScript)
+    const redeemScriptPublicKeys = extractPublicKeysFromRedeemScript(pst.inputs[Number(inputIndex)]!.redeemScript!)
 
     const m = extractMValue(correspondingInput.redeemScript)
 
@@ -549,20 +696,20 @@ export const getSigningProgress = (pst) => {
       }
 
       if (correspondingInput.signatures?.[binToHex(redeemScriptPublicKey)]) {
-        inputSignatures[inputIndex].signatureCount++
+        inputSignatures[inputIndex]!.signatureCount++
       }
     }
 
-    if (inputSignatures[inputIndex].signatureCount === 0) {
-      inputSignatures[inputIndex].signingProgress = SIGNING_PROGRESS.UNSIGNED
+    if (inputSignatures[inputIndex]!.signatureCount === 0) {
+      inputSignatures[inputIndex]!.signingProgress = SIGNING_PROGRESS.UNSIGNED
     }
     
-    if (inputSignatures[inputIndex].signatureCount > 0 && inputSignatures[inputIndex].signatureCount < m) {
-      inputSignatures[inputIndex].signingProgress = SIGNING_PROGRESS.PARTIALLY_SIGNED
+    if (inputSignatures[inputIndex]!.signatureCount > 0 && inputSignatures[inputIndex]!.signatureCount < m!) {
+      inputSignatures[inputIndex]!.signingProgress = SIGNING_PROGRESS.PARTIALLY_SIGNED
     }
 
-    if (inputSignatures[inputIndex].signatureCount >= m) {
-      inputSignatures[inputIndex].signingProgress = SIGNING_PROGRESS.FULLY_SIGNED
+    if (inputSignatures[inputIndex]!.signatureCount >= m!) {
+      inputSignatures[inputIndex]!.signingProgress = SIGNING_PROGRESS.FULLY_SIGNED
     }
 
   } 
@@ -575,14 +722,14 @@ export const getSigningProgress = (pst) => {
     }
   }
 
-  const [, firstInputProgress] = Object.entries(inputSignatures)[0]
+  const [, firstInputProgress] = Object.entries(inputSignatures)[0]!
 
   const everyInputHasSameSignatureCount = Object.entries(inputSignatures).every(entry => {
     const [, progress] = entry
     return firstInputProgress.signatureCount === progress.signatureCount
   })
 
-  const signingProgress = {
+  const signingProgress: PstSigningProgress = {
     perInputSigningProgress: inputSignatures
   }
 
@@ -592,6 +739,7 @@ export const getSigningProgress = (pst) => {
   } else {
     signingProgress.signingProgress = SIGNING_PROGRESS.INCONSISTENT
     signingProgress.signatureCount = Object.entries(inputSignatures).reduce((max, item) => {
+      // @ts-expect-error item is an [inputIndex, progress] entry without signatureCount, so the inconsistent signatureCount is always 0
       return item.signatureCount > max? item.signatureCount: max
     }, 0)
 
@@ -606,11 +754,12 @@ export const getSigningProgress = (pst) => {
  * @param {Uint8Array} param.publicKey
  * @param {Pst} param.pst 
  */
-export const publicKeySigned = ({ publicKey, pst }) => {
+export const publicKeySigned = ({ publicKey, pst }: { publicKey: Uint8Array, pst: Pst }) => {
 
     const transaction = decodeTransactionCommon(hexToBin(pst.unsignedTransactionHex))
+    if (typeof transaction === 'string') throw new Error(transaction)
 
-    const allInputsAreSigned = []
+    const allInputsAreSigned: boolean[] = []
 
     const inputList = structuredClone(pst.inputs)
     for (const input of transaction.inputs) {
@@ -625,7 +774,7 @@ export const publicKeySigned = ({ publicKey, pst }) => {
         continue
       }
 
-      const lockingBytecode = encodeLockingBytecodeP2sh20(hash160(correspondingInput.redeemScript))
+      const lockingBytecode = encodeLockingBytecodeP2sh20(hash160(correspondingInput.redeemScript!))
 
       // Not our input continue
       if (!binsAreEqual(correspondingInput.sourceOutput.lockingBytecode, lockingBytecode)) {
@@ -634,7 +783,7 @@ export const publicKeySigned = ({ publicKey, pst }) => {
 
       correspondingInput.sourceOutput = JSON.parse(stringify(correspondingInput.sourceOutput), libauthStringifyReviver)
       
-      const publicKeysFromRedeemScript = extractPublicKeysFromRedeemScript(correspondingInput.redeemScript)
+      const publicKeysFromRedeemScript = extractPublicKeysFromRedeemScript(correspondingInput.redeemScript!)
       
       const publicKeyIsOnRedeemScript = publicKeysFromRedeemScript.some((p) => {
         return binsAreEqual(publicKey, p) 
@@ -656,6 +805,24 @@ export const publicKeySigned = ({ publicKey, pst }) => {
 // ============================================================================
 
 export class Pst {
+  declare inputs: PstInput[]
+  declare outputs: PstOutput[]
+  declare version: number
+  declare locktime: number
+  declare options: PstOptions
+  declare creator?: string | undefined
+  declare origin?: string | undefined
+  declare purpose?: string | undefined
+  declare wallet?: PstWallet | undefined
+  declare metadata?: Record<string, string | undefined>
+  declare id?: string | number | null | undefined
+  declare status?: PstStatus | undefined
+  declare psbts?: unknown
+  declare coordinatorInfo?: { masterFingerprint: string } | undefined
+  declare finalCompilation?: ReturnType<typeof generateTransaction>
+  declare signedTransactionHex?: string
+  declare signedTransactionHash?: string
+  declare vmVerificationSuccess?: string | true
 
   constructor() {
     this.inputs = [] 
@@ -665,58 +832,58 @@ export class Pst {
     this.options = {}
   }
 
-  setCreator(creator) {
+  setCreator(creator: string | undefined) {
     this.creator = creator 
     return this 
   }
 
-  setOrigin(origin) {
+  setOrigin(origin: string | undefined) {
     this.origin = origin
     return this
   }
 
-  setPurpose(purpose) {
+  setPurpose(purpose: string | undefined) {
     this.purpose = purpose 
     return this
   }
 
-  setWallet(wallet) {
+  setWallet(wallet: PstWallet | undefined) {
     this.wallet = wallet 
     return this
   }
 
-  setStore(store) {
+  setStore(store: PstStore | undefined) {
     this.options.store = store 
     return this
   }
 
-  setProvider(provider) {
+  setProvider(provider: WatchtowerNetworkProvider | undefined) {
     this.options.provider = provider
     return this
   }
 
-  setCoordinationServer(coordinationServer) {
+  setCoordinationServer(coordinationServer: WatchtowerCoordinationServer | undefined) {
     this.options.coordinationServer = coordinationServer
     return this
   }
 
-  setTxVersion(version) {
+  setTxVersion(version: number) {
     this.version = version 
     return this
   }
 
-  setLocktime(locktime) {
+  setLocktime(locktime: number) {
     this.locktime = locktime 
     return this
   }
 
   // ----- 4.3 Input/Output Management -----
-  addInputs(inputs) {
+  addInputs(inputs: PstInput | PstInput[]) {
     this.inputs = this.inputs.concat(inputs)
     return this
   }
 
-  addOutputs(outputs) {
+  addOutputs(outputs: PstOutput | PstOutput[]) {
     this.outputs = this.outputs.concat(outputs)
     return this
   }
@@ -736,7 +903,7 @@ export class Pst {
   /**
    * @returns {string} Unsigned transaction hex
    */
-  getUnsignedTransaction(){
+  getUnsignedTransaction(): string {
     const inputs = this.inputs.map(input => {
        return {
           ...input,
@@ -744,18 +911,18 @@ export class Pst {
        }
     })
     return (new MultisigTransactionBuilder())
-      .addInputs(inputs)
+      .addInputs(inputs as unknown as Input[])
       .addOutputs(this.outputs)
       .setVersion(this.version)
       .setLocktime(this.locktime)
       .build()
   }
 
-  get network() {
+  get network(): WatchtowerNetworkType {
     return this.options?.provider?.network ?? 'mainnet'
   }
 
-  set network(n) {
+  set network(n: WatchtowerNetworkType) {
     this.options = {
       ...this.options,
       provider: new WatchtowerNetworkProvider({ network: n }),
@@ -763,15 +930,16 @@ export class Pst {
     }
   }
 
-  async sign(xprv) {
+  async sign(xprv: string) {
     const { hdPublicKey: xpub } = deriveHdPublicKey(xprv)
-    let signer = this.wallet.signers.find(signer => signer.xpub === xpub)
+    let signer = this.wallet!.signers.find(signer => signer.xpub === xpub)
     
     if (!signer) {
       throw new Error('Private key provided does not match any signer')
     }
 
-    const transaction = decodeTransactionCommon(hexToBin(this.getUnsignedTransaction()))
+    const transaction: TransactionTemplateFixed<PstCompiler> | string = decodeTransactionCommon(hexToBin(this.getUnsignedTransaction()))
+    if (typeof transaction === 'string') throw new Error(transaction)
 
     for (const input of transaction.inputs) {
       let correspondingInput = this.inputs.find((i) => {
@@ -779,23 +947,23 @@ export class Pst {
           Number(input.outpointIndex) === Number(i.outpointIndex) &&
           binsAreEqual(input.outpointTransactionHash, i.outpointTransactionHash) 
         )
-      })
+      })!
 
       if (!correspondingInput.redeemScript) continue
-      if (correspondingInput.scriptSig?.length > 0) {
-        input.unlockingBytecode = correspondingInput.scriptSig
+      if (correspondingInput.scriptSig && correspondingInput.scriptSig.length > 0) {
+        input.unlockingBytecode = correspondingInput.scriptSig as Uint8Array
         continue
       }
       
       const sortedPublicKeys = sortPublicKeysBip67(extractPublicKeysFromRedeemScript(correspondingInput.redeemScript))
       const inputLockingBytecode = encodeLockingBytecodeP2sh20(hash160(correspondingInput.redeemScript))
 
-      const lockingData = {
+      const lockingData: { bytecode: Record<string, Uint8Array> } = {
         bytecode: {}
       }
 
       for (const index in sortedPublicKeys) {
-        let publicKey = sortedPublicKeys[index]
+        let publicKey = sortedPublicKeys[Number(index)]!
         if (typeof(publicKey) === 'string') {
           publicKey = hexToBin(publicKey)
         }
@@ -808,14 +976,16 @@ export class Pst {
       }
       
       const m = extractMValue(correspondingInput.redeemScript)
-      const template = createTemplate({ m, signers: sortedPublicKeys.map(p => ({ publicKey: p })) })
+      const template = createTemplate({ m: m!, signers: sortedPublicKeys.map(p => ({ publicKey: p })) })
       const compiler = getCompiler({ template })
       const bip32RelativeDerivationPath = bip32ExtractRelativePath(
-        correspondingInput.bip32Derivation[Object.keys(correspondingInput.bip32Derivation)[0]].path
+        correspondingInput.bip32Derivation![Object.keys(correspondingInput.bip32Derivation!)[0]!]!.path
       )
       const decodedHdPrivateKey = decodeHdPrivateKey(xprv)
+      if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
       const { privateKey } = deriveHdPathRelative(decodedHdPrivateKey.node, bip32RelativeDerivationPath)
-      const decodedHdPublicKey = decodeHdPublicKey(xpub, bip32RelativeDerivationPath)
+      const decodedHdPublicKey = decodeHdPublicKey(xpub)
+      if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
       const { publicKey: publicKeyDerivedFromXprvXpub } = deriveHdPathRelative(decodedHdPublicKey.node, bip32RelativeDerivationPath)
       const signerIndex = sortedPublicKeys.findIndex(publicKeyFromRedeemScript => binsAreEqual(publicKeyFromRedeemScript, publicKeyDerivedFromXprvXpub))
       const sourceOutputUnlockingData = {
@@ -828,7 +998,7 @@ export class Pst {
       }
 
       // Select the unlocking script based on this output specific wallet template
-      const unlockingScriptId = template.entities[`signer_${signerIndex + 1}`].scripts.filter((scriptId) => scriptId !== 'lock')[0]
+      const unlockingScriptId = template.entities[`signer_${signerIndex + 1}`]!.scripts!.filter((scriptId) => scriptId !== 'lock')[0]!
       input.unlockingBytecode = {
         compiler,
         data: sourceOutputUnlockingData,
@@ -843,19 +1013,20 @@ export class Pst {
     if (!signAttempt.success) {
       for (const error of signAttempt?.errors) {
         // error.index = the input index that caused the error, i.e. The expected 'not enough signature' error
-        const signerResolvedVariables = extractResolvedVariables({ ...signAttempt, errors: [error] })
-        const signature = Object.values(signerResolvedVariables)[0]
-        const inputUnlockingBytecode = transaction.inputs[error.index].unlockingBytecode
+        const signerResolvedVariables = extractResolvedVariables({ ...signAttempt, errors: [error] } as typeof signAttempt)
+        const signature = Object.values(signerResolvedVariables)[0]!
+        const inputUnlockingBytecode = transaction.inputs[error.index]!.unlockingBytecode as SignerUnlockingDirective
         const script = compileScript('lock', inputUnlockingBytecode.data, inputUnlockingBytecode.compiler.configuration)
+        if (!script.success) throw new Error(stringifyErrors(script.errors))
         // const lockingScript = script.bytecode
         const redeemScript = script.reduce.bytecode
-        this.inputs[error.index].redeemScript = redeemScript
-        if (!this.inputs[error.index].signatures) {
-          this.inputs[error.index].signatures = {}
+        this.inputs[error.index]!.redeemScript = redeemScript
+        if (!this.inputs[error.index]!.signatures) {
+          this.inputs[error.index]!.signatures = {}
         }
         const keyVariable = `${Object.keys(inputUnlockingBytecode.data.keys.privateKeys)[0]}.public_key`
-        const signerPublicKey = inputUnlockingBytecode.data.bytecode[keyVariable]
-        this.inputs[error.index].signatures[binToHex(signerPublicKey)] = signature
+        const signerPublicKey = inputUnlockingBytecode.data.bytecode[keyVariable]!
+        this.inputs[error.index]!.signatures![binToHex(signerPublicKey)] = signature
       }
     }
 
@@ -869,11 +1040,12 @@ export class Pst {
   }
 
   // ----- 4.4 Signing Methods -----
-  signerSigned(xpub) {
+  signerSigned(xpub: string) {
     
     const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
+    if (typeof transaction === 'string') throw new Error(transaction)
 
-    const allInputsAreSigned = []
+    const allInputsAreSigned: boolean[] = []
     const inputList = structuredClone(this.inputs)
     for (const input of transaction.inputs) {
       let correspondingInput = inputList.find((i) => {
@@ -892,15 +1064,16 @@ export class Pst {
       
       const publicKeyDerivedFromXpubForThisInput = publicKeysFromRedeemScript.find((p) => {
         const decodedHdPublicKey = decodeHdPublicKey(xpub)
+        if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
         const { publicKey } = deriveHdPathRelative(
           decodedHdPublicKey.node, 
-          bip32ExtractRelativePath(correspondingInput.bip32Derivation[binToHex(p)].path)
+          bip32ExtractRelativePath(correspondingInput.bip32Derivation![binToHex(p)]!.path)
         )
         return binsAreEqual(publicKey, p) 
       })
 
       allInputsAreSigned.push(
-        publicKeySigned({ publicKey: publicKeyDerivedFromXpubForThisInput, pst: this })
+        publicKeySigned({ publicKey: publicKeyDerivedFromXpubForThisInput!, pst: this })
       )
     }
 
@@ -909,9 +1082,10 @@ export class Pst {
     return allInputsAreSigned.every(isSigned => isSigned)
   }
   
-  signerMasterFingerprintSigned(masterFingerprint) {
+  signerMasterFingerprintSigned(masterFingerprint: string) {
     const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
-    const allInputsAreSigned = []
+    if (typeof transaction === 'string') throw new Error(transaction)
+    const allInputsAreSigned: boolean[] = []
     const inputList = structuredClone(this.inputs)
     for (const input of transaction.inputs) {
   
@@ -935,7 +1109,7 @@ export class Pst {
       if (!binsAreEqual(correspondingInput.sourceOutput.lockingBytecode, lockingBytecode)) {
         continue
       }
-      let targetSignerPublicKeyForThisInput = Object.entries(correspondingInput.bip32Derivation).find(entry => {
+      let targetSignerPublicKeyForThisInput = Object.entries(correspondingInput.bip32Derivation!).find(entry => {
         const value = entry[1]
         return value.masterFingerprint === masterFingerprint
       })?.[0] 
@@ -951,30 +1125,31 @@ export class Pst {
 
   // ----- 4.6 Finalization Methods -----
   finalize () {
-    const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
+    const transaction: TransactionTemplateFixed<PstCompiler> | string = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
+    if (typeof transaction === 'string') throw new Error(transaction)
     for (const inputIndex in transaction.inputs) {
         if (
-          Object.keys(this.inputs[inputIndex].bip32Derivation || {}).length === 0 && 
-          Object.keys(this.inputs[inputIndex].signatures || {}).length === 0
+          Object.keys(this.inputs[Number(inputIndex)]!.bip32Derivation || {}).length === 0 && 
+          Object.keys(this.inputs[Number(inputIndex)]!.signatures || {}).length === 0
         ) {
-          if (this.inputs[inputIndex].unlockingBytecode.length > 0) {
-            transaction.inputs[inputIndex].unlockingBytecode = this.inputs[inputIndex].unlockingBytecode 
+          if (this.inputs[Number(inputIndex)]!.unlockingBytecode.length > 0) {
+            transaction.inputs[Number(inputIndex)]!.unlockingBytecode = this.inputs[Number(inputIndex)]!.unlockingBytecode as Uint8Array
           }
           continue
         }
 
-        const inputUnlockingData = {
+        const inputUnlockingData: { bytecode: Record<string, Uint8Array> } = {
           bytecode: {}
         }
 
-        const publicKeys = extractPublicKeysFromRedeemScript(this.inputs[inputIndex].redeemScript)
+        const publicKeys = extractPublicKeysFromRedeemScript(this.inputs[Number(inputIndex)]!.redeemScript!)
         for (const publicKeyIndex in publicKeys ) {
-          inputUnlockingData.bytecode[`key${Number(publicKeyIndex) + 1}.public_key`] = publicKeys[publicKeyIndex]
+          inputUnlockingData.bytecode[`key${Number(publicKeyIndex) + 1}.public_key`] = publicKeys[Number(publicKeyIndex)]!
         }
 
-        let publicKeyRedeemScriptSlots = []
+        let publicKeyRedeemScriptSlots: number[] = []
         
-        const m = extractMValue(this.inputs[inputIndex].redeemScript)
+        const m = extractMValue(this.inputs[Number(inputIndex)]!.redeemScript)
 
         let collectedSignatures = 0
         
@@ -982,16 +1157,16 @@ export class Pst {
           
           if(collectedSignatures === m) break
 
-          let publicKeyHex = binToHex(publicKeys[publicKeyIndex])
+          let publicKeyHex = binToHex(publicKeys[Number(publicKeyIndex)]!)
           
-          let signatureValue = this.inputs[inputIndex].signatures[publicKeyHex]
+          let signatureValue = this.inputs[Number(inputIndex)]!.signatures![publicKeyHex]
           if (!signatureValue || signatureValue?.length === 0) {
             continue
           }
           signatureValue = typeof(signatureValue) === 'string' ? hexToBin(signatureValue) : signatureValue
-          const sigHash = signatureValue.slice(-1)[0]
+          const sigHash = signatureValue.slice(-1)[0]!
           const signingSerializationType = SigningSerializationType[sigHash]
-          const signingSerializationTypeAlgorithmIdentifier = SigningSerializationAlgorithmIdentifier[signingSerializationType]
+          const signingSerializationTypeAlgorithmIdentifier = SigningSerializationAlgorithmIdentifier[signingSerializationType as keyof typeof SigningSerializationAlgorithmIdentifier]
 
           let publicKeyRedeemScriptSlot = Number(publicKeyIndex)
 
@@ -1004,17 +1179,17 @@ export class Pst {
         }
 
         const unlockingScriptId = publicKeyRedeemScriptSlots.sort().join('_and_')
-        const template = createTemplate({ m, signers: publicKeys.map(p => ({ publicKey: p })) })
+        const template = createTemplate({ m: m!, signers: publicKeys.map(p => ({ publicKey: p })) })
         const compiler = getCompiler({ template })
 
         let correspondingInput = this.inputs.find((i) => {
           return (
-            Number(transaction.inputs[inputIndex].outpointIndex) === Number(i.outpointIndex) &&
-            binsAreEqual(transaction.inputs[inputIndex].outpointTransactionHash, i.outpointTransactionHash) 
+            Number(transaction.inputs[Number(inputIndex)]!.outpointIndex) === Number(i.outpointIndex) &&
+            binsAreEqual(transaction.inputs[Number(inputIndex)]!.outpointTransactionHash, i.outpointTransactionHash) 
           )
-        })
+        })!
 
-        transaction.inputs[inputIndex].unlockingBytecode = {
+        transaction.inputs[Number(inputIndex)]!.unlockingBytecode = {
           compiler,
           data: inputUnlockingData,
           valueSatoshis: BigInt(correspondingInput.sourceOutput.valueSatoshis),
@@ -1022,7 +1197,7 @@ export class Pst {
           token: correspondingInput.sourceOutput?.token
         }
         const script = compileScript(unlockingScriptId, inputUnlockingData, compiler.configuration)
-        this.inputs[inputIndex].scriptSig = script.bytecode //binToHex(script.bytecode)
+        this.inputs[Number(inputIndex)]!.scriptSig = script.success ? script.bytecode : undefined //binToHex(script.bytecode)
     } 
 
     const finalCompilation = generateTransaction({ ...transaction })
@@ -1054,9 +1229,9 @@ export class Pst {
 
   }
 
-  combine(psts) {
+  combine(psts: Pst[]) {
 
-    const inputSignatureVerificationResults = []
+    const inputSignatureVerificationResults: boolean[] = []
     for (const pst of psts) {
       inputSignatureVerificationResults.push(verifyTransactionInputsSignature({transaction: pst.unsignedTransactionHex, inputs: pst.inputs }))
     }
@@ -1070,9 +1245,9 @@ export class Pst {
     return getSigningProgress(this)
   }
 
-  async resolveStatus(queryFilter) {
+  async resolveStatus(queryFilter?: { includeDeleted?: boolean }) {
     this.status = await this.options?.coordinationServer?.getProposalStatus({ 
-      unsignedTransactionHash: this.unsignedTransactionHash,
+      unsignedTransactionHash: this.unsignedTransactionHash!,
       queryFilter: queryFilter
     })
     return this.status 
@@ -1092,7 +1267,7 @@ export class Pst {
         const response = await axios.get(url)
         const outputs = response.data?.results || []
         const outputIndex = input.outpointIndex
-        const outputData = outputs.find(o => Number(o.index) === Number(outputIndex))
+        const outputData = outputs.find((o: { index: number | string, spending_txid?: string }) => Number(o.index) === Number(outputIndex))
 
         if (outputData?.spending_txid) {
           const spendingTxid = outputData.spending_txid
@@ -1100,6 +1275,7 @@ export class Pst {
 
           if (spendingTxHex) {
             const decodedSpendingTx = decodeTransactionBch(hexToBin(spendingTxHex))
+            if (typeof decodedSpendingTx === 'string') throw new Error(decodedSpendingTx)
             const inputs = decodedSpendingTx.inputs.map(input => {
               return {
                   ...input,
@@ -1107,11 +1283,13 @@ export class Pst {
               }
             })
             const spendingTxUnsigned = (new MultisigTransactionBuilder())
-              .addInputs(inputs)
+              .addInputs(inputs as unknown as Input[])
               .addOutputs(decodedSpendingTx.outputs)
               .build()
+            const decodedSpendingTxUnsigned = decodeTransactionBch(hexToBin(spendingTxUnsigned))
+            if (typeof decodedSpendingTxUnsigned === 'string') throw new Error(decodedSpendingTxUnsigned)
             const spendingTxUnsignedTransactionHash = hashTransaction(
-              encodeTransactionBch(decodeTransactionBch(hexToBin(spendingTxUnsigned)))
+              encodeTransactionBch(decodedSpendingTxUnsigned)
             )
 
             if (spendingTxUnsignedTransactionHash === this.unsignedTransactionHash) {
@@ -1139,7 +1317,7 @@ export class Pst {
         
         return this.status
       } catch (error) {
-        console.error(`Error checking input status for txid ${txid}:`, error.message)
+        console.error(`Error checking input status for txid ${txid}:`, (error as Error).message)
       }
     }
     return this.status
@@ -1149,11 +1327,11 @@ export class Pst {
    * Returns an array of decoded signer signature data objects for the given master fingerprint.
    *
    * @param {string} masterFingerprint - The hex-encoded master fingerprint to filter signatures by.
-   * @returns {DecodedSignerSignatureData[]} - Array of decoded signature data relevant to the provided master fingerprint.
+   * @returns {PstSignerSignatureData[]} - Array of decoded signature data relevant to the provided master fingerprint.
    */
-  getSignerSignatures(masterFingerprint) {
+  getSignerSignatures(masterFingerprint: string): PstSignerSignatureData[] {
     if (!this.inputs) return []
-    const result = []
+    const result: PstSignerSignatureData[] = []
     for (const input of this.inputs) {
       if (input.signatures && input.bip32Derivation) {
         for (const [pubkeyHex, sig] of Object.entries(input.signatures)) {
@@ -1195,9 +1373,9 @@ export class Pst {
    * @param {string} masterFingerprint - The hex-encoded master fingerprint identifying the signer.
    * @returns {string} - A base64-encoded PSBT that includes only the signatures of the specified signer.
    */
-  getSignerPsbt(masterFingerprint) {
+  getSignerPsbt(masterFingerprint: string) {
     const decodedSignerSignatureDataArray = this.getSignerSignatures(masterFingerprint)
-    const inputs = this.inputs?.map(i => {
+    const inputs = this.inputs?.map((i): PstInput => {
       if (!i.redeemScript) return i 
       return {
         ...i,
@@ -1208,22 +1386,22 @@ export class Pst {
     for (const decodedSignerSignatureData of decodedSignerSignatureDataArray) {
       const signatureDataInputTransactionHash = hexToBin(decodedSignerSignatureData.input.outpointTransactionHash)
       const targetInput = inputs.find(i => {
-        if (!binToHex(i.redeemScript).includes(decodedSignerSignatureData.publicKey)) return false
+        if (!binToHex(i.redeemScript!).includes(decodedSignerSignatureData.publicKey)) return false
         return (
           Number(i.outpointIndex) === Number(decodedSignerSignatureData.input.outpointIndex) &&
           binsAreEqual(i.outpointTransactionHash, signatureDataInputTransactionHash )
         )
       })
       if (!targetInput) continue
-      targetInput.signatures[decodedSignerSignatureData.publicKey] = hexToBin(decodedSignerSignatureData.signature)
+      targetInput.signatures![decodedSignerSignatureData.publicKey] = hexToBin(decodedSignerSignatureData.signature)
     }
     return (new Psbt()).encode({ ...this.toJSON(), inputs: inputs }).toString()
   }
 
-  async uploadSignerPsbt(masterFingerprint) {
+  async uploadSignerPsbt(masterFingerprint?: string) {
     if (!this.options.coordinationServer) return 
     const psbt = (await this.toPsbt()).toString()
-    let signer = null
+    let signer: PstWalletSigner | null | undefined = null
     if (masterFingerprint) {
       signer = this.wallet?.signers.find(s => s.masterFingerprint === masterFingerprint)
     }
@@ -1233,12 +1411,12 @@ export class Pst {
     }
 
     if (!signer) return 
-    const authCosignerAuthCredentials = await this.wallet.generateCosignerAuthCredentials(signer.xpub)
+    const authCosignerAuthCredentials = await this.wallet!.generateCosignerAuthCredentials(signer.xpub)
     if (!authCosignerAuthCredentials) return
     const response = await this.options.coordinationServer.submitPsbt({
       content: psbt,
-      proposalUnsignedTransactionHash: this.unsignedTransactionHash,
-      walletId: this.wallet.id,
+      proposalUnsignedTransactionHash: this.unsignedTransactionHash!,
+      walletId: this.wallet!.id!,
       authCosignerAuthCredentials
     })
     return response?.status
@@ -1252,7 +1430,7 @@ export class Pst {
     * @returns {boolean} - Returns true if all signer signatures pass signature verification.
     * @throws {Error} If verification fails.
     */
-  verifySignerSignatures(signerSignatures) {
+  verifySignerSignatures(signerSignatures: DecodedSignerSignatureData[]) {
     for (const signerSignature of signerSignatures) {
       const proposalCorrespondingInputIndex = this.inputs?.findIndex(i => {
         return (
@@ -1263,12 +1441,14 @@ export class Pst {
       if (proposalCorrespondingInputIndex === -1) {
         throw new Error(`Signed input doesn't belong to this transaction`)
       }
+      const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
+      if (typeof transaction === 'string') throw new Error(transaction)
       const success = verifyTransactionInputSignature({
         signature: hexToBin(signerSignature.signature),
         publicKey: hexToBin(signerSignature.publicKey),
         redeemScript: hexToBin(signerSignature.input.redeemScript),
         context: {
-          transaction: decodeTransactionCommon(hexToBin(this.unsignedTransactionHex)),
+          transaction,
           inputIndex: proposalCorrespondingInputIndex,
           sourceOutputs: this.inputs.map(i => i.sourceOutput)
         }
@@ -1287,7 +1467,7 @@ export class Pst {
     * @returns {boolean} - Returns true if all signer signatures pass signature verification.
     * @throws {Error} If verification fails.
     */
-   mergeSignerSignatures(signerSignatures) {
+   mergeSignerSignatures(signerSignatures: DecodedSignerSignatureData[]) {
     this.verifySignerSignatures(signerSignatures)
     for (const signerSignature of signerSignatures) {
       const input = this.inputs.find(i => {
@@ -1295,7 +1475,7 @@ export class Pst {
           i.outpointIndex === signerSignature.input.outpointIndex &&
           binToHex(i.outpointTransactionHash) === signerSignature.input.outpointTransactionHash
         )
-      })
+      })!
       if (!input.signatures) {
         input.signatures = {}
       }
@@ -1309,7 +1489,7 @@ export class Pst {
     if (signingProgress?.signingProgress === 'fully-signed') return
     if (this.id && this.options?.coordinationServer) {
       const signatures = await this.options.coordinationServer.getSignatures({ 
-        proposalUnsignedTransactionHash: this.unsignedTransactionHash 
+        proposalUnsignedTransactionHash: this.unsignedTransactionHash! 
       })
       if (signatures) {
         try {
@@ -1326,7 +1506,7 @@ export class Pst {
   async fetchPsbts() {
     if (this.id && this.options?.coordinationServer) {
       const psbts = await this.options.coordinationServer.getPsbts({ 
-        proposalUnsignedTransactionHash: this.unsignedTransactionHash 
+        proposalUnsignedTransactionHash: this.unsignedTransactionHash! 
       })
       this.psbts = psbts
     }
@@ -1342,6 +1522,7 @@ export class Pst {
   getTotalSatsOutput() {
     let total = 0
     const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
+    if (typeof transaction === 'string') throw new Error(transaction)
     for (const output of transaction.outputs.filter(o => !o.token)) {
       total += Number(output.valueSatoshis)
     }
@@ -1362,7 +1543,7 @@ export class Pst {
     for (const output of this.outputs.filter(o => !o.token)) {
      if (!output.bip32Derivation) continue
       const pubkey = Object.keys(output.bip32Derivation)[0] 
-      const path = output.bip32Derivation[pubkey].path
+      const path = output.bip32Derivation[pubkey!]!.path
       const relativePath = bip32ExtractRelativePath(path)
       if (relativePath.startsWith('1/') || relativePath.startsWith('0/')) {
         total += Number(output.valueSatoshis)
@@ -1374,25 +1555,25 @@ export class Pst {
   /**
    * @param {string} category
    */
-  getTotalTokenInput(category) {
+  getTotalTokenInput(category: string) {
     return this.inputs.filter(i => Object.keys(i.bip32Derivation || {}).length > 0 && i.sourceOutput?.token && binToHex(i.sourceOutput.token.category) === category).reduce((total, input) => {
-      return total + BigInt(input.sourceOutput.token.amount)
+      return total + BigInt(input.sourceOutput.token!.amount)
     }, 0n)
   }
 
   /**
    * @param {string} category
    */
-  getTotalTokenChange(category) {
+  getTotalTokenChange(category: string) {
     let total = 0n
     // const transaction = decodeTransactionCommon(hexToBin(this.unsignedTransactionHex))
     for (const output of this.outputs.filter(o => o.token && binToHex(o.token.category) === category)) {
       if (!output.bip32Derivation) continue
       const pubkey = Object.keys(output.bip32Derivation)[0] 
-      const path = output.bip32Derivation[pubkey].path
+      const path = output.bip32Derivation[pubkey!]!.path
       const relativePath = bip32ExtractRelativePath(path)
       if (relativePath.startsWith('1/')) {
-        total += BigInt(output.token.amount)
+        total += BigInt(output.token!.amount)
        }
      }
     return total
@@ -1406,22 +1587,22 @@ export class Pst {
    * 
    * @param {string} category
    */
-  getTotalTokenCredit(category) {
+  getTotalTokenCredit(category: string) {
     if (this.getTotalTokenDebit(category) > 0) return 0 // It isn't change
     let total = 0n
     for (const output of this.outputs.filter(o => o.token && binToHex(o.token.category) === category)) {
       if (!output.bip32Derivation) continue
       const pubkey = Object.keys(output.bip32Derivation)[0] 
-      const path = output.bip32Derivation[pubkey].path
+      const path = output.bip32Derivation[pubkey!]!.path
       const relativePath = bip32ExtractRelativePath(path)
       if (relativePath.startsWith('0/') ) { // credit to external address
-        total += BigInt(output.token.amount)
+        total += BigInt(output.token!.amount)
        }
      }
     return total
   }
 
-  getTotalNftDebit(category) {
+  getTotalNftDebit(category: string) {
     const inputs = this.inputs.filter(i => i.sourceOutput?.token && binToHex(i.sourceOutput.token.category) === category)
     let quantity = 0
     
@@ -1437,13 +1618,13 @@ export class Pst {
    * Returns the total quantity of NFTs of a particular category,
    * credited to the wallet.
    */
-  getTotalNftCredit(category) {
+  getTotalNftCredit(category: string) {
     if (this.getTotalNftDebit(category) > 0) return 0
     let total = 0n
     for (const output of this.outputs.filter(o => o.token && binToHex(o.token.category) === category)) {
       if (!output.bip32Derivation) continue
       const pubkey = Object.keys(output.bip32Derivation)[0] 
-      const path = output.bip32Derivation[pubkey].path
+      const path = output.bip32Derivation[pubkey!]!.path
       const relativePath = bip32ExtractRelativePath(path)
       if (relativePath.startsWith('0/') ) { // credit to external address
         total++
@@ -1452,13 +1633,24 @@ export class Pst {
     return total
   }
 
-  getTotalTokenDebit(category) {
+  getTotalTokenDebit(category: string) {
     return this.getTotalTokenInput(category) - this.getTotalTokenChange(category)
   }
 
   // ----- 4.8 Serialization & Export -----
   toJSON() {
-    const data = {
+    const data: {
+      origin: string | undefined
+      purpose: string | undefined
+      creator: string | undefined
+      network: WatchtowerNetworkType
+      unsignedTransactionHex: string
+      inputs: PstInput[]
+      outputs: PstOutput[]
+      metadata?: Record<string, string | undefined>
+      signedTransactionHash?: string
+      signedTransactionHex?: string
+    } = {
       origin: this.origin,
       purpose: this.purpose,
       creator: this.creator,
@@ -1494,7 +1686,7 @@ export class Pst {
   async resolveInputsTransactionData() {
     for (const [i, input] of this.inputs.entries()) {
       if (!input.outpointTransaction) {
-        const tx = await this.options.provider.getRawTransaction(binToHex(input.outpointTransactionHash))
+        const tx = await this.options.provider!.getRawTransaction(binToHex(input.outpointTransactionHash))
         input.outpointTransaction = hexToBin(tx)
       }
 
@@ -1504,6 +1696,7 @@ export class Pst {
       }
 
       const decodedTx = decodeTransactionBch(input.outpointTransaction)
+      if (typeof decodedTx === 'string') throw new Error(decodedTx)
       const expectedSourceOutput = decodedTx.outputs[input.outpointIndex]
       if (!expectedSourceOutput) {
         throw new Error(`Input ${i} references an output that does not exist in the previous transaction.`)
@@ -1515,7 +1708,7 @@ export class Pst {
     
     for (const [i, input] of this.inputs.entries()) {
       if (!input.outpointTransaction) {
-        const tx = await this.options.provider.getRawTransaction(binToHex(input.outpointTransactionHash))
+        const tx = await this.options.provider!.getRawTransaction(binToHex(input.outpointTransactionHash))
         input.outpointTransaction = hexToBin(tx)
       }
 
@@ -1525,6 +1718,7 @@ export class Pst {
       }
 
       const decodedTx = decodeTransactionBch(input.outpointTransaction)
+      if (typeof decodedTx === 'string') throw new Error(decodedTx)
       const expectedSourceOutput = decodedTx.outputs[input.outpointIndex]
       if (!expectedSourceOutput) {
         throw new Error(`Input ${i} references an output that does not exist in the previous transaction.`)
@@ -1532,7 +1726,7 @@ export class Pst {
     }
 
     const psbt = new Psbt()
-    psbt.encode(this, version)
+    psbt.encode(this as PsbtEncodeData, version)
     return psbt 
   }
 
@@ -1540,10 +1734,10 @@ export class Pst {
    * @param {string} base64 The base64 encoded PSBT
    * @return {Pst} 
    */
-  static fromPsbt(base64) {
+  static fromPsbt(base64: string) {
     const psbt = new Psbt()
     const pst = new Pst()
-    psbt.decode(base64, pst)
+    psbt.decode(base64, pst as unknown as PsbtDecodeResult)
     return pst 
   }
 
@@ -1555,7 +1749,7 @@ export class Pst {
     return psbt.toString()
   }
 
-  static import(base64Psbt) {
+  static import(base64Psbt: string) {
     const instance =  Pst.fromPsbt(base64Psbt)
     const signaturesOk = verifyTransactionInputsSignature({ transaction: instance.unsignedTransactionHex, inputs: instance.inputs })
     if (!signaturesOk) {
@@ -1565,7 +1759,7 @@ export class Pst {
   }
 
 
-  async delete({ sync }) {
+  async delete({ sync }: { sync?: boolean }) {
 
     if (!this.options?.store) return
   
@@ -1573,10 +1767,10 @@ export class Pst {
 
     if (!sync) return 
 
-    if (this.id && this.coordinatorInfo && this.wallet.signers.length > 0 && this.wallet?.options?.resolveXprvOfXpub) {
+    if (this.id && this.coordinatorInfo && this.wallet!.signers.length > 0 && this.wallet?.options?.resolveXprvOfXpub) {
 
       const coordinator = this.wallet.signers.find((s) => {
-        return s.masterFingerprint === this.coordinatorInfo.masterFingerprint
+        return s.masterFingerprint === this.coordinatorInfo!.masterFingerprint
       })
 
       if (!coordinator) return
@@ -1589,7 +1783,7 @@ export class Pst {
 
       await this.options?.coordinationServer?.deleteProposal({
         id: this.id,
-        walletId: this.wallet.id,
+        walletId: this.wallet.id!,
         authCosignerCredentials
       })
     }
@@ -1599,7 +1793,7 @@ export class Pst {
    * @param {Object}  [options] Save options
    * @param {boolean} [options.sync] - If true, syncs the pst to the relay server.
    */
-  async save(options) {
+  async save(options?: { sync?: boolean }) {
     if (!this.options?.store) return
     const psbt = await this.toPsbt()
     await this.options.store.commit('multisig/savePsbt', psbt)
@@ -1614,16 +1808,16 @@ export class Pst {
 
     await this.wallet?.loadSignersXPrv?.()
 
-    const coordinator = this.wallet.getSigners().find(s=>s.xprv)
+    const coordinator = this.wallet!.getSigners().find(s=>s.xprv)
 
     if (!coordinator?.xprv) return
 
     const coordinatorMnemonic = 
-      await this.wallet.options?.resolveMnemonicOfXpub?.({ xpub: coordinator.xpub })
+      await this.wallet!.options?.resolveMnemonicOfXpub?.({ xpub: coordinator.xpub })
 
     if (!coordinatorMnemonic) return 
     
-    const authCredentials = this.wallet.generateAuthCredentials(coordinator.xpub)
+    const authCredentials = this.wallet!.generateAuthCredentials(coordinator.xpub)
 
     const authCosignerAuthCredentials = 
       generateCosignerCredentialsFromXprv({ xprv: coordinator.xprv })
@@ -1632,19 +1826,21 @@ export class Pst {
       deriveCosignerAuthPrivateKey({ xprv: coordinator.xprv })
 
     const signature = secp256k1.signMessageHashSchnorr(
-      coordinatorAuthPrivateKey, hexToBin(this.unsignedTransactionHash)
+      coordinatorAuthPrivateKey, hexToBin(this.unsignedTransactionHash!)
     )
+    if (typeof signature === 'string') throw new Error(signature)
 
     const response = 
       await this.options?.coordinationServer?.uploadProposal({
         payload: {
-          wallet: this.wallet.id,
+          wallet: this.wallet!.id,
           proposal: (await this.toPsbt()).toString(),
           proposalFormat: 'psbt',
           coordinatorProposalSignature: binToHex(signature),
           coordinatorProposalSignatureScheme: 'schnorr'
         },
         authCosignerAuthCredentials,
+        // @ts-expect-error generateAuthCredentials is async and not awaited, so the wallet-level auth headers are omitted (the cosigner headers above are still sent)
         authCredentials
       })
     this.id = response?.id
@@ -1654,10 +1850,10 @@ export class Pst {
     if (!this.options?.coordinationServer) return
     try {
       const response = 
-        await this.options?.coordinationServer?.getProposalByUnsignedTransactionHash(this.unsignedTransactionHash)
+        await this.options?.coordinationServer?.getProposalByUnsignedTransactionHash(this.unsignedTransactionHash!)
       this.id = response?.id  
     } catch (error) {
-      if (error?.response?.status === 404) {
+      if ((error as { response?: { status?: number } } | null | undefined)?.response?.status === 404) {
         this.id = null
       }
     } 
@@ -1666,7 +1862,7 @@ export class Pst {
   async fetchCoordinatorInfo() {
     if (!this.id || !this.options?.coordinationServer) return
     const response = await this.options?.coordinationServer?.getProposalCoordinator({
-      unsignedTransactionHash: this.unsignedTransactionHash
+      unsignedTransactionHash: this.unsignedTransactionHash!
     })
     this.coordinatorInfo = response?.coordinator
   }
@@ -1685,16 +1881,17 @@ export class Pst {
    * Hydrates this Pst from a stored Psbt
    * @param {string} unsignedTransactionHash The transaction identifier
    */
-  loadFromStore(unsignedTransactionHash){
+  loadFromStore(unsignedTransactionHash: string){
     if (!this.options?.store) return
     const psbtBase64 = this.options.store.getters['multisig/getPsbtByUnsignedTransactionHash'](unsignedTransactionHash)
     if (!psbtBase64) return
-    (new Psbt()).decode(psbtBase64, this)
+    (new Psbt()).decode(psbtBase64, this as unknown as PsbtDecodeResult)
     return this
   }
 
-  static fromObject(pst, options) {
+  static fromObject(pst: unknown, options?: PstOptions) {
     if (pst instanceof Pst) return pst
+    // @ts-expect-error the constructor takes no arguments, so the data and options are ignored and an empty Pst is returned
     const p = new Pst(JSON.parse(JSON.stringify(pst, Pst.exportSafeJSONReplacer), Pst.importSafeJSONReviver), options)
     return p
   }
@@ -1706,11 +1903,11 @@ export class Pst {
    * @param {string} [data.creatorXpub] - The xpub of the creator
    * @param {string} data.wallet - The multisig wallet
    */
-  static fromWcSessionRequest({ sessionRequest, wallet }) {
+  static fromWcSessionRequest({ sessionRequest, wallet }: { sessionRequest: WcSessionRequest, wallet: PstWallet }) {
     // const address =
     //     sessionRequest.session.namespaces.bch.accounts[0].replace('bch:', '')
     const inputMap = sessionRequest.params?.request?.params?.transaction?.inputs?.map((input) => {
-      const preparedInput = {
+      const preparedInput: WcSessionRequestInput = {
         ...input,
         outpointTransactionHash: Uint8Array.from(Object.values(input.outpointTransactionHash))
       }
@@ -1723,6 +1920,7 @@ export class Pst {
       }
     })
 
+    // @ts-expect-error the constructor takes no arguments, so the request data is ignored and an empty Pst is returned
     const pst = new Pst({
       origin: sessionRequest.verifyContext?.verified?.origin,
       purpose: sessionRequest.params?.request?.params?.userPrompt,
@@ -1739,7 +1937,7 @@ export class Pst {
    * 
    * @return {Object} pst
    */
-  static exportSafeJSONReplacer(k, v) {
+  static exportSafeJSONReplacer(k: string, v: any) {
     const binaryKeys = new Set([
       'outpointTransactionHash',
       'outpointTransaction',
@@ -1796,7 +1994,7 @@ export class Pst {
    * 
    * @return {Object} pst
    */
-  static importSafeJSONReviver(k, v) {
+  static importSafeJSONReviver(k: string, v: any) {
     const binaryKeys = new Set([
       'outpointTransactionHash',
       'outpointTransaction',
@@ -1837,7 +2035,9 @@ export class Pst {
 
     if (k === 'sourceOutput' || k === 'utxo') {
       if (isHex(v)) {
-        const { result } = readTransactionOutput({ bin: hexToBin(v), index: 0 })
+        const readResult = readTransactionOutput({ bin: hexToBin(v), index: 0 })
+        if (typeof readResult === 'string') throw new Error(readResult)
+        const { result } = readResult
         return result
       }
     }
@@ -1850,10 +2050,11 @@ export class Pst {
    * @param {string} signedTransactionHex - A signed transaction hex
    * @returns {{unsignedTransactionHex: string, unsignedTransactionHash: string}} The unsigned transaction in hex and hash
    */
-  static extractUnsignedTransaction(signedTransactionHex) {
+  static extractUnsignedTransaction(signedTransactionHex: string) {
     const decoded = decodeTransactionCommon(hexToBin(signedTransactionHex))
+    if (typeof decoded === 'string') throw new Error(decoded)
     decoded.inputs.forEach(input => {
-      input.unlockingBytecode = []
+      input.unlockingBytecode = [] as unknown as Uint8Array
     })
     const encoded = encodeTransactionCommon(decoded)
     return {

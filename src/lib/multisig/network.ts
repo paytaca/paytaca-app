@@ -426,7 +426,7 @@ export class WatchtowerCoordinationServer {
      * @param {Proposal} params.proposal - The proposal to upload.
      * @param {*} params.authCredentialsGenerator
      */
-    async uploadProposal({ payload, authCosignerAuthCredentials, authCredentials }: { payload: { wallet?: string | number, [key: string]: unknown }, authCosignerAuthCredentials?: CosignerAuthCredentials | null, authCredentials?: WatchtowerMultisigCoordinationServerAuthCredentials | null }) {
+    async uploadProposal({ payload, authCosignerAuthCredentials, authCredentials }: { payload: { wallet?: string | number | undefined, [key: string]: unknown }, authCosignerAuthCredentials?: CosignerAuthCredentials | null, authCredentials?: WatchtowerMultisigCoordinationServerAuthCredentials | null }) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/proposals/?wallet_id=${payload.wallet}`,
             payload, 
@@ -463,7 +463,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getProposalStatus({ unsignedTransactionHash, queryFilter }: { unsignedTransactionHash: string, queryFilter?: { includeDeleted?: boolean } }) {
+    async getProposalStatus({ unsignedTransactionHash, queryFilter }: { unsignedTransactionHash: string, queryFilter?: { includeDeleted?: boolean } | undefined }) {
         let url = `${this.hostname}/api/multisig/proposals/${unsignedTransactionHash}/status/`
 
         if (queryFilter?.includeDeleted) {
@@ -495,7 +495,7 @@ export class WatchtowerCoordinationServer {
      * @param {Object} params
      * @param {string} params.masterFingerprint - The signer's master fingerprint.
      * @param {string} params.proposalUnsignedTransactionHash - The unsigned transaction hash for the proposal.
-     * @returns {Promise<import('./pst.js').DecodedSignerSignatureData[]>} Array of decoded signature data relevant to the provided master fingerprint.
+     * @returns {Promise<import('./pst').DecodedSignerSignatureData[]>} Array of decoded signature data relevant to the provided master fingerprint.
      */
     async getSignerSignatures({ masterFingerprint, proposalUnsignedTransactionHash }: { masterFingerprint: string, proposalUnsignedTransactionHash: string }) {
         const response = await axios.get(
