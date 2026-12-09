@@ -1,13 +1,13 @@
 import { binToHex, cashAddressToLockingBytecode, isHex } from "@bitauth/libauth";
 import { NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
 import { ExchangeLab } from "@cashlab/cauldron";
-import { ElectrumNetworkProvider, Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
+import { ElectrumNetworkProvider, type Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
 import { watchtowerUtxoToCashscript } from "src/utils/utxo-utils";
 import type { LiquidityPool, TradeResult } from "./mixed-route";
 import { attemptTrade, poolLayout, protocolTotal, getEntriesSize, verifyBuiltSwap } from "./transact";
-import { type CauldronTokenData } from "./tokens";
+import type { CauldronTokenData } from "./tokens";
 import { TransactionBalancer } from "../stablehedge/transaction-utils";
-import BchWallet from "../bch";
+import type BchWallet from "../bch";
 import { LibauthHDWallet } from "../bch-libauth";
 import { getChangeAddress } from "src/utils/send-page-utils";
 import { isFungibleFundingUtxo } from './utils';

@@ -1,6 +1,8 @@
 {
   "extends": "./.quasar/tsconfig.json",
   "compilerOptions": {
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "sourceMap": true
   }
 }
