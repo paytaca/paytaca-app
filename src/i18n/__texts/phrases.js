@@ -2534,8 +2534,8 @@ const phrases = {
     },
     // Read-only wallet (xpub) import, PSBT build/view/share
     {
-      ImportReadOnlyWallet: 'Read-only wallet (XPub)',
-      ImportReadOnlyWalletDescription: 'Watch an existing wallet from its public key',
+      ImportReadOnlyWallet: 'Read-only Wallet',
+      ImportReadOnlyWalletDescription: 'Setup a read-only wallet from extended public key',
       ImportReadOnlyWalletButton: 'Import read-only wallet',
       ScanBsmsDescriptor: 'Scan Wallet Descriptor',
       ScanBsmsDescriptorHint: 'Scan a BSMS wallet descriptor QR to fill in the xpub',

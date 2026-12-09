@@ -89,8 +89,8 @@
                   </div>
                 </div>
                 <div class="action-content">
-                  <div class="text-subtitle1 q-mb-xs">{{ $t('ImportReadOnlyWallet', {}, 'Read-only wallet (XPub)') }}</div>
-                  <div class="text-body2 q-mt-xs">{{ $t('ImportReadOnlyWalletDescription', {}, 'Watch an existing wallet from its public key') }}</div>
+                  <div class="text-subtitle1 q-mb-xs">{{ $t('ImportReadOnlyWallet', {}, 'Read-only Wallet') }}</div>
+                  <div class="text-body2 q-mt-xs">{{ $t('ImportReadOnlyWalletDescription', {}, 'Setup a read-only wallet from extended public key') }}</div>
                 </div>
               </div>
             </transition>
@@ -475,7 +475,7 @@
             :class="getDarkModeClass(darkMode)"
             @click="backToWalletOptions()"
           />
-          <div class="text-subtitle1 text-center text-bow step-title col" :class="getDarkModeClass(darkMode)">{{ $t('ImportReadOnlyWallet', {}, 'Read-only wallet (XPub)') }}</div>
+          <div class="text-subtitle1 text-center text-bow step-title col" :class="getDarkModeClass(darkMode)">{{ $t('ImportReadOnlyWallet', {}, 'Read-only Wallet') }}</div>
           <q-btn flat round dense class="invisible" style="margin-top: -6px;" />
         </div>
         <div class="send-option-card pt-card" :class="getDarkModeClass(darkMode)">
