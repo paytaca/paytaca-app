@@ -12,18 +12,40 @@ import {
   lockingBytecodeToCashAddress,
   secp256k1,
   sha256,
+  type Output,
+  type TransactionBCH,
 } from 'bitauth-libauth-v3'
 
-export function parseExtendedJson(jsonString) {
+interface SignContractInfo {
+  artifact?: { contractName?: string }
+  redeemScript?: Uint8Array | string
+  abiFunction?: { inputs?: Array<{ type?: string } | null | undefined> }
+}
+
+export type SignSourceOutput = Output & {
+  unlockingBytecode?: Uint8Array
+  contract?: SignContractInfo
+}
+
+export interface SignBchTransactionParams {
+  transaction: TransactionBCH
+  sourceOutputs: SignSourceOutput[]
+  resolveKey: (lockingBytecode: Uint8Array, inputIndex: number) => { privateKey: Uint8Array, publicKey: Uint8Array } | null | undefined
+  prefix?: string
+}
+
+type InstructionData = { data?: Uint8Array | string } | undefined
+
+export function parseExtendedJson(jsonString: string) {
   const uint8ArrayRegex = /^<Uint8Array: 0x(?<hex>[0-9a-f]*)>$/u;
   const bigIntRegex = /^<bigint: (?<bigint>[0-9]*)n>$/;
 
-  return JSON.parse(jsonString, (_key, value) => {
+  return JSON.parse(jsonString, (_key, value: unknown) => {
     if (typeof value === "string") {
       const bigintMatch = value.match(bigIntRegex);
-      if (bigintMatch) return BigInt(bigintMatch[1]);
+      if (bigintMatch) return BigInt(bigintMatch[1]!);
       const uint8ArrayMatch = value.match(uint8ArrayRegex);
-      if (uint8ArrayMatch) return hexToBin(uint8ArrayMatch[1]);
+      if (uint8ArrayMatch) return hexToBin(uint8ArrayMatch[1]!);
     }
     return value;
   });
@@ -33,18 +55,18 @@ export function parseExtendedJson(jsonString) {
  * @param {Uint8Array} privateKey
  * @param {string} [prefix]
  */
-export function privateKeyToCashAddress(privateKey, prefix) {
+export function privateKeyToCashAddress(privateKey: Uint8Array, prefix?: 'bitcoincash' | 'bchtest' | 'bchreg') {
   const pubkeyCompressed = secp256k1.derivePublicKeyCompressed(privateKey)
   if (typeof pubkeyCompressed === 'string') throw new Error(pubkeyCompressed)
   const pkhash = hash160(pubkeyCompressed)
   const lockingBytecode = encodeLockingBytecodeP2pkh(pkhash)
-  const result = lockingBytecodeToCashAddress({ bytecode: lockingBytecode, prefix })
+  const result = lockingBytecodeToCashAddress({ bytecode: lockingBytecode, prefix } as Parameters<typeof lockingBytecodeToCashAddress>[0])
   if (typeof result === 'string') throw new Error(result)
   return result.address
 }
 
-export function signBchTxError(...args) {
-  const error = new Error(args)
+export function signBchTxError(...args: unknown[]) {
+  const error = new Error(String(args))
   error.name = 'SignBCHTransactionError'
   return error
 }
@@ -56,11 +78,11 @@ export function signBchTxError(...args) {
  * @param {Uint8Array} unlockingBytecode
  * @returns {Uint8Array|undefined}
  */
-export function extractContractBytecode(unlockingBytecode) {
+export function extractContractBytecode(unlockingBytecode: Uint8Array | undefined): Uint8Array | undefined {
   if (!unlockingBytecode) return undefined
   const decoded = decodeAuthenticationInstructions(unlockingBytecode)
   if (typeof decoded === 'string') return undefined
-  let script = (decoded.splice(-1)[0])?.data
+  let script = (decoded.splice(-1)[0] as InstructionData)?.data
   if (typeof script === 'string') {
     try {
       script = hexToBin(script)
@@ -71,7 +93,7 @@ export function extractContractBytecode(unlockingBytecode) {
   return script?.length ? script : undefined
 }
 
-function unlockingBytecodeHexHasSignature(unlockingBytecodeHex, publicKey, sighash) {
+function unlockingBytecodeHexHasSignature(unlockingBytecodeHex: string, publicKey: Uint8Array, sighash: Uint8Array) {
   let decoded
   try {
     decoded = decodeAuthenticationInstructions(hexToBin(unlockingBytecodeHex))
@@ -80,7 +102,7 @@ function unlockingBytecodeHexHasSignature(unlockingBytecodeHex, publicKey, sigha
   }
   if (typeof decoded === 'string') return false
   return decoded.some((instruction) => {
-    let data = instruction?.data
+    let data = (instruction as InstructionData)?.data
     if (!data?.length) return false
     if (typeof data === 'string') {
       try {
@@ -111,7 +133,7 @@ function unlockingBytecodeHexHasSignature(unlockingBytecodeHex, publicKey, sigha
  * @param {string} [params.prefix] - Address prefix ('bitcoincash' or 'bchtest')
  * @returns {{ signedTransaction: string, signedTransactionHash: string }}
  */
-export function signBchTransaction({ transaction, sourceOutputs, resolveKey, prefix }) {
+export function signBchTransaction({ transaction, sourceOutputs, resolveKey, prefix }: SignBchTransactionParams) {
   if (!transaction || typeof transaction !== 'object' || !Array.isArray(transaction.inputs)) {
     throw signBchTxError('Invalid transaction: expected a decoded transaction object')
   }
@@ -129,15 +151,15 @@ export function signBchTransaction({ transaction, sourceOutputs, resolveKey, pre
 
     if (sourceOutput?.contract?.artifact?.contractName) {
       // CashScript contract input — replace signature/pubkey placeholders
-      let unlockingBytecodeHex = binToHex(sourceOutput.unlockingBytecode)
+      let unlockingBytecodeHex = binToHex(sourceOutput.unlockingBytecode!)
       const sigPlaceholder = "41" + binToHex(Uint8Array.from(Array(65)))
       const pubkeyPlaceholder = "21" + binToHex(Uint8Array.from(Array(33)))
 
       // Verify the redeem script matches the locking bytecode's script hash
       // This prevents malicious dApps from substituting a different contract's redeem script
-      let coveredBytecode = extractContractBytecode(sourceOutput.unlockingBytecode)
+      let coveredBytecode: Uint8Array | string | undefined = extractContractBytecode(sourceOutput.unlockingBytecode)
       if (!coveredBytecode) {
-        coveredBytecode = sourceOutputs[index].contract?.redeemScript
+        coveredBytecode = sourceOutputs[index]!.contract?.redeemScript
         if (typeof coveredBytecode === 'string') {
           try {
             coveredBytecode = hexToBin(coveredBytecode)
