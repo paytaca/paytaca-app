@@ -195,7 +195,7 @@ export function prepareSendWithCauldron(
   for (const [tokenId, tradeResult] of tradeResults.entries()) {
     const assetId = `ct/${tokenId}`;
     const _demandAmounts = normalized.map((record, index) => {
-      if (!inputExtras[index].cauldron.enable) return 0n;
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
       if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.demand;
       return 0n;
     })
@@ -205,7 +205,7 @@ export function prepareSendWithCauldron(
     )
 
     const _supplyAmounts = normalized.map((record, index) => {
-      if (!inputExtras[index].cauldron.enable) return 0n;
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
       if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.supply;
       return 0n;
     })
@@ -512,7 +512,7 @@ async function fetchUtxosForTrade(normalized: NormalizedRecipient[], bchWallet: 
     const watchtowerUtxos = await bchWallet.getUtxos({
       category: assetId === 'bch' ? undefined : assetId.replace('ct/', '')
     })
-    const utxos: UnlockableUtxo[] = watchtowerUtxos.filter(row => isFungibleFundingUtxo(row, assetId === 'bch' ? undefined : assetId.slice(3))).map((wtUtxo: any) => {
+    const utxos: UnlockableUtxo[] = watchtowerUtxos.filter((row: any) => isFungibleFundingUtxo(row, assetId === 'bch' ? undefined : assetId.slice(3))).map((wtUtxo: any) => {
       const cashscriptUtxo: UnlockableUtxo = watchtowerUtxoToCashscript(wtUtxo) as UnlockableUtxo;
       const addressPath = wtUtxo.address_path as string;
 
