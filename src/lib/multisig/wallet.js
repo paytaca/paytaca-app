@@ -293,12 +293,12 @@ import { commonUtxoToLibauthInput, commonUtxoToLibauthOutput, selectUtxos, watch
 import { estimateFee, getMofNDustThreshold, recipientsToLibauthTransactionOutputs } from './transaction-builder.js'
 import { Pst } from './pst.js'
 import { PsbtWallet, WALLET_MAGIC } from './psbt-wallet.js'
-import { retryWithBackoff } from './utils.js'
+import { retryWithBackoff } from './utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { encryptECIES, generateAES256GCMKey } from './encryption'
 import { BsmsDescriptor, BsmsKeyRecord } from './bsms.js'
 import { generateCosignerCredentialsFromMnemonic, generateServerCredentialsFromMnemonic, generateCoordinatorServerIdentityFromMnemonic } from './coordination.js'
-import { deriveHdKeysFromMnemonic } from './utils.js'
+import { deriveHdKeysFromMnemonic } from './utils'
 import {
   getLockingData,
   getDepositAddress,

@@ -5,7 +5,7 @@ import {
   hash256,
   generateSigningSerializationBch
 } from 'bitauth-libauth-v3'
-import { verifyTransactionInputSignature } from '../src/lib/multisig/utils.js'
+import { verifyTransactionInputSignature } from '../src/lib/multisig/utils.ts'
 
 const SIGHASH_ALL_FORKID = 0x41
 

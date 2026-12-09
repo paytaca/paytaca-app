@@ -1,5 +1,5 @@
 import { base64ToBin, bigIntToCompactUint, binsAreEqual, binToBase64, binToHex, binToUtf8, compactUintToBigInt, decodeHdPublicKey, encodeHdPublicKey, encodeHdPublicKeyPayload, hexToBin, isBase64, isHex, readBytes, readCompactUint, readRemainingBytes, sortObjectKeys, utf8ToBin } from "bitauth-libauth-v3"
-import { bip32DecodeDerivationPath, bip32EncodeDerivationPath, decodeHdPublicKeyPayload } from "./utils.js"
+import { bip32DecodeDerivationPath, bip32EncodeDerivationPath, decodeHdPublicKeyPayload } from "./utils"
 export const WALLET_MAGIC = '6d6f666eff'        // mofn
 
 // export const WALLET_KEY_TYPES = {

@@ -12,10 +12,21 @@ import {
   deriveHdPrivateNodeFromBip39Mnemonic,
   secp256k1,
   generateSigningSerializationBch,
-  decodeTransactionCommon
+  decodeTransactionCommon,
+  type CompilationContextBch,
+  type DecodedHdKey,
+  type HdPublicNodeValid,
+  type Output
 } from 'bitauth-libauth-v3'
 
-export const shortenString = (str, maxLength) => {
+type SerializedBytes = Uint8Array | Record<string, number>
+
+interface AmountTransaction {
+  inputs: { sourceOutput: { valueSatoshis: bigint | number | string } }[]
+  outputs: { lockingBytecode: SerializedBytes, valueSatoshis: bigint | number | string }[]
+}
+
+export const shortenString = (str: string, maxLength: number): string => {
   // If the string is shorter than or equal to the maxLength, return it as is.
   if (str.length <= maxLength) {
     return str
@@ -28,7 +39,7 @@ export const shortenString = (str, maxLength) => {
   return `${start}...${end}`
 }
 
-export const getTotalBchInputAmount = (tx, unit = 'bch') => {
+export const getTotalBchInputAmount = (tx: Pick<AmountTransaction, 'inputs'>, unit = 'bch'): number => {
   const amount = tx.inputs.reduce((total, input) => {
     return total + Number(input.sourceOutput.valueSatoshis)
   }, 0)
@@ -36,7 +47,7 @@ export const getTotalBchInputAmount = (tx, unit = 'bch') => {
   return amount
 }
 
-export const getTotalBchOutputAmount = (tx, unit = 'bch') => {
+export const getTotalBchOutputAmount = (tx: Pick<AmountTransaction, 'outputs'>, unit = 'bch'): number => {
   const amount = tx.outputs.reduce((total, output) => {
     return total + Number(output.valueSatoshis)
   }, 0)
@@ -44,8 +55,12 @@ export const getTotalBchOutputAmount = (tx, unit = 'bch') => {
   return amount
 }
 
-export const getTotalBchDebitAmount = (tx, senderAddresses, unit = 'bch') => {
-  const senderLockingBytecodes = senderAddresses.map(address => binToHex(cashAddressToLockingBytecode(address).bytecode))
+export const getTotalBchDebitAmount = (tx: Pick<AmountTransaction, 'outputs'>, senderAddresses: string[], unit = 'bch'): number => {
+  const senderLockingBytecodes = senderAddresses.map(address => {
+    const lockingBytecode = cashAddressToLockingBytecode(address)
+    if (typeof lockingBytecode === 'string') throw new Error(lockingBytecode)
+    return binToHex(lockingBytecode.bytecode)
+  })
   const amount = tx.outputs.reduce((total, output) => {
     if (senderLockingBytecodes.includes(binToHex(Uint8Array.from(Object.values(output.lockingBytecode))))) {
       return total
@@ -56,14 +71,18 @@ export const getTotalBchDebitAmount = (tx, senderAddresses, unit = 'bch') => {
   return amount
 }
 
-export const getTotalBchFee = (tx, unit = 'bch') => {
+export const getTotalBchFee = (tx: AmountTransaction, unit = 'bch'): number => {
   const amount = getTotalBchInputAmount(tx, 'satoshis') - getTotalBchOutputAmount(tx, 'satoshis')
   if (unit === 'bch') return amount / 1e8
   return amount
 }
 
-export const getTxRecipientsCount = (tx, senderAddresses) => {
-  const senderLockingBytecodes = senderAddresses.map(address => binToHex(cashAddressToLockingBytecode(address).bytecode))
+export const getTxRecipientsCount = (tx: Pick<AmountTransaction, 'outputs'>, senderAddresses: string[]): number => {
+  const senderLockingBytecodes = senderAddresses.map(address => {
+    const lockingBytecode = cashAddressToLockingBytecode(address)
+    if (typeof lockingBytecode === 'string') throw new Error(lockingBytecode)
+    return binToHex(lockingBytecode.bytecode)
+  })
   const recipientCount = tx.outputs.reduce((count, output) => {
     if (!senderLockingBytecodes.includes(binToHex(Uint8Array.from(Object.values(output.lockingBytecode))))) {
       count = count + 1
@@ -80,8 +99,10 @@ export const getTxRecipientsCount = (tx, senderAddresses) => {
  * @param {function} formatAddress - Function to format output's address
  * @returns {number} - Change amount in satoshis.
  */
-export const getTotalBchChangeAmount = (tx, senderAddress, unit = 'bch') => { 
-  const senderLockingBytecode = binToHex(cashAddressToLockingBytecode(senderAddress).bytecode)
+export const getTotalBchChangeAmount = (tx: AmountTransaction, senderAddress: string, unit = 'bch'): number | bigint => { 
+  const senderLockingBytecodeResult = cashAddressToLockingBytecode(senderAddress)
+  if (typeof senderLockingBytecodeResult === 'string') throw new Error(senderLockingBytecodeResult)
+  const senderLockingBytecode = binToHex(senderLockingBytecodeResult.bytecode)
   if (!tx || !Array.isArray(tx.inputs) || !Array.isArray(tx.outputs)) {
     throw new Error("Transaction must have 'inputs' and 'outputs' arrays.")
   }
@@ -101,6 +122,7 @@ export const getTotalBchChangeAmount = (tx, senderAddress, unit = 'bch') => {
     total = total + BigInt(output.valueSatoshis)
     return total
   }, 0n)
+  // @ts-expect-error relies on Big.valueOf() string coercion in arithmetic
   if (unit === 'bch') return Big(amount) / Big(1e8)
   return amount
 }
@@ -111,6 +133,10 @@ export const getTotalBchChangeAmount = (tx, senderAddress, unit = 'bch') => {
   * @property { Number } m
   * @property { Number } n
 */
+export interface MultisigSpec {
+  m: number
+  n: number
+}
 
 /**
  * Estimates the serialized size (in bytes) of a P2SH multisig input,
@@ -121,7 +147,7 @@ export const getTotalBchChangeAmount = (tx, senderAddress, unit = 'bch') => {
  * @param { 'ecdsa'|'schnorr' } [sigType='schnorr'] - Signature type to estimate size for.
  * @returns {number} Estimated byte size of the input.
  */
-export const estimateP2SHMultisigInputSize = (utxo, multisigSpec, sigType = 'schnorr') => {
+export const estimateP2SHMultisigInputSize = (utxo: { token?: unknown }, multisigSpec: MultisigSpec, sigType: 'ecdsa' | 'schnorr' = 'schnorr'): number => {
   const sigSize = sigType === 'ecdsa' ? 73 : 64 // ECDSA is DER-encoded
   const sigPushSize = 1
 
@@ -175,7 +201,7 @@ export const estimateP2SHMultisigInputSize = (utxo, multisigSpec, sigType = 'sch
  * @param {'ecdsa' | 'schnorr'} [sigType='ecdsa'] - Signature type.
  * @returns {number} Estimated scriptSig size in bytes.
  */
-export const estimateUnlockingBytecodeSize = (m, n, sigType = 'ecdsa') => {
+export const estimateUnlockingBytecodeSize = (m: number, n: number, sigType: 'ecdsa' | 'schnorr' = 'ecdsa'): number => {
   const sigSize = sigType === 'schnorr' ? 64 : 72 // avg sizes
   const sigPushOverhead = 1 // push opcode per signature
 
@@ -211,7 +237,7 @@ export const estimateUnlockingBytecodeSize = (m, n, sigType = 'ecdsa') => {
  * Return the non-hardened part of a BIP32 derivation path.
  * Example: "m/48'/145'/0'/0/5" → "0/5"
  */
-export const bip32ExtractRelativePath = (fullPath) => {
+export const bip32ExtractRelativePath = (fullPath: string): string => {
   if (!fullPath.startsWith("m/")) {
     throw new Error("Path must start with 'm/'");
   }
@@ -236,7 +262,7 @@ export const bip32ExtractRelativePath = (fullPath) => {
  * path is represented as 32 bit unsigned integer indexes concatenated 
  * with each other.
  */
-export function bip32EncodeDerivationPath(path) {
+export function bip32EncodeDerivationPath(path: string): Uint8Array {
   if (typeof path !== 'string') {
     throw new TypeError('Path must be a string');
   }
@@ -289,7 +315,7 @@ export function bip32EncodeDerivationPath(path) {
  * Decode a Uint8Array of 32-bit little-endian integers
  * back into a BIP32 path string (e.g. "m/44'/145'/0'/0/5").
  */
-export function bip32DecodeDerivationPath(bytes) {
+export function bip32DecodeDerivationPath(bytes: Uint8Array): string {
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError('Derivation path bytes must be a Uint8Array');
   }
@@ -303,7 +329,7 @@ export function bip32DecodeDerivationPath(bytes) {
   }
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const elements = [];
+  const elements: string[] = [];
 
   for (let i = 0; i < bytes.byteLength; i += 4) {
     const value = view.getUint32(i, true); // little-endian
@@ -323,13 +349,13 @@ export function bip32DecodeDerivationPath(bytes) {
  * @param {Uint8Array} payload - 78 bytes
  * @returns {import('@bitauth/libauth').DecodedHdKey<HdPublicNodeValid>} 
  */
-export function decodeHdPublicKeyPayload(payload) {
+export function decodeHdPublicKeyPayload(payload: Uint8Array): DecodedHdKey<HdPublicNodeValid & { version: Uint8Array }> {
   if (payload.length !== 78) throw new Error("Invalid payload length");
   return {
     network: binsAreEqual(payload.slice(0, 4), hexToBin('0488B21E')) ? 'mainnet': 'testnet',
     node: {
       version: payload.slice(0, 4),                     // Uint8Array(4)
-      depth: payload[4],                                // number
+      depth: payload[4]!,                                // number
       parentFingerprint: payload.slice(5, 9),          // Uint8Array(4)
       childIndex: Number(binToBigIntUintBE(payload.slice(9, 13))), // Uint8Array(4)
       chainCode: payload.slice(13, 45),                // Uint8Array(32)
@@ -364,10 +390,10 @@ export function decodeHdPublicKeyPayload(payload) {
  * // Example usage with custom timeout message:
  * const data = await withTimeout(fetchData(), 5000, 'Server did not respond in time');
  */
-export const withTimeout = async (promise, ms, error) => {
+export const withTimeout = async <T>(promise: Promise<T>, ms: number, error?: string): Promise<T> => {
   return Promise.race([
     promise,
-    new Promise((_, reject) =>
+    new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error(error || 'Timeout exceeded')), ms)
     ),
   ]);
@@ -388,7 +414,7 @@ export const withTimeout = async (promise, ms, error) => {
  * const data = await retryWithBackoff(() => axios.get('/api/data'), 3, 1000);
  * console.log(data);
  */
-export async function retryWithBackoff(fn, retries = 2, delay = 500) {
+export async function retryWithBackoff<T>(fn: () => Promise<T>, retries = 2, delay = 500): Promise<T | undefined> {
   for (let i = 0; i < retries; i++) {
     try {
       return await fn();
@@ -401,7 +427,7 @@ export async function retryWithBackoff(fn, retries = 2, delay = 500) {
 }
 
 
-export const deriveHdKeysFromMnemonic = ({ mnemonic, network, hdPath }) => {
+export const deriveHdKeysFromMnemonic = ({ mnemonic, network, hdPath }: { mnemonic: string, network?: 'mainnet' | 'testnet' | undefined, hdPath?: string | undefined }): { hdPrivateKey: string, hdPublicKey: string } => {
   const node = deriveHdPath(
     deriveHdPrivateNodeFromBip39Mnemonic(
       mnemonic
@@ -432,7 +458,7 @@ export const deriveHdKeysFromMnemonic = ({ mnemonic, network, hdPath }) => {
  * @param {Context} params.context - Context object containing transaction, input index, and source outputs.
  * @returns {boolean} True if signature is valid, otherwise false.
  */
-export const verifyTransactionInputSignature = ({ signature, publicKey, redeemScript, context }) => {
+export const verifyTransactionInputSignature = ({ signature, publicKey, redeemScript, context }: { signature: Uint8Array | string, publicKey: Uint8Array, redeemScript: Uint8Array, context: CompilationContextBch }): boolean => {
   let normalizedSig = signature
   if (typeof(normalizedSig) === 'string') {
     if (!/^[0-9a-fA-F]+$/.test(normalizedSig) || normalizedSig.length % 2 !== 0) {
@@ -445,7 +471,7 @@ export const verifyTransactionInputSignature = ({ signature, publicKey, redeemSc
     return false
   }
 
-  const sigHashFlag = normalizedSig.slice(-1)[0]
+  const sigHashFlag = normalizedSig.slice(-1)[0]!
   const signingSerialization = generateSigningSerializationBch(context, { 
     coveredBytecode: redeemScript, 
     signingSerializationType: new Uint8Array([sigHashFlag]) // Uint8Array([65]) for allOutputs
@@ -470,30 +496,32 @@ export const verifyTransactionInputSignature = ({ signature, publicKey, redeemSc
  *   @param {Uint8Array} [params.inputs.redeemScript] - The redeem script associated with each input.
  *   @param {SourceOutput} params.inputs.sourceOutput
  *
- * @returns {Array<boolean>} Array of boolean values indicating the verification result for each signature in order processed.
+ * @returns {boolean} True if every signature verified.
  */
-export const verifyTransactionInputsSignature = ({ transaction, inputs }) => {
-  const inputSignatureVerificationResults = []
+export const verifyTransactionInputsSignature = ({ transaction, inputs }: { transaction: string, inputs: { redeemScript?: Uint8Array, bip32Derivation?: Record<string, unknown>, signatures?: Record<string, Uint8Array | string>, sourceOutput: Output }[] }): boolean => {
+  const inputSignatureVerificationResults: boolean[] = []
   for (const inputIndex in inputs) {
-    if (!inputs[inputIndex].redeemScript || Object.keys(inputs[inputIndex].bip32Derivation || {}).length === 0) continue 
-    const publicKeys = Object.keys(inputs[inputIndex].signatures || {})
+    if (!inputs[Number(inputIndex)]!.redeemScript || Object.keys(inputs[Number(inputIndex)]!.bip32Derivation || {}).length === 0) continue 
+    const publicKeys = Object.keys(inputs[Number(inputIndex)]!.signatures || {})
     if (publicKeys.length === 0) continue
     publicKeys.forEach((publicKey) => {
-      const signature = inputs[inputIndex].signatures[publicKey]
-      const redeemScript = inputs[inputIndex].redeemScript 
+      const signature = inputs[Number(inputIndex)]!.signatures![publicKey]
+      const redeemScript = inputs[Number(inputIndex)]!.redeemScript 
       if (!signature) return
       if (!redeemScript) {
         inputSignatureVerificationResults.push(false)
         return
       }
+      const decodedTransaction = decodeTransactionCommon(hexToBin(transaction))
+      if (typeof decodedTransaction === 'string') throw new Error(decodedTransaction)
       const sigVerifyResult = verifyTransactionInputSignature({ 
         signature,
         publicKey: hexToBin(publicKey),
         redeemScript,
         context: {
-          inputIndex,
+          inputIndex: Number(inputIndex),
           sourceOutputs: inputs.map((i) => i.sourceOutput),
-          transaction: decodeTransactionCommon(hexToBin(transaction))
+          transaction: decodedTransaction
         }
       })
       inputSignatureVerificationResults.push(sigVerifyResult)
@@ -503,7 +531,7 @@ export const verifyTransactionInputsSignature = ({ transaction, inputs }) => {
 }
 
 
-export const formatFilename = (text) => {
+export const formatFilename = (text: string): string => {
   return text
     .toLowerCase()
     .trim()

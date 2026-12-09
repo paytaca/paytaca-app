@@ -290,7 +290,7 @@ import {
   bip32ExtractRelativePath, 
   verifyTransactionInputSignature, 
   verifyTransactionInputsSignature 
-} from './utils.js'
+} from './utils'
 import { Psbt } from './psbt.js'
 import { MultisigTransactionBuilder } from './transaction-builder.js'
 import { WatchtowerCoordinationServer, WatchtowerNetworkProvider } from './network.js'

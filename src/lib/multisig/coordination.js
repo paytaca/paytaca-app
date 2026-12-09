@@ -9,7 +9,7 @@ import {
     secp256k1,
   } from 'bitauth-libauth-v3'
 
-import { deriveHdKeysFromMnemonic } from './utils.js'
+import { deriveHdKeysFromMnemonic } from './utils'
 
 /**
  * BIP32 derivation path used for generating cosigner authentication public keys.
