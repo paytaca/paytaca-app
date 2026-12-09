@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import PromoContract from '../src/utils/rewards-utils/contracts/PromoContract.js'
 import {
   LATEST_PROMO_CONTRACT_VERSION,
   SUPPORTED_PROMO_CONTRACT_VERSIONS,
@@ -61,5 +62,12 @@ describe('promo contract version resolution', () => {
       assert.equal(isSupportedPromoContractVersion(version), false)
       assert.throws(() => assertPromoContractVersion(version), { message })
     }
+  })
+
+  it('rejects an unsupported version at construction', () => {
+    assert.throws(
+      () => new PromoContract('02', '1', 'v3'),
+      { message: 'Unsupported PromoContract version: "v3"' }
+    )
   })
 })
