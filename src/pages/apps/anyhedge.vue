@@ -1132,7 +1132,7 @@ async function displayContractFromNotification(data={address: '', position: '' }
   else if (_position == 'long') contractsListRef = longPositions
 
   if (contractsListRef) {
-    const index = contractsListRef.value.findIndex(contract => contract?.address == contract?.address)
+    const index = contractsListRef.value.findIndex(listContract => listContract?.address == contract?.address)
     if (index >= 0) contractsListRef.value[index] = contract
     else contractsListRef.value.unshift(contract)
   }

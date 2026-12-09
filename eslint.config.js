@@ -72,6 +72,7 @@ export default [
       'no-useless-escape': 'warn',
       'no-control-regex': 'off',
       'getter-return': ['error', { allowImplicit: true }],
+      'no-self-compare': 'error',
       'vue/return-in-computed-property': 'warn',
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',

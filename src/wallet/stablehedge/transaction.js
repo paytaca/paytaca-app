@@ -261,9 +261,9 @@ export async function waitRedemptionContractTxs(opts) {
     const websocketListenerPromise = new Promise((resolve, reject) => {
       promiseCleanupCallbacks.push(reject)
       const notificationHandler = (notification) => {
-        const eventName = notification?.event
+        const notificationEvent = notification?.event
         const data = notification?.data
-        if (eventName !== eventName) return
+        if (notificationEvent !== eventName) return
   
         const parseEventData = {
           ...data,
@@ -273,7 +273,7 @@ export async function waitRedemptionContractTxs(opts) {
           message: data?.message,
         }
         txStatusResults.forEach(result => {
-          if (result?.id != result?.id) return
+          if (result?.id != data?.id) return
           result.data = parseEventData
         })
   
