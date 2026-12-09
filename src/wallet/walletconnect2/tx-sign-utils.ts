@@ -1,9 +1,9 @@
 import { decodeTransaction, hexToBin } from 'bitauth-libauth-v3'
-import { extractContractBytecode, signBchTxError } from '../bch-sign'
+import { extractContractBytecode, signBchTxError, type SignSourceOutput } from '../bch-sign'
 
 export { parseExtendedJson, privateKeyToCashAddress, signBchTxError, extractContractBytecode } from '../bch-sign'
 
-export function decodeWcTransaction(transaction) {
+export function decodeWcTransaction<T>(transaction: T | string) {
   if (typeof transaction !== 'string') return transaction
   const decoded = decodeTransaction(hexToBin(transaction))
   if (typeof decoded === 'string') {
@@ -12,7 +12,7 @@ export function decodeWcTransaction(transaction) {
   return decoded
 }
 
-export function unpackSourceOutput(sourceOutput) {
+export function unpackSourceOutput(sourceOutput: SignSourceOutput) {
   const contractName = sourceOutput?.contract?.artifact?.contractName
   if (!contractName) return
   const redeemScript = extractContractBytecode(sourceOutput?.unlockingBytecode)
