@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { Dialog, Notify } from 'quasar'
 import { deriveHdPath } from '@bitauth/libauth'
 import { decodePrivateKeyWif, lockingBytecodeToCashAddress } from 'bitauth-libauth-v3'
@@ -28,8 +28,32 @@ import BexConnectDialog from 'src/components/bex/BexConnectDialog.vue'
 import SessionRequestDialog from 'src/components/walletconnect/SessionRequestDialog.vue'
 import SecurityCheckDialog from 'src/components/SecurityCheckDialog.vue'
 
+type RpcParams = Record<string, unknown> | unknown[] | string | number | boolean | null | undefined
+
+interface BexDappMetadata {
+  name?: string
+  description?: string
+  icons: string[]
+}
+
+interface BexPermission {
+  accounts: string[]
+  walletId: string
+  addressIndex: number
+  connectedAt: number
+  metadata?: BexDappMetadata
+}
+
+interface BexRequest {
+  origin: string
+  method: string
+  params?: RpcParams
+}
+
 export class BexRpcError extends Error {
-  constructor (code, message) {
+  declare code: number
+
+  constructor (code: number, message: string) {
     super(message)
     this.name = 'BexRpcError'
     this.code = code
@@ -40,8 +64,8 @@ const { t } = i18n.global
 const RECEIVE_ADDRESS_OPTIONS = 5
 const POLL_MS = 200
 
-const permissions = ref({})
-let permissionsReady
+const permissions = ref<Record<string, BexPermission>>({})
+let permissionsReady: Promise<void> | undefined
 
 function currentNetwork () {
   return Store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
@@ -66,12 +90,12 @@ export const bexActivePermissions = computed(() => {
 export function loadBexPermissions () {
   if (permissionsReady) return permissionsReady
   permissionsReady = chrome.storage.local.get(null)
-    .then(items => { permissions.value = permissionsFrom(items) })
+    .then(items => { permissions.value = permissionsFrom(items) as Record<string, BexPermission> })
     .catch(() => { permissions.value = {} })
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return
-    permissionsReady.then(() => {
-      let next
+    permissionsReady!.then(() => {
+      let next: Record<string, BexPermission> | undefined
       for (const [key, change] of Object.entries(changes)) {
         const origin = permissionOrigin(key)
         if (!origin) continue
@@ -86,7 +110,7 @@ export function loadBexPermissions () {
   return permissionsReady
 }
 
-export async function revokeBexOrigin (origin) {
+export async function revokeBexOrigin (origin: string) {
   await chrome.storage.local.remove(permissionKey(origin))
   const next = { ...permissions.value }
   delete next[origin]
@@ -101,7 +125,7 @@ export function writeBexProviderState () {
   return chrome.storage.local.set({ [BEX_PROVIDER_STATE_KEY]: state }).catch(() => {})
 }
 
-export function bexSiteMetadata (origin, permission) {
+export function bexSiteMetadata (origin: string, permission?: { metadata?: BexDappMetadata | undefined }) {
   return {
     name: permission?.metadata?.name || origin,
     description: permission?.metadata?.description || '',
@@ -112,7 +136,7 @@ export function bexSiteMetadata (origin, permission) {
 
 const cancelled = () => new BexRpcError(5000, 'Request cancelled by the dApp')
 const rejected = () => new BexRpcError(5000, 'User rejected.')
-const invalidParams = message => new BexRpcError(-32602, message)
+const invalidParams = (message: string) => new BexRpcError(-32602, message)
 
 function walletReady () {
   return Boolean(Store.state.global.appInitialLoadComplete) &&
@@ -121,13 +145,13 @@ function walletReady () {
     (!Store.getters['global/lockApp'] || Store.getters['global/isUnlocked'])
 }
 
-async function waitForWallet (signal) {
+async function waitForWallet (signal: AbortSignal) {
   while (!walletReady()) {
     if (signal.aborted) throw cancelled()
     await new Promise(resolve => setTimeout(resolve, POLL_MS))
   }
   if (signal.aborted) throw cancelled()
-  return bexActiveWalletId.value
+  return bexActiveWalletId.value!
 }
 
 function dialogClass () {
@@ -143,9 +167,9 @@ function chipnetWarning () {
   )
 }
 
-function explainRefusal (message, signal) {
+function explainRefusal (message: string, signal: AbortSignal) {
   if (signal.aborted) return Promise.resolve()
-  return new Promise(resolve => {
+  return new Promise<void>(resolve => {
     const dialog = Dialog.create({
       title: t('Error'),
       message,
@@ -156,11 +180,11 @@ function explainRefusal (message, signal) {
   })
 }
 
-function showApproval (component, componentProps, signal) {
+function showApproval<T = unknown> (component: Component, componentProps: Record<string, unknown>, signal: AbortSignal) {
   if (signal.aborted) return Promise.reject(cancelled())
-  return new Promise((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     let settled = false
-    const settle = (callback, value) => {
+    const settle = <V>(callback: (value: V) => void, value: V) => {
       if (settled) return
       settled = true
       callback(value)
@@ -176,7 +200,7 @@ function showApproval (component, componentProps, signal) {
   })
 }
 
-async function assertSigningWallet (signal) {
+async function assertSigningWallet (signal: AbortSignal) {
   if (!isCurrentWalletReadOnly()) return
   await explainRefusal(
     t('BexReadOnlyWallet', {}, 'The Paytaca extension cannot sign with a read-only wallet. Connect a wallet that holds its private keys to use it with sites.'),
@@ -185,7 +209,7 @@ async function assertSigningWallet (signal) {
   throw new BexRpcError(4900, 'Paytaca cannot sign with a read-only wallet')
 }
 
-async function assertNetwork (chainId, signal) {
+async function assertNetwork (chainId: string | undefined, signal: AbortSignal) {
   if (chainId === undefined || chainId === chainIdOf(currentNetwork())) return
   const required = networkOfChainId(chainId)
   if (!required) {
@@ -199,12 +223,12 @@ async function assertNetwork (chainId, signal) {
   throw new BexRpcError(4901, `This dApp needs a wallet on ${required}`)
 }
 
-function connectedPermission (origin, walletId) {
+function connectedPermission (origin: string, walletId: string) {
   const permission = Object.hasOwn(permissions.value, origin) ? permissions.value[origin] : undefined
   return permission?.walletId === walletId ? permission : undefined
 }
 
-function requirePermission (origin, walletId) {
+function requirePermission (origin: string, walletId: string) {
   const permission = connectedPermission(origin, walletId)
   if (!permission) throw new BexRpcError(4100, 'Unauthorized: call bch_requestAccounts first')
   return permission
@@ -223,7 +247,7 @@ async function receiveAddressOptions () {
   const hdWallet = await loadLibauthHdWallet(Store.getters['global/getWalletIndex'], Store.getters['global/isChipnet'])
   const mainNode = hdWallet.getMainNode()
   const prefix = addressPrefix()
-  const options = []
+  const options: { index: number, address: string }[] = []
   for (let index = currentReceiveIndex(); index >= 0 && options.length < RECEIVE_ADDRESS_OPTIONS; index--) {
     const node = deriveHdPath(mainNode, `m/0/${index}`)
     if (typeof node === 'string') throw new BexRpcError(-32603, node)
@@ -232,7 +256,7 @@ async function receiveAddressOptions () {
   return options
 }
 
-async function signingWif (permission, walletId) {
+async function signingWif (permission: BexPermission, walletId: string) {
   if (bexActiveWalletId.value !== walletId) throw new BexRpcError(4100, 'The open wallet changed')
   const hdWallet = await loadLibauthHdWallet(Store.getters['global/getWalletIndex'], Store.getters['global/isChipnet'])
   const wif = hdWallet.getPrivateKeyWifAt(`0/${permission.addressIndex}`)
@@ -243,12 +267,12 @@ async function signingWif (permission, walletId) {
   return wif
 }
 
-async function requestAccounts (origin, params, signal) {
+async function requestAccounts (origin: string, params: RpcParams, signal: AbortSignal) {
   let request
   try {
     request = parseRequestAccountsParams(params)
   } catch (error) {
-    throw invalidParams(error.message)
+    throw invalidParams((error as Error).message)
   }
   const walletId = await waitForWallet(signal)
   await assertSigningWallet(signal)
@@ -259,7 +283,7 @@ async function requestAccounts (origin, params, signal) {
 
   const addresses = await receiveAddressOptions()
   const metadata = bexSiteMetadata(origin, { metadata: request.dappMetadata })
-  const selected = await showApproval(BexConnectDialog, {
+  const selected = await showApproval<{ index?: number } | undefined>(BexConnectDialog, {
     origin,
     metadata,
     network: currentNetwork(),
@@ -283,7 +307,7 @@ async function requestAccounts (origin, params, signal) {
   return permission.accounts
 }
 
-function sessionRequestFor (origin, permission, method, params) {
+function sessionRequestFor (origin: string, permission: BexPermission, method: string, params: unknown) {
   return {
     id: 0,
     topic: origin,
@@ -293,7 +317,7 @@ function sessionRequestFor (origin, permission, method, params) {
   }
 }
 
-function formatAddress (address, lockingBytecode) {
+function formatAddress (address: string | undefined, lockingBytecode: unknown) {
   if (lockingBytecode instanceof Uint8Array) {
     const result = lockingBytecodeToCashAddress({ bytecode: lockingBytecode, prefix: addressPrefix(), tokenSupport: false })
     if (typeof result === 'object' && result !== null && typeof result.address === 'string') {
@@ -304,8 +328,8 @@ function formatAddress (address, lockingBytecode) {
   return address ? shortenAddressForDisplay(address) : ''
 }
 
-async function confirmRequest (sessionRequest, signal) {
-  const payload = await showApproval(SessionRequestDialog, {
+async function confirmRequest (sessionRequest: unknown, signal: AbortSignal) {
+  const payload = await showApproval<{ response?: string } | undefined>(SessionRequestDialog, {
     sessionRequest,
     addressDisplayFormat: 'cashaddr',
     addressDisplayFormatter: formatAddress,
@@ -315,7 +339,7 @@ async function confirmRequest (sessionRequest, signal) {
   await showApproval(SecurityCheckDialog, {}, signal)
 }
 
-function messageRequestOf (params) {
+function messageRequestOf (params: RpcParams) {
   if (!params || typeof params !== 'object' || Array.isArray(params) || typeof params.message !== 'string') {
     throw invalidParams('Message signing needs a { message } object')
   }
@@ -325,7 +349,7 @@ function messageRequestOf (params) {
   }
 }
 
-async function signMessageRequest (origin, params, signal) {
+async function signMessageRequest (origin: string, params: RpcParams, signal: AbortSignal) {
   const request = messageRequestOf(params)
   const walletId = await waitForWallet(signal)
   await assertSigningWallet(signal)
@@ -336,11 +360,11 @@ async function signMessageRequest (origin, params, signal) {
   return signMessage(request.message, wif)
 }
 
-function sameBytes (a, b) {
+function sameBytes (a: unknown, b: unknown) {
   return a instanceof Uint8Array && b instanceof Uint8Array && a.length === b.length && a.every((byte, index) => byte === b[index])
 }
 
-function transactionRequestOf (params) {
+function transactionRequestOf (params: RpcParams) {
   if (!params || typeof params !== 'object' || Array.isArray(params)) {
     throw invalidParams('Transaction signing needs a { transaction, sourceOutputs } object')
   }
@@ -349,7 +373,7 @@ function transactionRequestOf (params) {
     request = parseExtendedJson(JSON.stringify(params))
     request.transaction = decodeWcTransaction(request.transaction)
   } catch (error) {
-    throw invalidParams(`Invalid transaction: ${error?.message || error}`)
+    throw invalidParams(`Invalid transaction: ${(error as { message?: unknown } | null | undefined)?.message || error}`)
   }
   const { transaction, sourceOutputs } = request
   if (!Array.isArray(transaction?.inputs) || !Array.isArray(transaction?.outputs)) {
@@ -368,21 +392,21 @@ function transactionRequestOf (params) {
   return request
 }
 
-async function broadcastTransaction (signedTransaction) {
-  let message
+async function broadcastTransaction (signedTransaction: string) {
+  let message: string | undefined
   try {
     const response = await new Watchtower(Store.getters['global/isChipnet']).BCH.broadcastTransaction(signedTransaction)
     if (response?.data?.success) return
     message = response?.data?.error
   } catch (error) {
-    message = error?.response?.data?.error || error?.message
+    message = (error as { response?: { data?: { error?: string } } } | null | undefined)?.response?.data?.error || (error as { message?: string } | null | undefined)?.message
   }
   message = message || 'Broadcast failed'
   Notify.create({ type: 'error', message, timeout: 5000 })
   throw new BexRpcError(-32603, `Transaction failed to send: ${message}`)
 }
 
-async function signTransactionRequest (origin, params, signal) {
+async function signTransactionRequest (origin: string, params: RpcParams, signal: AbortSignal) {
   const request = transactionRequestOf(params)
   const walletId = await waitForWallet(signal)
   await assertSigningWallet(signal)
@@ -398,13 +422,13 @@ async function signTransactionRequest (origin, params, signal) {
   try {
     signed = await signBchTransaction(transaction, sourceOutputs, wif)
   } catch (error) {
-    throw new BexRpcError(-32603, error?.name === 'SignBCHTransactionError' ? error.message : 'Failed to sign the transaction')
+    throw new BexRpcError(-32603, (error as { name?: unknown } | null | undefined)?.name === 'SignBCHTransactionError' ? (error as Error).message : 'Failed to sign the transaction')
   }
   if (request.broadcast !== false) await broadcastTransaction(signed.signedTransaction)
   return signed
 }
 
-export async function handleBexRequest ({ origin, method, params }, signal) {
+export async function handleBexRequest ({ origin, method, params }: BexRequest, signal: AbortSignal) {
   if (!isWebOrigin(origin)) throw new BexRpcError(4100, 'Paytaca serves http(s) sites only')
   await loadBexPermissions()
   switch (method) {
