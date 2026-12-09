@@ -11,8 +11,11 @@ import {
   SigningSerializationFlag,
   decodePrivateKeyWif,
   cashAddressToLockingBytecode,
+  type HdPrivateNodeValid,
+  type TransactionBCH,
 } from "@bitauth/libauth"
 import { HashType, SignatureTemplate, utils } from "cashscript"
+import type { Contract, Output as CashscriptOutput, Recipient, Utxo as CashscriptUtxo } from "cashscript"
 import { createSighashPreimage } from "cashscript/dist/utils"
 import { cashscriptTxToLibauth, unlockP2PKH } from "./transaction-utils"
 import { toTokenAddress, pubkeyToAddress } from "src/utils/crypto"
@@ -39,13 +42,50 @@ import { getStablehedgeBackend } from './api'
  * @property {Number} [redeemable_satoshis]
  */
 
+export interface WatchtowerUtxo {
+  address_path: string
+  txid: string
+  vout: number
+  value: number
+  is_cashtoken?: boolean
+  tokenid?: string
+  amount?: string | number
+  decimals?: number
+  capability?: 'none' | 'mutable' | 'minting'
+  commitment?: string
+  block?: number
+}
+
+export interface RedemptionContractWalletBalance {
+  category: string
+  total_amount: number
+  current_price?: number
+  redeemable_satoshis?: number
+}
+
+interface SignAuthKeyUtxo {
+  addressPath: string
+  txid: string
+  vout: number
+  value: number
+  category: string
+  amount: string | number
+  capability: 'none' | 'mutable' | 'minting'
+  commitment: string
+}
+
 export class StablehedgeWallet {
+  declare mnemonic: string
+  declare derivationPath: string
+  declare network: 'mainnet' | 'chipnet'
+  declare walletHash: string
+
   /**
    * @param {String} mnemonic 
    * @param {String} derivationPath 
    * @param {'mainnet' | 'chipnet'} network 
    */
-  constructor(mnemonic='', derivationPath=`m/44'/145'/0'`, network='mainnet') {
+  constructor(mnemonic='', derivationPath=`m/44'/145'/0'`, network: 'mainnet' | 'chipnet' = 'mainnet') {
     this.mnemonic = mnemonic
     this.derivationPath = derivationPath
     this.network = network
@@ -56,12 +96,12 @@ export class StablehedgeWallet {
     return this.network === 'chipnet'
   }
 
-  set isChipnet(value) {
+  set isChipnet(value: boolean) {
     this.network = value ? 'chipnet' : 'mainnet'
   }
 
   getWalletHash() {
-    const customSha256 = (value) => binToHex(
+    const customSha256 = (value: string) => binToHex(
       sha256.hash(Buffer.from(value, 'utf8'))
     )
     const mnemonicHash = customSha256(this.mnemonic)
@@ -70,11 +110,13 @@ export class StablehedgeWallet {
     return walletHash
   }
 
-  getMainNode() {
+  getMainNode(): HdPrivateNodeValid {
     const mnemonicBin = new Uint8Array(mnemonicToSeedSync(this.mnemonic))
     const node = deriveHdPrivateNodeFromSeed(mnemonicBin)
     // const node = deriveHdPrivateNodeFromBip39Mnemonic(this.mnemonic);
+    if (!node.valid) throw new Error('Invalid HD private node derived from seed')
     const mainNode = deriveHdPath(node, this.derivationPath);
+    if (typeof mainNode === 'string') throw new Error(mainNode)
     return mainNode;
   }
 
@@ -88,6 +130,7 @@ export class StablehedgeWallet {
 
   getPrivateKeyWifAt(path='') {
     const node = this.getNodeAt(path)
+    if (typeof node === 'string') throw new Error(node)
     return encodePrivateKeyWif(node.privateKey, 'mainnet')
   }
 
@@ -98,14 +141,14 @@ export class StablehedgeWallet {
     return binToHex(publicNode.publicKey)
   }
 
-  getAddressAt(opts = { path: '', token: false }) {
+  getAddressAt(opts: { path?: string | undefined, token?: boolean } = { path: '', token: false }) {
     const pubkeyHex = this.getPubkeyAt(opts?.path)
     const address = pubkeyToAddress(pubkeyHex, this.isChipnet)
     if (opts?.token) return toTokenAddress(address)
     return address
   }
 
-  async resolveAddressPath(address) {
+  async resolveAddressPath(address: string) {
     // TODO: improve
     const addressesListResponse = await this.apiBackend.get(`wallet-addresses/${this.walletHash}/`)
     const addressList = addressesListResponse?.data
@@ -121,7 +164,7 @@ export class StablehedgeWallet {
     }
   }
 
-  generateSighash(opts={ message: '', path: '' }) {
+  generateSighash(opts: { message: string, path?: string | undefined } = { message: '', path: '' }) {
     const wif = this.getPrivateKeyWifAt(opts?.path)
     const decodedWif = decodePrivateKeyWif(wif)
     if (typeof decodedWif === 'string') throw decodedWif
@@ -144,16 +187,22 @@ export class StablehedgeWallet {
    * @param {Number} opts.utxo.amount
    * @param {Number} opts.valueSatoshis
    */
-  async signRedeemUtxo(opts) {
+  async signRedeemUtxo(opts: {
+    locktime?: number | undefined
+    utxo: { addressPath: string, txid: string, vout: number, category: string, amount: number }
+    valueSatoshis: number
+  }) {
     const utxoWif = this.getPrivateKeyWifAt(opts?.utxo?.addressPath)
     const utxoAddress = this.getAddressAt({ path: opts?.utxo?.addressPath })
-    const utxoLockingBytecode = cashAddressToLockingBytecode(utxoAddress).bytecode
+    const utxoLockingBytecodeResult = cashAddressToLockingBytecode(utxoAddress)
+    if (typeof utxoLockingBytecodeResult === 'string') throw new Error(utxoLockingBytecodeResult)
+    const utxoLockingBytecode = utxoLockingBytecodeResult.bytecode
 
     
     const locktime = Number.isSafeInteger(opts?.locktime)
-      ? opts?.locktime
+      ? opts?.locktime as number
       : await this.getBlockheight()
-    const transaction = {
+    const transaction: TransactionBCH = {
       version: 2,
       locktime,
       inputs: [{
@@ -181,12 +230,12 @@ export class StablehedgeWallet {
     const sigHashType = HashType.SIGHASH_SINGLE | HashType.SIGHASH_ANYONECANPAY // 0x83
 
     const signatureTemplate = new SignatureTemplate(utxoWif, sigHashType)
-    transaction.inputs[0].unlockingBytecode = unlockP2PKH({
+    transaction.inputs[0]!.unlockingBytecode = unlockP2PKH({
       template: signatureTemplate,
       transaction,
       inputIndex: 0,
       sourceOutputs,
-    })
+    }) as Uint8Array
 
     return {
       input: transaction.inputs[0],
@@ -207,15 +256,21 @@ export class StablehedgeWallet {
    * @param {String} opts.token.category
    * @param {Number} opts.token.amount
    */
-  async signDepositUtxo(opts) {
+  async signDepositUtxo(opts: {
+    locktime?: number | undefined
+    utxo: { addressPath: string, txid: string, vout: number, value: number }
+    token: { category: string, amount: number }
+  }) {
     const utxoWif = this.getPrivateKeyWifAt(opts?.utxo?.addressPath)
     const utxoAddress = this.getAddressAt({ path: opts?.utxo?.addressPath })
-    const utxoLockingBytecode = cashAddressToLockingBytecode(utxoAddress).bytecode
+    const utxoLockingBytecodeResult = cashAddressToLockingBytecode(utxoAddress)
+    if (typeof utxoLockingBytecodeResult === 'string') throw new Error(utxoLockingBytecodeResult)
+    const utxoLockingBytecode = utxoLockingBytecodeResult.bytecode
 
     const locktime = Number.isSafeInteger(opts?.locktime)
-      ? opts?.locktime
+      ? opts?.locktime as number
       : await this.getBlockheight()
-    const transaction = {
+    const transaction: TransactionBCH = {
       version: 2,
       locktime,
       inputs: [{
@@ -243,12 +298,12 @@ export class StablehedgeWallet {
     const sigHashType = HashType.SIGHASH_SINGLE | HashType.SIGHASH_ANYONECANPAY // 0x83
 
     const signatureTemplate = new SignatureTemplate(utxoWif, sigHashType)
-    transaction.inputs[0].unlockingBytecode = unlockP2PKH({
+    transaction.inputs[0]!.unlockingBytecode = unlockP2PKH({
       template: signatureTemplate,
       transaction,
       inputIndex: 0,
       sourceOutputs,
-    })
+    }) as Uint8Array
 
     return {
       input: transaction.inputs[0],
@@ -262,7 +317,7 @@ export class StablehedgeWallet {
    * @param {String} opts.authTokenId
    * @param {Number} [opts.locktime]
    */
-  async fetchSignedAuthkey(opts) {
+  async fetchSignedAuthkey(opts: { authTokenId: string, locktime?: number | undefined }) {
     const utxos = await this.getUtxos(opts?.authTokenId, true)
     const authTokenUtxo = utxos.find(utxo => utxo?.capability === 'none')
     if (!authTokenUtxo) return 'no-auth-token'
@@ -273,7 +328,7 @@ export class StablehedgeWallet {
         ...authTokenUtxo,
         category: authTokenUtxo?.tokenid,
         addressPath: authTokenUtxo?.address_path,
-      },
+      } as SignAuthKeyUtxo,
     })
     return signedAuthKey
   }
@@ -291,15 +346,17 @@ export class StablehedgeWallet {
    * @param {String} opts.utxo.capability
    * @param {String} opts.utxo.commitment
    */
-  async signAuthKey(opts) {
+  async signAuthKey(opts: { locktime?: number | undefined, utxo: SignAuthKeyUtxo }) {
     const utxoWif = this.getPrivateKeyWifAt(opts?.utxo?.addressPath)
     const utxoAddress = this.getAddressAt({ path: opts?.utxo?.addressPath })
-    const utxoLockingBytecode = cashAddressToLockingBytecode(utxoAddress).bytecode
+    const utxoLockingBytecodeResult = cashAddressToLockingBytecode(utxoAddress)
+    if (typeof utxoLockingBytecodeResult === 'string') throw new Error(utxoLockingBytecodeResult)
+    const utxoLockingBytecode = utxoLockingBytecodeResult.bytecode
 
     const locktime = Number.isSafeInteger(opts?.locktime)
-      ? opts?.locktime
+      ? opts?.locktime as number
       : await this.getBlockheight()
-    const transaction = {
+    const transaction: TransactionBCH = {
       version: 2,
       locktime: locktime,
       inputs: [{
@@ -349,7 +406,7 @@ export class StablehedgeWallet {
 
     if (unlockResult instanceof Uint8Array) throw 'Unexpected unlock result'
 
-    transaction.inputs[0].unlockingBytecode = unlockResult.inputScript
+    transaction.inputs[0]!.unlockingBytecode = unlockResult.inputScript
 
     return {
       input: transaction.inputs[0],
@@ -374,9 +431,15 @@ export class StablehedgeWallet {
    * @param {Number} opts.hashType
    * @returns {Promise<{ sighash: String, signature: String }[]>}
    */
-  async signTreasuryContractTx(opts) {
+  async signTreasuryContractTx(opts: {
+    transaction: { locktime?: number | undefined, inputs: CashscriptUtxo[], outputs: CashscriptOutput[] }
+    contract: Contract
+    addressPath: string
+    hashType?: number | undefined
+  }): Promise<{ sighash: string, signature: string, pubkey: string }[]> {
     const wif = this.getPrivateKeyWifAt(opts?.addressPath)
     const decodedWif = decodePrivateKeyWif(wif)
+    if (typeof decodedWif === 'string') throw new Error(decodedWif)
     const privateKey = decodedWif.privateKey
     const pubkey = this.getPubkeyAt(opts?.addressPath)
 
@@ -384,7 +447,7 @@ export class StablehedgeWallet {
       version: 2,
       locktime: opts?.transaction?.locktime ?? await this.getBlockheight(),
       inputs: opts?.transaction?.inputs,
-      outputs: opts?.transaction?.outputs,
+      outputs: opts?.transaction?.outputs as Recipient[],
     })
 
     const _hashType = opts?.hashType
@@ -403,6 +466,7 @@ export class StablehedgeWallet {
       // const _signature = secp256k1.signMessageHashCompact(privateKey, sighash)
       // const _signature = secp256k1.signMessageHashSchnorr(privateKey, sighash)
       const _signature = secp256k1.signMessageHashDER(privateKey, sighash)
+      if (typeof _signature === 'string') throw new Error(_signature)
       const signature = Uint8Array.from([..._signature, hashType])
       const signatureHex = binToHex(signature)
       signatures[index] = {
@@ -431,8 +495,8 @@ export class StablehedgeWallet {
    * @param {Boolean} [cashtoken]
    * @returns {Promise<WatchtowerUtxo[]>}
    */
-  async getUtxos(tokenid, cashtoken) {
-    const params = {}
+  async getUtxos(tokenid?: string, cashtoken?: boolean): Promise<WatchtowerUtxo[]> {
+    const params: { is_cashtoken_nft?: boolean } = {}
     let url = `utxo/wallet/${this.walletHash}/`
     if (tokenid) url = url + tokenid + '/'
     if (tokenid && cashtoken) params.is_cashtoken_nft = true
@@ -451,7 +515,7 @@ export class StablehedgeWallet {
       })
   }
 
-  async getTokenBalance(tokenCategory) {
+  async getTokenBalance(tokenCategory: string) {
     return this.apiBackend.get(`balance/wallet/${this.walletHash}/${tokenCategory}/`)
       .then(response => {
         if (!response.data.valid) return Promise.reject({ response })
@@ -459,8 +523,8 @@ export class StablehedgeWallet {
       })
   }
 
-  async broadcast(transaction='', priceId) {
-    const data = { transaction }
+  async broadcast(transaction='', priceId?: string | number) {
+    const data: { transaction: string, price_id?: string | number } = { transaction }
     if (priceId) {
       data.price_id = priceId
     }
@@ -470,7 +534,7 @@ export class StablehedgeWallet {
   /**
    * @returns {Promise<Number>}
    */
-  async getBlockheight() {
+  async getBlockheight(): Promise<number> {
     return this.apiBackend.get(`blockheight/latest/`)
       .then(response => {
         return response?.data?.number
@@ -496,7 +560,7 @@ export class StablehedgeWallet {
   /**
    * @returns {Promise<RedemptionContractWalletBalance[]>}
    */
-  async getFiatTokenBalances() {
+  async getFiatTokenBalances(): Promise<RedemptionContractWalletBalance[]> {
     const params = {
       wallet_hash: this.walletHash,
     }
