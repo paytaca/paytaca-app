@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "모든 CashToken",
   AnyHedge: "AnyHedge",
   AnyHedgeContract: "AnyHedgeContract",
+  AnyHedgeNewContractsUnavailable: "더 이상 신규 계약을 이용할 수 없습니다.",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull은 은퇴했으며 더 이상 새로운 계약을 수락하지 않습니다. 기존 계약은 활성 상태로 유지되며 원래 합의한 대로 정산됩니다.",
   AnyHedgeNoExactMatchInfo: "풀에서 정확히 일치하는 항목을 찾을 수 없는 경우 유사한 제안 목록이 대신 제안됩니다.",
   AnyoneCanClaim: "누구나 청구할 수 있습니다.",
   AppInfo: "앱 정보",

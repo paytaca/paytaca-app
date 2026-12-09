@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "任意のキャッシュトークン",
   AnyHedge: "エニヘッジ",
   AnyHedgeContract: "AnyHedgeContract",
+  AnyHedgeNewContractsUnavailable: "新規契約はできなくなりました",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull は引退し、新たな契約を受け付けなくなりました。既存の契約は引き続き有効であり、当初の合意どおりに解決されます。",
   AnyHedgeNoExactMatchInfo: "プールから完全に一致するものが見つからない場合は、代わりに同様のオファーのリストが提案されます。",
   AnyoneCanClaim: "誰でも主張できる",
   AppInfo: "アプリ情報",

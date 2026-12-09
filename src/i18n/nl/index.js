@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "Elke CashToken",
   AnyHedge: "AnyHedge",
   AnyHedgeContract: "AnyHedgeContract",
+  AnyHedgeNewContractsUnavailable: "Er zijn geen nieuwe contracten meer beschikbaar",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull is met pensioen en accepteert geen nieuwe contracten meer. Bestaande contracten blijven actief en worden afgewikkeld zoals oorspronkelijk overeengekomen.",
   AnyHedgeNoExactMatchInfo: "Als er geen exacte match uit de pool wordt gevonden, wordt in plaats daarvan een lijst met vergelijkbare aanbiedingen voorgesteld",
   AnyoneCanClaim: "Iedereen kan beweren",
   AppInfo: "App-info",

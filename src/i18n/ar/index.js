@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "أي CashToken",
   AnyHedge: "أي هيدج",
   AnyHedgeContract: "AnyHedgeContract",
+  AnyHedgeNewContractsUnavailable: "العقود الجديدة لم تعد متوفرة",
+  AnyHedgeNewContractsUnavailableInfo: "تقاعدت BCH Bull ولم تعد تقبل العقود الجديدة. تظل العقود الحالية نشطة وسيتم تسويتها كما هو متفق عليه في الأصل.",
   AnyHedgeNoExactMatchInfo: "إذا لم يتم العثور على تطابق تام من المجموعة، فسيتم اقتراح قائمة بالعروض المماثلة بدلاً من ذلك",
   AnyoneCanClaim: "يمكن لأي شخص أن يدعي",
   AppInfo: "معلومات التطبيق",

@@ -393,6 +393,8 @@ const phrases = {
       SelectLiquidityPool: "Select liquidity pool",
       MatchSimilarity: "Match similarity",
       AnyHedgeNoExactMatchInfo: "If there is no exact match found from the pool, a list of similar offers is suggested instead",
+      AnyHedgeNewContractsUnavailable: "New contracts are no longer available",
+      AnyHedgeNewContractsUnavailableInfo: "BCH Bull has retired and no longer accepts new contracts. Existing contracts remain active and will settle as originally agreed.",
       AddAll: "Add All",
       SelectSource: "Select Source",
       TransactionHistory: "Transaction History",

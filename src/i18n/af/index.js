@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "Enige CashToken",
   AnyHedge: "Enige Hedge",
   AnyHedgeContract: "AnyHedge Contract",
+  AnyHedgeNewContractsUnavailable: "Nuwe kontrakte is nie meer beskikbaar nie",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull het afgetree en aanvaar nie meer nuwe kontrakte nie. Bestaande kontrakte bly aktief en sal skik soos oorspronklik ooreengekom.",
   AnyHedgeNoExactMatchInfo: "As daar nie 'n presiese passing van die swembad gevind word nie, word 'n lys soortgelyke aanbiedings eerder voorgestel",
   AnyoneCanClaim: "Enigeen kan eis",
   AppInfo: "App inligting",

@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "Token Tunai apa pun",
   AnyHedge: "AnyHedge",
   AnyHedgeContract: "Kontrak Lindung Nilai Apa Pun",
+  AnyHedgeNewContractsUnavailable: "Kontrak baru tidak lagi tersedia",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull telah pensiun dan tidak lagi menerima kontrak baru. Kontrak yang ada tetap aktif dan akan diselesaikan sesuai kesepakatan awal.",
   AnyHedgeNoExactMatchInfo: "Jika tidak ditemukan kecocokan persis dari kumpulan tersebut, daftar penawaran serupa akan disarankan",
   AnyoneCanClaim: "Siapapun bisa mengklaim",
   AppInfo: "Info Aplikasi",

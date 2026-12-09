@@ -142,6 +142,8 @@ export default {
   AnyCashToken: "任何現金代幣",
   AnyHedge: "任意對沖",
   AnyHedgeContract: "任意對沖合約",
+  AnyHedgeNewContractsUnavailable: "新合約不再可用",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull已經退休，不再接受新合約。現有合約仍然有效，並將按照最初商定的方式結算。",
   AnyHedgeNoExactMatchInfo: "如果在池中沒有找到完全匹配的內容，則會建議類似的優惠列表",
   AnyoneCanClaim: "任何人都可以索賠",
   AppInfo: "應用程序信息",

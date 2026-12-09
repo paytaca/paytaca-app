@@ -143,6 +143,8 @@ export default {
   AnyCashToken: "Cualquier token de efectivo",
   AnyHedge: "AnyHedge",
   AnyHedgeContract: "Contrato AnyHedge",
+  AnyHedgeNewContractsUnavailable: "Los nuevos contratos ya no están disponibles",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull se ha retirado y ya no acepta nuevos contratos. Los contratos existentes permanecen activos y se liquidarán según lo acordado originalmente.",
   AnyHedgeNoExactMatchInfo: "Si no hay coincidencia exacta en la reserva de liquidez, se sugiere una lista de ofertas similares.",
   AnyoneCanClaim: "Cualquiera puede reclamar",
   AppInfo: "Información de la aplicación",

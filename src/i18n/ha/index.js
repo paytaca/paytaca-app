@@ -141,6 +141,8 @@ export default {
   AnyCashToken: "Duk wani CashToken",
   AnyHedge: "AnyHedge",
   AnyHedgeContract: "AnyHedgeContract",
+  AnyHedgeNewContractsUnavailable: "Sabbin kwangiloli ba su wanzu",
+  AnyHedgeNewContractsUnavailableInfo: "BCH Bull ya yi ritaya kuma baya karɓar sabbin kwangiloli. Kwangilolin da suka wanzu suna ci gaba da aiki kuma za su daidaita kamar yadda aka amince da farko.",
   AnyHedgeNoExactMatchInfo: "Idan babu takamaiman wasa da aka samo daga tafkin, ana ba da shawarar jerin irin wannan tayin maimakon",
   AnyoneCanClaim: "Kowa na iya da'awa",
   AppInfo: "Bayanin App",
