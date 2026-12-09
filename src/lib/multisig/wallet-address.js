@@ -10,7 +10,7 @@ import {
 import {
     derivePublicKeys,
     sortPublicKeysBip67
-} from './wallet-keys.js'
+} from './wallet-keys'
 
 import {
     createTemplate,

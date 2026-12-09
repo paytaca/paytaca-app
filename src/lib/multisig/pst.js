@@ -285,7 +285,7 @@ import {
 } from 'bitauth-libauth-v3'
 
 import { createTemplate, getCompiler } from './template.js'
-import { sortPublicKeysBip67, derivePublicKey } from './wallet-keys.js'
+import { sortPublicKeysBip67, derivePublicKey } from './wallet-keys'
 import { 
   bip32ExtractRelativePath, 
   verifyTransactionInputSignature, 

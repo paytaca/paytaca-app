@@ -310,7 +310,7 @@ import {
 import {
   derivePublicKey,
   derivePublicKeys,
-} from './wallet-keys.js'
+} from './wallet-keys'
 
 export { getCompiler } from './template.js'
 
