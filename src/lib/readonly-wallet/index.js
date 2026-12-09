@@ -195,6 +195,7 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
     if (failedAt && Date.now() - failedAt < HASH_MIGRATION_RETRY_MS) {
       continue
     }
+    if (failedAt) hashMigrationFailures.delete(failureKey)
 
     const readOnlyNetwork = entry.readOnly?.networks?.[network] || {}
     const lastAddressIndex = Number.isInteger(snapshots[network]?.bch?.lastAddressIndex)

@@ -2074,14 +2074,16 @@ export default {
         activeNetwork === 'mainnet' ? mainnetWallet.bootstrapWallet('mainnet') : null,
         activeNetwork === 'chipnet' ? chipnetWallet.bootstrapWallet('chipnet') : null
       ])
+      const subscriptionNetworks = ['mainnet', 'chipnet']
       subscriptions.forEach((result, index) => {
         if (result.status === 'rejected') {
+          const network = subscriptionNetworks[index]
           console.error('[ReadOnlyWallet] Failed to subscribe addresses:', result.reason)
           this.$q.notify({
             type: 'warning',
             message: this.$t(
               'ReadOnlyAddressSubscriptionFailed',
-              { network: index === 0 ? 'mainnet' : 'chipnet' },
+              { network },
               'Failed to subscribe {network} addresses. Some balances or history may be missing.'
             ),
             timeout: 8000

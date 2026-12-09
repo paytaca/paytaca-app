@@ -36,6 +36,24 @@ export class ElectrumNetworkProvider {
 }
 
 const READONLY_MODULE = '/src/lib/readonly-wallet/readonly-wallet.js'
+const INDEX_MODULE = '/src/lib/readonly-wallet/index.js'
+
+const INDEX_STUBS = {
+  'src/store': `
+export default function store () {
+  return globalThis.__readonlyWalletStore
+}
+`,
+  './adapter': `
+export class ReadOnlyBchWallet {}
+export function buildReadOnlyWallet () { return {} }
+`,
+  './bsms': `
+export function parseReadOnlyDescriptor () { return null }
+export function buildReadOnlyBsmsDescriptor () { return '' }
+export function descriptorChecksum () { return '' }
+`,
+}
 
 export async function resolve (specifier, context, nextResolve) {
   if (context.parentURL?.endsWith(READONLY_MODULE) && STUBS[specifier]) {
@@ -43,6 +61,19 @@ export async function resolve (specifier, context, nextResolve) {
       url: `data:text/javascript,${encodeURIComponent(STUBS[specifier])}`,
       shortCircuit: true,
     }
+  }
+  if (context.parentURL?.endsWith(INDEX_MODULE) && INDEX_STUBS[specifier]) {
+    return {
+      url: `data:text/javascript,${encodeURIComponent(INDEX_STUBS[specifier])}`,
+      shortCircuit: true,
+    }
+  }
+  if (
+    context.parentURL?.endsWith(INDEX_MODULE) &&
+    specifier.startsWith('.') &&
+    !specifier.endsWith('.js')
+  ) {
+    return nextResolve(`${specifier}.js`, context)
   }
   return nextResolve(specifier, context)
 }
