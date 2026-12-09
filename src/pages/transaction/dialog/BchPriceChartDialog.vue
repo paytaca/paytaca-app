@@ -1,12 +1,14 @@
 <template>
   <q-dialog
     ref="dialog"
+    seamless
     :maximized="fullscreen || landscape"
     transition-show="fade"
     transition-hide="fade"
     @hide="onDialogHide"
   >
     <q-card
+      ref="chartCard"
       class="bch-price-chart-dialog br-15 pt-card text-bow"
       :class="[
         getDarkModeClass(darkMode),
@@ -33,6 +35,18 @@
             {{ rangeDescription }}
           </div>
         </div>
+        <q-btn
+          flat
+          round
+          dense
+          icon="download"
+          class="q-mr-xs"
+          :loading="savingImage"
+          :disable="!hasData || savingImage"
+          @click="saveImage"
+        >
+          <q-tooltip>{{ $t('SaveImage', {}, 'Save image') }}</q-tooltip>
+        </q-btn>
         <q-btn
           flat
           round
@@ -165,6 +179,7 @@
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
+import { exportElementAsImage } from 'src/utils/image-export'
 import Chart from 'chart.js/auto'
 
 const REFRESH_INTERVAL_MS = 60000
@@ -192,7 +207,8 @@ export default {
       error: false,
       chart: null,
       refreshTimer: null,
-      requestId: 0
+      requestId: 0,
+      savingImage: false
     }
   },
   computed: {
@@ -300,6 +316,59 @@ export default {
       this.$nextTick(() => {
         if (this.chart) this.chart.resize()
       })
+    },
+    async saveImage () {
+      if (this.savingImage || !this.hasData) return
+      const card = this.$refs.chartCard?.$el
+      if (!card) return
+
+      this.savingImage = true
+      const width = card.offsetWidth
+      const height = card.offsetHeight
+
+      try {
+        const destination = await exportElementAsImage(card, {
+          filename: `bch-price-chart-${Date.now()}`,
+          backgroundColor: this.darkMode ? '#1c2833' : '#ffffff',
+          onclone: (clonedDoc) => {
+            const cloned = clonedDoc.querySelector('.bch-price-chart-dialog')
+            if (!cloned) return
+            // Detach from the centered/rotated dialog shell so the capture
+            // lands at the origin of the export frame, upright.
+            cloned.classList.remove('bch-price-chart-dialog--rotated')
+            cloned.style.position = 'absolute'
+            cloned.style.top = '0'
+            cloned.style.left = '0'
+            cloned.style.margin = '0'
+            cloned.style.transform = 'none'
+            cloned.style.width = `${width}px`
+            cloned.style.height = `${height}px`
+            cloned.style.maxWidth = 'none'
+            cloned.style.maxHeight = 'none'
+          }
+        })
+
+        this.$q.notify({
+          message: destination === 'gallery'
+            ? this.$t('ImageSavedToPhotos', {}, 'Image saved to Photos')
+            : this.$t('ImageSaved', {}, 'Image saved'),
+          color: 'positive',
+          icon: destination === 'gallery' ? 'check_circle' : 'download',
+          position: 'top',
+          timeout: 2000
+        })
+      } catch (error) {
+        console.error('[SaveChartImage] Export failed:', error)
+        this.$q.notify({
+          message: this.$t('ErrorSavingImage', {}, 'Error saving image'),
+          color: 'negative',
+          icon: 'error',
+          position: 'top',
+          timeout: 3000
+        })
+      } finally {
+        this.savingImage = false
+      }
     },
     exitLandscape () {
       this.landscape = false
