@@ -478,6 +478,10 @@ export default {
       // would unlink every subscription it has.
       if (!walletHashes.length) return
 
+      // Don't ask for notification permission on builds that cannot register
+      // (no Firebase configuration).
+      if (!(await this.$pushNotifications.isPushConfigured())) return
+
       if (this.$pushNotifications.canRequestPermission) {
         await this.$pushNotifications.isPushNotificationEnabled().catch(console.log)
         if (!this.$pushNotifications.isEnabled && !this.promptedPushNotifications) {
