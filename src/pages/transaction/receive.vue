@@ -6,56 +6,6 @@
         class="header-nav"
       ></header-nav>
 
-      <!-- Mandatory receive-target selection gate (before any content renders) -->
-      <div v-if="showTargetSelection" class="target-selection-gate text-bow" :class="getDarkModeClass(darkMode)">
-        <div v-if="fetchingPosOptions" class="row flex-center q-mt-xl">
-          <q-spinner color="primary" size="2em" />
-        </div>
-        <template v-else>
-          <div class="text-h5 q-mt-lg q-mb-lg text-center">{{ $t('ReceiveFor', {}, 'Receive for') }}</div>
-
-          <q-card
-            class="pt-card br-15 q-mb-md q-pa-md target-option-card"
-            :class="getDarkModeClass(darkMode)"
-            clickable
-            v-ripple
-            @click="selectPosReceiveTarget(null, null)"
-          >
-            <div class="row items-center">
-              <q-icon name="person" size="2em" color="primary" class="q-mr-md" />
-              <div>
-                <div class="text-subtitle1 text-weight-medium">{{ $t('Personal', {}, 'Personal') }}</div>
-                <div class="text-caption text-grey">{{ $t('PersonalReceiveDesc', {}, 'Receive to your personal wallet address') }}</div>
-              </div>
-            </div>
-          </q-card>
-
-          <template v-for="option in merchantPosOptions" :key="option.merchant.id">
-            <div class="text-subtitle1 text-weight-bold q-mt-md q-mb-sm q-px-md">{{ option.merchant.name }}</div>
-            <q-card
-              v-for="device in option.devices"
-              :key="device.posid"
-              class="pt-card br-15 q-mb-sm q-pa-md target-option-card"
-              :class="getDarkModeClass(darkMode)"
-              clickable
-              v-ripple
-              @click="selectPosReceiveTarget(device, option.merchant)"
-            >
-              <div class="row items-center">
-                <q-icon name="storefront" size="2em" color="primary" class="q-mr-md" />
-                <div>
-                  <div class="text-subtitle2 text-weight-medium">
-                    {{ device.name || 'POSID' }} #{{ padPosId(device.posid) }}
-                  </div>
-                  <div class="text-caption text-grey">{{ $t('PosReceiveDesc', {}, 'Receive to this POS device address') }}</div>
-                </div>
-              </div>
-            </q-card>
-          </template>
-        </template>
-      </div>
-
-      <template v-else>
       <div v-if="!amountDialog" class="text-bow" :class="getDarkModeClass(darkMode)">
       <q-icon
         id="context-menu"
@@ -312,7 +262,6 @@
         </div>
       </div>
     </div>
-    </template>
   </div>
 </template>
 
@@ -379,9 +328,7 @@ export default {
       selectedPosMerchant: null, // null means receiving for Personal
       selectedPosDevice: null,
       posPaymentIndex: null,
-      posAddressIndex: null,
-      receiveTargetChosen: false, // Whether the user has chosen a receive target (Personal or a POS device)
-      fetchingPosOptions: false // Loading state for merchant/device fetch
+      posAddressIndex: null
     }
   },
   props: {
@@ -477,18 +424,10 @@ export default {
     decimalObj () {
       return this.setAmountInFiat ? { min: 0, max: 4 } : { min: 0, max: 8 }
     },
-    showTargetSelection () {
-      return this.walletType === 'bch' &&
-        this.asset && this.asset.id === 'bch' &&
-        !this.isChipnet &&
-        !this.receiveTargetChosen &&
-        (this.merchantPosOptions.length > 0 || this.fetchingPosOptions)
-    },
     showPosSelector () {
       return this.walletType === 'bch' &&
         this.asset && this.asset.id === 'bch' &&
         !this.isChipnet &&
-        this.receiveTargetChosen &&
         this.merchantPosOptions.length > 0
     },
     selectedPosLabel () {
@@ -516,7 +455,6 @@ export default {
     async fetchMerchantPosOptions () {
       const walletHash = this.getWallet('bch')?.walletHash
       if (!walletHash) return
-      this.fetchingPosOptions = true
       try {
         await this.$store.dispatch('paytacapos/fetchMerchants', { walletHash })
         const merchants = this.$store.getters['paytacapos/merchants']
@@ -535,8 +473,6 @@ export default {
           .filter(option => option.devices.length > 0)
       } catch (error) {
         console.error('Error fetching merchant POS options:', error)
-      } finally {
-        this.fetchingPosOptions = false
       }
     },
 
@@ -545,11 +481,11 @@ export default {
      */
     async selectPosReceiveTarget (device, merchant) {
       if (this.generating) return
-      if (this.receiveTargetChosen &&
+      if (this.dynamicAddressRegular &&
           this.selectedPosDevice?.posid === device?.posid &&
           this.selectedPosMerchant?.id === merchant?.id) return
 
-      const wasTargetChosen = this.receiveTargetChosen
+      const hadActiveTarget = Boolean(this.dynamicAddressRegular)
 
       this.selectedPosDevice = device
       this.selectedPosMerchant = device ? merchant : null
@@ -558,9 +494,8 @@ export default {
       this.generating = true
       this.dynamicAddress = ''
       this.dynamicAddressRegular = ''
-      this.receiveTargetChosen = true
 
-      if (wasTargetChosen) {
+      if (hadActiveTarget) {
         try { this.$disconnect() } catch (error) { console.error(error) }
         delete this?.$options?.sockets
       }
@@ -1339,18 +1274,14 @@ export default {
   async mounted () {
     const vm = this
 
-    // Fetch merchant POS devices first — if merchants with POS exist,
-    // force the user to pick a receive target before anything else renders
+    // Personal wallet is the default receive target; a dropdown lets the user
+    // switch to a merchant POS device. Fetching POS options must not delay the
+    // personal address, so it runs without blocking.
     if (vm.walletType === 'bch' && !vm.isChipnet && vm.asset?.id === 'bch') {
-      await vm.fetchMerchantPosOptions()
-      if (vm.merchantPosOptions.length > 0) {
-        vm.isInitializing = false
-        vm.generating = false
-        return // Gate is shown; user picks target in selectPosReceiveTarget
-      }
+      vm.fetchMerchantPosOptions()
     }
 
-    // Generate the dynamic address first (this handles balance check and subscription)
+    // Generate the dynamic address (this handles balance check and subscription)
     await vm.refreshDynamicAddress()
     
     // Mark initialization as complete so watchers can trigger
@@ -1496,19 +1427,5 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.target-selection-gate {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100vh - 120px);
-  padding: 16px;
-  overflow-y: auto;
-}
-.target-option-card {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.target-option-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 </style>

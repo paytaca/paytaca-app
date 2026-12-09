@@ -513,8 +513,6 @@ const phrases = {
       SetReceiveAmount: "Set Receive Amount",
       ReceiveAmount: "Receive amount",
       ReceiveFor: "Receive for",
-      PersonalReceiveDesc: "Receive to your personal wallet address",
-      PosReceiveDesc: "Receive to this POS device address",
       SpendAmount: "Spend amount",
       PaymentNotYetAcknowledged: "Payment not yet acknowledged by payment server. Make sure to check with recipient if it went through.",
       LightMode: "Light Mode",
