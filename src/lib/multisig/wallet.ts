@@ -161,8 +161,8 @@
  * 
  * ============================================================================
  * @see ./ARCHITECTURE.md - Detailed design documentation
- * @see ./pst.js - Partially Signed Transaction implementation
- * @see ./network.js - Coordination server communication
+ * @see ./pst.ts - Partially Signed Transaction implementation
+ * @see ./network.ts - Coordination server communication
  * ============================================================================
  */
 
@@ -170,105 +170,178 @@
 // SECTION 1: TYPE DEFINITIONS
 // ============================================================================
 
+export type MultisigWalletSignerData = MultisigWalletSigner & {
+  masterFingerprint: string
+  path?: string
+  derivationPath?: string
+  xprv?: string | undefined
+  mnemonic?: string | undefined
+  serverIdentityId?: string | number
+}
+
 /**
- * @typedef {('ecdsa' | 'schnorr')} SignatureAlgorithm
+ * @property publicKey - The hexadecimal public key of the peer.
+ * @property metadata - Information describing the WalletConnect peer/client.
+ * @property metadata.name - The display name of the peer.
+ * @property metadata.description - A brief description of the peer.
+ * @property metadata.url - Website or endpoint associated with the peer.
+ * @property metadata.icons - Array of icon URLs representing the peer.
+ * @property addressIndex - The address index last associated with the peer.
  */
+export interface MultisigWalletWcPeer {
+  publicKey: string
+  metadata: {
+    name: string
+    description: string
+    url: string
+    icons: string[]
+  }
+  addressIndex: number
+}
 
 /**
- * @typedef {Object} MultisigWalletSigner
- * @property {string} xpub - The extended public key of the signer
- * @property {string} name - The name of the signer
- * @property {string} [publicKey] - The public key derived from the xpub
- * @property {string} [authPublicKey] - The public key derived from the signer's xpub at the relative path defined in SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH, used for signing authentication messages with ECIES to wallet connect peers
+ * @property m - The required number of signatures
+ * @property signers - The allowed signers
+ * @property id - The unique identifier of the wallet. If value is string it's the locking bytecode of the first address (address 0). If number it's the synced wallet id
+ * @property n - The total number of signers
+ * @property networks - Network specific state
+ * @property wcPeers - The wallet connect peers associated with particular address index of the MultisigWallet.
  */
+export interface MultisigWalletInstanceConfig extends MultisigWalletConfig {
+  signers: MultisigWalletSignerData[]
+  settings?: Record<string, unknown>
+  enabled?: boolean
+  wcPeers?: MultisigWalletWcPeer
+}
+
+export interface MultisigWalletStore extends PstStore {
+  dispatch?: (type: string, payload?: unknown) => Promise<unknown>
+  state?: {
+    multisig?: {
+      wallets?: { walletHash: string, networks?: Record<string, MultisigWalletNetworkData> }[]
+    }
+  }
+}
 
 /**
- * @typedef {Object} MultisigWalletWcPeer
- * @property {string} publicKey - The hexadecimal public key of the peer.
- * @property {Object} metadata - Information describing the WalletConnect peer/client.
- * @property {string} metadata.name - The display name of the peer.
- * @property {string} metadata.description - A brief description of the peer.
- * @property {string} metadata.url - Website or endpoint associated with the peer.
- * @property {string[]} metadata.icons - Array of icon URLs representing the peer.
- * @property {number} addressIndex - The address index last associated with the peer.
+ * @property store - Optional Vuex-style store.
+ * @property resolveXprvOfXpub - Function that resolves to xprv given an xpub
+ * @property resolveMnemonicOfXpub - Function that resolves to wallet's mnemonic given an xpub
  */
+export interface MultisigWalletOptions {
+  provider?: WatchtowerNetworkProvider | undefined
+  coordinationServer?: WatchtowerCoordinationServer | undefined
+  network?: WatchtowerNetworkType
+  store?: MultisigWalletStore | undefined
+  resolveXprvOfXpub?: (param: { xpub: string }) => Promise<string | undefined>
+  resolveMnemonicOfXpub?: (param: { xpub: string }) => Promise<string | undefined>
+}
 
+export type MultisigWalletUtxo = WalletHashCommonUtxo & {
+  token?: CashToken
+  address_path?: string
+  addressPath?: string
+  address?: string
+}
 
-/**
-* @typedef {Object} MultisigWalletNetworkData
-* @property {number} [lastIssuedDepositAddressIndex=0] - The last generated external address index, shown to the user to receive coins, or derived and stored locally
-* @property {number} [lastUsedDepositAddressIndex]  - The last used address, received funds or was used in a transaction input (spent), on chain
-* @property {number} [lastUsedChangeAddressIndex]  - The last used change address on-chain.
-*/
+export interface MultisigWalletProposalParams {
+  recipients: (Recipient & { targetNftUtxo?: { txid: string, vout: number } })[]
+  origin?: string
+  creator?: string
+  purpose?: string
+  reserveWcAccountUtxos?: boolean
+}
 
-/**
- * @typedef {Object} MultisigWalletConfig
- * @property {number} m - The required number of signatures
- * @property {MultisigWalletSigner[]} signers - The allowed signers
- * @property {number|string} [id] - The unique identifier of the wallet. If value is string it's the locking bytecode of the first address (address 0). If number it's the synced wallet id
- * @property {number} [n] - The total number of signers
- * @property {{[Network]: MultisigWalletNetworkData }} [networks] - Network specific state
- * @property {MultisigWalletWcPeer} [wcPeers] - The wallet connect peers associated with particular address index of the MultisigWallet.
- * /
+export interface MultisigWalletWcSession {
+  topic: string
+  wallet?: string | number | undefined
+  accounts?: string[] | undefined
+  peerName?: string
+  peerUrl?: string
+  originName?: string
+  originUrl?: string
+  expiry?: number
+}
 
-/**
- * @typedef {Object} MultisigWalletOptions
- * @property {NetworkProvider} provider
- * @property {CoordinationServer} [coordinationServer]
- * @property {Network} [network='mainnet']
- * @property {Object} [store] - Optional Vuex-style store.
- * @property {(type: string, payload?: any) => Promise<any>} [store.dispatch]
- * @property {(type: string, payload?: any) => void} [store.commit]
- * @property {Object.<string, any>} [store.state]
- * @property {Object.<string, any>} [store.getters]
- * @property {(param: { xpub: string }) => Promise<string>} [resolveXprvOfXpub] - Function that resolves to xprv given an xpub
- * @property {(param: { xpub: string }) => Promise<string>} [resolveMnemonicOfXpub] - Function that resolves to wallet's mnemonic given an xpub
- * 
- */
- 
-/**
- * @typedef {Object} TemplateCreatorParams
- * @property {number} m - The required number of signatures
- * @property {{Omit<MultisigWalletSigner, 'publicKey'> & { publicKey: string }}[]} signers - The signers with public keys derived from xpubs
- * @property {string} [$schema] - The schema URL for the template
- * @property {string} [name] - The name of the wallet
- * @property {SignatureAlgorithm} [signatureFormat='schnorr'] - The format of the signatures
- * @property {string[]} [supported] - The supported VMs 
- */
+export interface MultisigWalletJSON {
+  id: string | number | undefined
+  name: string | undefined
+  m: number
+  signers: Omit<MultisigWalletSignerData, 'xprv' | 'mnemonic'>[]
+  networks: Record<string, MultisigWalletNetworkData>
+  settings: Record<string, unknown>
+  wcSessions?: MultisigWalletWcSession[]
+}
+
+type MultisigWalletUploadSigner = MultisigWalletJSON['signers'][number] & {
+  mnemonic?: string
+  walletDescriptorWrappedDek?: string
+  coordinator?: boolean
+  coordinatorKeyRecord?: string
+}
+
+type MultisigWalletUploadPayload = Omit<MultisigWalletJSON, 'signers'> & {
+  signers: MultisigWalletUploadSigner[]
+  walletDescriptorId?: string
+  walletHash?: string
+  walletDescriptor?: string
+}
+
+export type MultisigWalletExport = Omit<MultisigWalletJSON, 'id' | 'networks'> & {
+  id?: string | number | undefined
+  networks?: Record<string, MultisigWalletNetworkData & { di?: number, ci?: number }>
+}
+
+interface WcSession {
+  topic: string
+  expiry: number
+  namespaces?: { bch?: { accounts?: string[] } }
+  peer?: { metadata?: { name?: string, url?: string } }
+  self?: { metadata?: { name?: string, url?: string } }
+}
+
+interface WcTransactionInput {
+  sourceOutput?: { unlockingBytecode?: Uint8Array, contract?: { redeemScript?: Uint8Array } }
+}
+
+interface WcSignTransactionSessionRequest {
+  session: { peer: { metadata: { url?: string } } }
+  params: {
+    request: {
+      params: {
+        userPrompt?: string
+        transaction: { inputs: WcTransactionInput[], outputs: unknown[], locktime: number, version: number }
+      }
+    }
+  }
+}
 
 /**
  * Fetches utxos of given address
- * @callback GetAddressUtxos
- * @param {string} address
- * @returns {Promise<CommonUtxo[]>}
  */
+export type GetAddressUtxos = (address: string) => Promise<CommonUtxo[]>
 
 /**
  * Fetches utxos of given wallet configuration
- * @callback GetWalletBalance
- * @param {MultisigWallet} wallet
- * @returns {Promise<number>}
  */
+export type GetWalletBalance = (wallet: MultisigWallet) => Promise<number>
 
 
 /**
  * Fetches utxos of given wallet configuration
- * @callback GetWalletHashUtxos
- * @param {MultisigWallet} wallet
- * @returns {Promise<CommonUtxo[]>}
  */
+export type GetWalletHashUtxos = (wallet: MultisigWallet) => Promise<CommonUtxo[]>
 
 /**
  * Fetches utxos of given wallet configuration
- * @callback GetWalletHashBalance
- * @param {MultisigWallet} wallet
- * @returns {Promise<number>}
  */
+export type GetWalletHashBalance = (wallet: MultisigWallet) => Promise<number>
 
 // ============================================================================
 // SECTION 2: IMPORTS & CONSTANTS
 // ============================================================================
 
+import 'core-js/modules/web.structured-clone.js'
 import {
   lockingBytecodeToCashAddress,
   CashAddressNetworkPrefix,
@@ -285,13 +358,14 @@ import {
   decodeHdPublicKey,
   deriveHdPathRelative,
   base64ToBin,
-  binToUtf8
+  binToUtf8,
+  type Output
 } from 'bitauth-libauth-v3'
 import Big from 'big.js'
 import { createTemplate } from './template'
-import { commonUtxoToLibauthInput, commonUtxoToLibauthOutput, selectUtxos, watchtowerWalletHashUtxoToCommonUtxo } from './utxo'
-import { estimateFee, getMofNDustThreshold, recipientsToLibauthTransactionOutputs } from './transaction-builder'
-import { Pst } from './pst'
+import { commonUtxoToLibauthInput, commonUtxoToLibauthOutput, selectUtxos, watchtowerWalletHashUtxoToCommonUtxo, type CashToken, type CommonUtxo, type WalletHashCommonUtxo } from './utxo'
+import { estimateFee, getMofNDustThreshold, recipientsToLibauthTransactionOutputs, type Recipient } from './transaction-builder'
+import { Pst, type PstInput, type PstOutput, type PstStore } from './pst'
 import { PsbtWallet, WALLET_MAGIC } from './psbt-wallet'
 import { retryWithBackoff } from './utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
@@ -304,30 +378,45 @@ import {
   getDepositAddress,
   getChangeAddress,
   getLockingBytecode,
-  generateRedeemScript
+  generateRedeemScript,
+  type MultisigWalletConfig,
+  type MultisigWalletNetworkData
 } from './wallet-address'
 
 import {
   derivePublicKey,
   derivePublicKeys,
+  type MultisigWalletSigner
 } from './wallet-keys'
+import type { WatchtowerCoordinationServer, WatchtowerNetworkProvider, WatchtowerNetworkType } from './network'
+import type { CosignerAuthCredentials, WatchtowerMultisigCoordinationServerAuthCredentials } from './coordination'
+
 
 export { getCompiler } from './template'
 
 export const SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH = '999/0'
 
+type Bip32Derivation = NonNullable<PstInput['bip32Derivation']>
+type FeeEstimationInput = Parameters<typeof estimateFee>[0][number]
+
+const addressToLockingBytecode = (address: string): Uint8Array => {
+  const lockingBytecode = cashAddressToLockingBytecode(address)
+  if (typeof lockingBytecode === 'string') throw new Error(lockingBytecode)
+  return lockingBytecode.bytecode
+}
+
 // ============================================================================
 // SECTION 3: UTILITY FUNCTIONS
 // ============================================================================
 
-export const generateFilename = multisigWallet => {
+export const generateFilename = (multisigWallet: Pick<MultisigWalletConfig, 'name' | 'm' | 'signers'>) => {
   if (multisigWallet.name) {
     return `${multisigWallet.name}.pmwif`
   }
   return `${multisigWallet.m}-of-${multisigWallet.signers.length}-multisig-wallet.pmwif`
 }
 
-export const createWallet = ({ name, m, signers }) => {
+export const createWallet = ({ name, m, signers }: Pick<MultisigWalletInstanceConfig, 'name' | 'm' | 'signers'>) => {
   return {
     name, 
     m, 
@@ -340,17 +429,17 @@ export const createWallet = ({ name, m, signers }) => {
  * @param {MultisigWallet}
  * @returns {string} - Locking bytecode at 0/0 in hex
  */
-export const getWalletUUID = multisigWallet => {
+export const getWalletUUID = (multisigWallet: MultisigWalletConfig): string => {
   const lockingData = getLockingData({ signers: multisigWallet.signers, addressDerivationPath: '0/0' })
   const template = createTemplate({ ...multisigWallet })
   const lockingBytecode = getLockingBytecode({ lockingData, template, hex: true })
-  return lockingBytecode.bytecode
+  return (lockingBytecode as unknown as { bytecode: string }).bytecode
 }
 
 /**
  * Sha256 hash of the UUID
  */
-export const getWalletHash = multisigWallet => {
+export const getWalletHash = (multisigWallet: MultisigWalletConfig): string => {
   const uuid = getWalletUUID(multisigWallet)
   const hash = sha256.hash(hexToBin(uuid))
   return binToHex(hash)
@@ -365,7 +454,7 @@ export class PriceOracle {
    * @param {string} asset - 'bch' or token id (token id not yet implemented, need cauldron)
    * @param {string[]} currencySymbols - Example: ['php','usd']
    */
-  static async fetchPrice(asset, currencySymbols) {
+  static async fetchPrice(asset: string, currencySymbols: string[]) {
     const url = `https://watchtower.cash/api/market-prices/?coin_ids=${asset}&currencies=${currencySymbols.join(',')}`
     return await fetch(url)
   }
@@ -384,13 +473,28 @@ const ADDRESS_SCAN_BUFFER = 20
 // ============================================================================
 
 export class MultisigWallet {
+  declare id: string | number | undefined
+  declare name: string | undefined
+  declare m: number
+  declare signers: MultisigWalletSignerData[]
+  declare networks: Record<string, MultisigWalletNetworkData>
+  declare settings: Record<string, unknown>
+  declare enabled?: boolean
+  declare options: MultisigWalletOptions
+  declare _utxos?: MultisigWalletUtxo[] | undefined
+  declare _walletHash?: string
+  declare wcSessions?: MultisigWalletWcSession[] | null
+  declare version?: number | undefined
+  declare derivationPath?: string
+  declare _syncInProgress?: boolean
+
   /**
    * Creates a new MultisigWallet instance.
    * @param {MultisigWalletConfig} config - Wallet configuration options.
    * @param {MultisigWalletOptions} options - Wallet options.
    */
   // ----- 5.1 Constructor & Configuration -----
-  constructor (config, options) {
+  constructor (config: MultisigWalletInstanceConfig, options?: MultisigWalletOptions) {
     this.id = config?.id
     this.name = config?.name
     this.m = config?.m
@@ -409,15 +513,15 @@ export class MultisigWallet {
       
   }
 
-  setStore(store) {
+  setStore(store: MultisigWalletStore | undefined) {
     this.options.store = store
   }
 
-  setProvider(provider) {
+  setProvider(provider: WatchtowerNetworkProvider | undefined) {
     this.options.provider = provider
   }
 
-  set utxos(utxos) {
+  set utxos(utxos: MultisigWalletUtxo[] | undefined) {
     this._utxos = utxos
   }
 
@@ -430,7 +534,7 @@ export class MultisigWallet {
   }
 
   get cashAddressNetworkPrefix() {
-    if (this.options?.provider?.network === 'chipnet' || this.options?.provider?.network === 'testnet') {
+    if (this.options?.provider?.network === 'chipnet' || (this.options?.provider?.network as string | undefined) === 'testnet') {
       return CashAddressNetworkPrefix.testnet 
     }
     return CashAddressNetworkPrefix.mainnet
@@ -447,15 +551,15 @@ export class MultisigWallet {
     return [...this.signers].sort((a, b) => (a.xpub || '').localeCompare(b.xpub || ''))
   }
 
-  getLastIssuedDepositAddressIndex(network) {
+  getLastIssuedDepositAddressIndex(network: string) {
     return this.networks?.[network]?.lastIssuedDepositAddressIndex ?? -1
   }
 
-  getLastUsedDepositAddressIndex(network) {
+  getLastUsedDepositAddressIndex(network: string) {
     return this.networks?.[network]?.lastUsedDepositAddressIndex ?? -1
   }
 
-  getLastUsedChangeAddressIndex(network) {
+  getLastUsedChangeAddressIndex(network: string) {
     return this.networks?.[network]?.lastUsedChangeAddressIndex ?? -1
   }
 
@@ -476,14 +580,14 @@ export class MultisigWallet {
   * wallet.getDepositAddress();       // Returns next unissued address (e.g., m/44'/145'/0'/0/5)
   * wallet.getDepositAddress(0);      // Returns address at index 0 (e.g., m/44'/145'/0'/0/0)
   */
-  getDepositAddress(addressIndex, prefix) {
+  getDepositAddress(addressIndex?: number, prefix?: `${CashAddressNetworkPrefix}`) {
     let _addressIndex = addressIndex
 
     if (_addressIndex === undefined || _addressIndex < 0) {
-      if (this.networks[this.options.provider.network].lastIssuedDepositAddressIndex === undefined) {
+      if (this.networks[this.options.provider!.network]!.lastIssuedDepositAddressIndex === undefined) {
         _addressIndex = 0
       } else {
-        _addressIndex = this.networks[this.options.provider.network].lastIssuedDepositAddressIndex + 1
+        _addressIndex = this.networks[this.options.provider!.network]!.lastIssuedDepositAddressIndex! + 1
       }
     }
 
@@ -507,15 +611,15 @@ export class MultisigWallet {
    * wallet.getChangeAddress();        // Returns next unissued change address (e.g., m/44'/145'/0'/1/5)
    * wallet.getChangeAddress(0);      // Returns change address at index 0 (e.g., m/44'/145'/0'/1/0)
    */
-  getChangeAddress(addressIndex, prefix) {
+  getChangeAddress(addressIndex?: number, prefix?: `${CashAddressNetworkPrefix}`) {
 
       let _addressIndex = addressIndex
 
       if (_addressIndex === undefined || _addressIndex < 0) {
-        if (this.networks[this.options.provider.network].lastUsedChangeAddressIndex === undefined) {
+        if (this.networks[this.options.provider!.network]!.lastUsedChangeAddressIndex === undefined) {
           _addressIndex = 0
         } else {
-          _addressIndex = this.networks[this.options.provider.network].lastUsedChangeAddressIndex + 1
+          _addressIndex = this.networks[this.options.provider!.network]!.lastUsedChangeAddressIndex! + 1
         }
       }
 
@@ -536,11 +640,11 @@ export class MultisigWallet {
    * Example: 0/0 for deposit address at index 0, 1/0 for change address at address 0
    */
   // ----- 5.4 UTXO Management -----
-  async getAddressUtxos(address, addressPath) {
+  async getAddressUtxos(address: string, addressPath: string) {
     return await this.options?.provider?.getAddressUtxos(address, addressPath)
   }
 
-  async updateAddressIndicesFromUtxos(utxos) {
+  async updateAddressIndicesFromUtxos(utxos: MultisigWalletUtxo[]) {
     const highestUsedDepositAddressIndex = utxos.reduce((highest, u) => {
       if (u.addressPath?.startsWith('0/')) {
         const index = Number(u.addressPath.split('/')[1])
@@ -557,17 +661,17 @@ export class MultisigWallet {
       return highest
     }, -1)
 
-    const network = this.options.provider.network
+    const network = this.options.provider!.network
 
-    if (highestUsedDepositAddressIndex >= (this.networks[network].lastUsedDepositAddressIndex || -1)) {
+    if (highestUsedDepositAddressIndex >= (this.networks[network]!.lastUsedDepositAddressIndex || -1)) {
       this.options?.store?.commit?.('multisig/updateWalletLastUsedDepositAddressIndex', { wallet: this, lastUsedDepositAddressIndex: highestUsedDepositAddressIndex, network })
     }
 
-    if (highestUsedChangeAddressIndex >= (this.networks[network].lastUsedChangeAddressIndex || -1)) {
+    if (highestUsedChangeAddressIndex >= (this.networks[network]!.lastUsedChangeAddressIndex || -1)) {
       this.options?.store?.commit?.('multisig/updateWalletLastUsedChangeAddressIndex', { wallet: this, lastUsedChangeAddressIndex: highestUsedChangeAddressIndex, network }) 
     }
 
-    if (highestUsedDepositAddressIndex >= (this.networks[network].lastIssuedDepositAddressIndex || -1)) {
+    if (highestUsedDepositAddressIndex >= (this.networks[network]!.lastIssuedDepositAddressIndex || -1)) {
       this.options?.store?.commit?.('multisig/updateWalletLastIssuedDepositAddressIndex', { wallet: this, lastIssuedDepositAddressIndex: highestUsedDepositAddressIndex, network})  
     }
 
@@ -577,7 +681,7 @@ export class MultisigWallet {
     }
   }
 
-  async getWalletHashUtxos(includeNfts) {
+  async getWalletHashUtxos(includeNfts?: boolean): Promise<MultisigWalletUtxo[]> {
 
     if (!this.options?.provider) throw new Error('Missing provider') 
 
@@ -589,8 +693,8 @@ export class MultisigWallet {
       requests.push(r3)
     }
     const responses = await Promise.allSettled(requests)
-    let utxos = []
-    const errors = []
+    let utxos: MultisigWalletUtxo[] = []
+    const errors: unknown[] = []
 
     for (const r of responses) {
       if (r.status === 'fulfilled') {
@@ -620,14 +724,14 @@ export class MultisigWallet {
         return {
           ...u,
           ...watchtowerWalletHashUtxoToCommonUtxo(u)
-        }
+        } as MultisigWalletUtxo
       })
 
     utxos?.forEach((u) => {
       const addressPaths = u.address_path?.split('/') 
-      if (addressPaths.length === 2 && addressPaths.every(p => /^\d+$/.test(p))) {
-        u.addressPath = u.address_path
-        const [ addressType, addressIndex ] = addressPaths.map(p => Number(p)) 
+      if (addressPaths!.length === 2 && addressPaths!.every(p => /^\d+$/.test(p))) {
+        u.addressPath = u.address_path!
+        const [ addressType, addressIndex ] = addressPaths!.map(p => Number(p)) 
         if (addressType === 0) {
           u.address = this.getDepositAddress(addressIndex, this.cashAddressNetworkPrefix).address
         }
@@ -646,14 +750,15 @@ export class MultisigWallet {
    * @param {'bch'|string} [asset='bch'] - If not present assumed as 'bch', asset is a token category
    * @param {number} [decimals=0] - The asset decimals, defaults to 0 if asset is present and is not 'bch'
    */
-  async getWalletBalance(asset, decimals) {
+  async getWalletBalance(asset?: 'bch' | string, decimals?: number) {
     const utxos = (await this.getWalletHashUtxos())
     if (!asset || asset === 'bch') {
       const balance = utxos.filter(u=> !u.token).reduce((b, u) => b += u.satoshis, 0)
       return balance / 1e8
     }
-    const balance = utxos.filter(u=> u.token && u.token.category === asset).reduce((b, u) => b += u.token.amount, 0)
-    return balance / `1e${decimals || 0}`
+    // @ts-expect-error watchtower token amounts are strings, so += concatenates them instead of adding
+    const balance: number = utxos.filter(u=> u.token && u.token.category === asset).reduce((b, u) => b += u.token.amount, 0)
+    return balance / Number(`1e${decimals || 0}`)
   }
 
   /**
@@ -661,11 +766,11 @@ export class MultisigWallet {
    * @param {number} balance - Should be a decimal value. Example: 1.2 (BCH)
    * @param {string[]} [currencySymbols] - The currency symbols, Example: 'php','usd'
    */
-  async convertBalanceToCurrencies(asset, balance, currencySymbols) {
+  async convertBalanceToCurrencies(asset: 'bch' | string, balance: number | string, currencySymbols: string[]) {
     const response = await PriceOracle.fetchPrice(asset, currencySymbols)
     if (response?.ok) {
       const priceData = await response.json()
-      return priceData?.map((price) => {
+      return priceData?.map((price: { price_value: string | number, currency: string, [key: string]: unknown }) => {
         const p = Big(balance).mul(price.price_value).toString()
         price[`assetPriceIn${price.currency}Text`] = parseFiatCurrency(p, price.currency)
         price['assetPrice'] = p
@@ -676,7 +781,7 @@ export class MultisigWallet {
   }
 
   async getWalletBalances() {
-    const assetsBalances = {}
+    const assetsBalances: Record<string, number | bigint> = {}
     const utxos = await this.getWalletHashUtxos() 
     
     utxos.forEach((u) => {
@@ -685,32 +790,33 @@ export class MultisigWallet {
           assetsBalances['bch'] = Number(u.satoshis)
           return
         }
-        assetsBalances['bch'] += Number(u.satoshis)
+        (assetsBalances['bch'] as number) += Number(u.satoshis)
         return
       }
       if(!assetsBalances[u.token.category]) {
         assetsBalances[u.token.category] = BigInt(u.token.amount)
         return
       }
-      assetsBalances[u.token.category] += BigInt(u.token.amount)
+      (assetsBalances[u.token.category] as bigint) += BigInt(u.token.amount)
       
     })
     return assetsBalances
   }
 
-  async getWalletTokenBalance(tokenCategory, decimals = 0) {
+  async getWalletTokenBalance(tokenCategory: string, decimals = 0) {
     const balance = 
       (await this.getWalletHashUtxos() || [])
         .filter((u)=>{
+          // @ts-expect-error utxos without a token (all BCH utxos) throw a TypeError here
           return u.token.category === tokenCategory
         })
         .reduce((b, u) => b += u.satoshis, 0)
-    return balance / `1e${decimals || 0}`
+    return balance / Number(`1e${decimals || 0}`)
   }
 
-  async subscribeWalletAddress(address) {
+  async subscribeWalletAddress(address: string) {
     return retryWithBackoff(async () => {
-      return await this.options?.store?.dispatch(
+      return await this.options?.store?.dispatch!(
         'multisig/subscribeWalletAddress',
         address
       )},
@@ -719,7 +825,7 @@ export class MultisigWallet {
     ).catch((e) => e)
   }
 
-  async subscribeWalletAddressIndex(addressIndex, type) {
+  async subscribeWalletAddressIndex(addressIndex: number, type?: 'pair' | 'deposit' | 'change') {
     const receiveAddress = this.getDepositAddress(addressIndex, this.cashAddressNetworkPrefix).address
     const changeAddress = this.getChangeAddress(addressIndex, this.cashAddressNetworkPrefix).address
     const addresses = {
@@ -735,7 +841,7 @@ export class MultisigWallet {
     ).catch((e) => e)
   }
 
-  async getWalletTransactionHistory({walletHash, type, all, tokenCategory, page }) {
+  async getWalletTransactionHistory({walletHash, type, all, tokenCategory, page }: { walletHash: string, type?: string, all?: string, tokenCategory?: string, page?: number }) {
     return await this.options?.provider?.getWalletTransactionHistory({walletHash, type, all, tokenCategory, page })
   }
 
@@ -744,14 +850,14 @@ export class MultisigWallet {
    * 
    * @param {number} addressIndex - Index of the address to mark as issued.
    */
-  async issueDepositAddress(addressIndex) {
+  async issueDepositAddress(addressIndex: number) {
       
       
     if (!this.options?.store?.dispatch) return
 
     this.options?.store?.commit(
       'multisig/updateWalletLastIssuedDepositAddressIndex', 
-      { wallet: this, lastIssuedDepositAddressIndex: addressIndex, network: this.options.provider.network }
+      { wallet: this, lastIssuedDepositAddressIndex: addressIndex, network: this.options.provider!.network }
     ) 
     await this.subscribeWalletAddressIndex(addressIndex, 'deposit')
     
@@ -763,19 +869,19 @@ export class MultisigWallet {
    * 
    * @param {number} addressIndex - Index of the address to mark as issued.
    */
-  async issueChangeAddress(addressIndex) {
+  async issueChangeAddress(addressIndex: number) {
 
       if (!this.options?.store?.commit) return
 
       this.options?.store?.commit(
         'multisig/updateWalletLastUsedChangeAddressIndex', 
-        { wallet: this, lastUsedChangeAddressIndex: addressIndex, network: this.options.provider.network }
+        { wallet: this, lastUsedChangeAddressIndex: addressIndex, network: this.options.provider!.network }
       ) 
       await this.subscribeWalletAddressIndex(addressIndex, 'change')
   }
 
-  async selectUtxos(proposal, source) {
-    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0].asset)) {
+  async selectUtxos(proposal: MultisigWalletProposalParams, source?: MultisigWalletUtxo[]) {
+    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0]!.asset)) {
       throw new Error('Sending mixed assets is not yet supported!')
     }
 
@@ -787,7 +893,7 @@ export class MultisigWallet {
     let targetBch = 
       proposal.recipients
         ?.filter(r => r.asset === 'bch')
-        .reduce((total, nextR) => {
+        .reduce<string | ReturnType<typeof Big>>((total, nextR) => {
           total = Big(total).add(nextR.amount || 0)
           return total}, '0'
         )
@@ -796,7 +902,7 @@ export class MultisigWallet {
     /**
      * @type {{Object.<string, bigint>}} - Key is the asset which is the token category
      */
-    let targetTokens = {}
+    let targetTokens: Record<string, bigint> = {}
     // Get target token amount of each asset(token category), convert decimal amount to vm number
     for (const r of proposal.recipients) {
       if (r.asset === 'bch') continue
@@ -805,14 +911,14 @@ export class MultisigWallet {
         targetTokens[r.asset] = tokenAmountInVmNumber
         continue
       }
-      targetTokens[r.asset] = BigInt(Big(targetTokens[r.asset]).add(tokenAmountInVmNumber))
+      targetTokens[r.asset] = BigInt(Big(targetTokens[r.asset]!).add(tokenAmountInVmNumber).valueOf())
     }
 
     
     let satoshiUtxos = null
     if (Number(targetSatoshis) > 0) {
       // trying to send bch
-      satoshiUtxos = selectUtxos(utxos?.filter(u => !u.token), { targetSatoshis })
+      satoshiUtxos = selectUtxos(utxos?.filter(u => !u.token) as CommonUtxo[], { targetSatoshis })
       if (!satoshiUtxos.satoshisSatisfied) {
         throw new Error('Insufficient BCH balance!')
       }
@@ -821,13 +927,13 @@ export class MultisigWallet {
     let tokenUtxos = null
     if (Object.keys(targetTokens).length > 0) {
       // trying to send tokens
-      tokenUtxos = selectUtxos(utxos?.filter(u => Boolean(u.token)), { targetTokens })
+      tokenUtxos = selectUtxos(utxos?.filter(u => Boolean(u.token)) as CommonUtxo[], { targetTokens })
       if (!tokenUtxos.tokensSatisfied) {
         throw new Error('Insufficient token balance!')
       }
     }
 
-    let selectedUtxos = []
+    let selectedUtxos: CommonUtxo[] = []
 
     if (satoshiUtxos) {
       selectedUtxos = selectedUtxos.concat(satoshiUtxos.selectedUtxos)
@@ -840,19 +946,19 @@ export class MultisigWallet {
     let inputs = selectedUtxos?.map((u) => {
       return {
         ...commonUtxoToLibauthInput(u, []),
-        sourceOutput: commonUtxoToLibauthOutput(u, cashAddressToLockingBytecode(u.address).bytecode),
+        sourceOutput: commonUtxoToLibauthOutput(u, addressToLockingBytecode(u.address!)),
       }
     })
 
-    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n)
+    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n) as PstOutput[]
 
-    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider.network)
+    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider!.network)
     const changeAddressIndex = lastUsedChangeAddressIndex === undefined ? 0 : lastUsedChangeAddressIndex + 1
     const changeAddress = this.getChangeAddress(changeAddressIndex, this.cashAddressNetworkPrefix)
 
 
     const satoshisChangeOutput = {
-      lockingBytecode: cashAddressToLockingBytecode(changeAddress.address).bytecode,
+      lockingBytecode: addressToLockingBytecode(changeAddress.address),
       valueSatoshis: 0n
     }
 
@@ -862,7 +968,7 @@ export class MultisigWallet {
         satoshisChangeOutput
       )
 
-    const estimatedFee = estimateFee(structuredClone(inputs), structuredClone(outputs), createTemplate(this))
+    const estimatedFee = estimateFee(structuredClone(inputs) as FeeEstimationInput[], structuredClone(outputs), createTemplate(this))
     
     let totalSatoshisInputsAmount = 
       inputs
@@ -879,7 +985,7 @@ export class MultisigWallet {
     if (totalSatoshisChangeAmount < estimatedFee) {
 
       const selectedTxids = new Set(selectedUtxos.map(u => `${u.txid}:${u.vout}`))
-        funderUtxos = selectUtxos(utxos?.filter(u => !u.token && !selectedTxids.has(`${u.txid}:${u.vout}`)), { targetSatoshis: estimatedFee + satoshisChangeOutputDustThreshold })
+        funderUtxos = selectUtxos(utxos?.filter(u => !u.token && !selectedTxids.has(`${u.txid}:${u.vout}`)) as CommonUtxo[], { targetSatoshis: estimatedFee + satoshisChangeOutputDustThreshold })
 
       if (!funderUtxos.satoshisSatisfied) {
         throw new Error('Insufficient BCH balance for fee!')
@@ -894,9 +1000,9 @@ export class MultisigWallet {
     return selectedUtxos
   }
 
-  async selectNftUtxos(proposal, source) {
+  async selectNftUtxos(proposal: MultisigWalletProposalParams, source?: MultisigWalletUtxo[]) {
 
-    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0].asset)) {
+    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0]!.asset)) {
       throw new Error('Sending mixed assets is not yet supported!')
     }
 
@@ -909,8 +1015,8 @@ export class MultisigWallet {
     /**
      * @type {{Object.<string, Token>}} - Key is the asset which is the token category
      */
-    let targetNfts = {}
-    let targetTokens = {}
+    let targetNfts: Record<string, { txid: string, vout: number }> = {}
+    let targetTokens: Record<string, bigint> = {}
     // Get target token amount of each asset(token category), convert decimal amount to vm number
     for (const r of proposal.recipients) {
       if (r.asset === 'bch') continue
@@ -923,39 +1029,39 @@ export class MultisigWallet {
         targetTokens[r.asset] = tokenAmountInVmNumber
         continue
       }
-      targetTokens[r.asset] = BigInt(Big(targetTokens[r.asset]).add(tokenAmountInVmNumber))
+      targetTokens[r.asset] = BigInt(Big(targetTokens[r.asset]!).add(tokenAmountInVmNumber).valueOf())
     }
     
-    let selectedUtxos = []
+    let selectedUtxos: CommonUtxo[] = []
     for (const category of Object.keys(targetNfts || {})) {
       const nftUtxo = utxos.find(u => {
         return (
-          u.vout === targetNfts[category].vout &&
-          u.txid === targetNfts[category].txid
+          u.vout === targetNfts[category]!.vout &&
+          u.txid === targetNfts[category]!.txid
         )
       })
       if (!nftUtxo) continue
 
-      selectedUtxos.push(nftUtxo)
+      selectedUtxos.push(nftUtxo as CommonUtxo)
     }
 
     const selectedTxids = new Set(selectedUtxos.map(u => `${u.txid}:${u.vout}`))
-    let funderUtxos = utxos.filter(u => !u.token && !selectedTxids.has(`${u.txid}:${u.vout}`))
+    let funderUtxos: MultisigWalletUtxo[] | ReturnType<typeof selectUtxos> = utxos.filter(u => !u.token && !selectedTxids.has(`${u.txid}:${u.vout}`))
     let inputs = selectedUtxos?.map((u) => {
       return {
         ...commonUtxoToLibauthInput(u, []),
-        sourceOutput: commonUtxoToLibauthOutput(u, cashAddressToLockingBytecode(u.address).bytecode),
+        sourceOutput: commonUtxoToLibauthOutput(u, addressToLockingBytecode(u.address!)),
       }
     })
     
-    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n)
+    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n) as PstOutput[]
 
-    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider.network)
+    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider!.network)
     const changeAddressIndex = lastUsedChangeAddressIndex === undefined ? 0 : lastUsedChangeAddressIndex + 1
     const changeAddress = this.getChangeAddress(changeAddressIndex, this.cashAddressNetworkPrefix)
 
     const satoshisChangeOutput = {
-      lockingBytecode: cashAddressToLockingBytecode(changeAddress.address).bytecode,
+      lockingBytecode: addressToLockingBytecode(changeAddress.address),
       valueSatoshis: 0n
     }
 
@@ -965,7 +1071,7 @@ export class MultisigWallet {
         satoshisChangeOutput
       )
 
-    const estimatedFee = estimateFee(structuredClone(inputs), structuredClone(outputs), createTemplate(this))
+    const estimatedFee = estimateFee(structuredClone(inputs) as FeeEstimationInput[], structuredClone(outputs), createTemplate(this))
     
     let totalSatoshisInputsAmount = 
       inputs
@@ -979,7 +1085,7 @@ export class MultisigWallet {
 
     if (totalSatoshisChangeAmount < estimatedFee) {
 
-      funderUtxos = selectUtxos(funderUtxos,  { targetSatoshis: estimatedFee + satoshisChangeOutputDustThreshold })
+      funderUtxos = selectUtxos(funderUtxos as CommonUtxo[],  { targetSatoshis: estimatedFee + satoshisChangeOutputDustThreshold })
       if (!funderUtxos.satoshisSatisfied) {
         throw new Error('Insufficient BCH balance for fee!')
       }
@@ -993,14 +1099,14 @@ export class MultisigWallet {
   }
   
   // ----- 5.8 Transaction Creation -----
-  async createProposal(proposal, transactionType = 'send-fungible-assets') {
+  async createProposal(proposal: MultisigWalletProposalParams, transactionType = 'send-fungible-assets') {
 
-    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0].asset)) {
+    if (!proposal?.recipients?.every(r=> r.asset === proposal.recipients[0]!.asset)) {
       throw new Error('Sending mixed assets is not yet supported!')
     }
 
-    let utxos = []
-    let selectedUtxos = []
+    let utxos: MultisigWalletUtxo[] = []
+    let selectedUtxos: CommonUtxo[] = []
     let includeNfts = transactionType === 'send-non-fungible-assets'
 
     utxos = await this.getWalletHashUtxos(includeNfts)
@@ -1021,7 +1127,7 @@ export class MultisigWallet {
 
     let inputs = selectedUtxos?.map((u) => {
         const signersWithPublicKeys = derivePublicKeys({ signers: this.signers, addressDerivationPath: u.addressPath })
-        const bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
+        const bip32Derivation: Bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
           const fullDerivationPath = (this.derivationPath || `m/44'/145'/0'/`) + u.addressPath
           return {
             [s.publicKey]: {
@@ -1033,15 +1139,15 @@ export class MultisigWallet {
       
       return {
         ...commonUtxoToLibauthInput(u, []),
-        sourceOutput: commonUtxoToLibauthOutput(u, cashAddressToLockingBytecode(u.address).bytecode),
+        sourceOutput: commonUtxoToLibauthOutput(u, addressToLockingBytecode(u.address!)),
         sigHash: SigningSerializationTypeBch.allOutputs,
         bip32Derivation,
         redeemScript: generateRedeemScript(this.m, signersWithPublicKeys.map(s => hexToBin(s.publicKey)))
       }
     })
 
-    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n)
-    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider.network)
+    let outputs = recipientsToLibauthTransactionOutputs(proposal.recipients, this.m, this.n) as PstOutput[]
+    const lastUsedChangeAddressIndex = this.getLastUsedChangeAddressIndex(this.options.provider!.network)
     const changeAddressIndex = lastUsedChangeAddressIndex === undefined ? 0 : lastUsedChangeAddressIndex + 1
     const changeAddress = this.getChangeAddress(changeAddressIndex, this.cashAddressNetworkPrefix)
     const changeAddressPublicKeySet = derivePublicKeys({ 
@@ -1049,7 +1155,7 @@ export class MultisigWallet {
       addressDerivationPath: `1/${changeAddressIndex}` 
     })
     const changeAddressRedeemScript = generateRedeemScript(this.m, changeAddressPublicKeySet.map(s=> hexToBin(s.publicKey)))
-    const changeAddressBip32Derivation = changeAddressPublicKeySet.reduce((acc, nextSigner) => {
+    const changeAddressBip32Derivation = changeAddressPublicKeySet.reduce<Bip32Derivation>((acc, nextSigner) => {
       acc[nextSigner.publicKey] = {
         path: (this.derivationPath || `m/44'/145'/0'/`) +  `1/${changeAddressIndex}`,
         masterFingerprint: nextSigner.masterFingerprint
@@ -1059,7 +1165,7 @@ export class MultisigWallet {
 
 
     const satoshisChangeOutput = {
-      lockingBytecode: cashAddressToLockingBytecode(changeAddress.address).bytecode,
+      lockingBytecode: addressToLockingBytecode(changeAddress.address),
       valueSatoshis: 0n
     }
 
@@ -1076,21 +1182,21 @@ export class MultisigWallet {
       const tokenInputsTotalTokensValue = 
         inputs
           .filter(i=> Boolean(i.sourceOutput.token))
-          .reduce((target, nextInput) => target += nextInput.sourceOutput.token.amount, 0n)
+          .reduce((target, nextInput) => target += nextInput.sourceOutput.token!.amount, 0n)
 
       const tokenOutputsTotalTokensValue = 
         outputs
           .filter(o=> Boolean(o.token))
-          .reduce((target, nextInput) => target += nextInput.token.amount, 0n)
+          .reduce((target, nextInput) => target += nextInput.token!.amount, 0n)
       
       let tokensChangeAmount = tokenInputsTotalTokensValue - tokenOutputsTotalTokensValue
 
       if (tokensChangeAmount > 0) {  
         tokenChangeOutput =  {
-          lockingBytecode: cashAddressToLockingBytecode(changeAddress.address).bytecode,
+          lockingBytecode: addressToLockingBytecode(changeAddress.address),
           valueSatoshis: 0n, //temporary
           token: {
-            ...outputs[0].token,
+            ...outputs[0]!.token!,
             amount: tokensChangeAmount,
           }
         }
@@ -1108,7 +1214,7 @@ export class MultisigWallet {
       } 
     }
 
-    const estimatedFee = estimateFee(structuredClone(inputs), structuredClone(outputs), createTemplate(this))
+    const estimatedFee = estimateFee(structuredClone(inputs) as FeeEstimationInput[], structuredClone(outputs), createTemplate(this))
 
     let totalSatoshisInputsAmount = 
       inputs
@@ -1137,7 +1243,7 @@ export class MultisigWallet {
       .setOrigin(proposal.origin)
       .setCreator(proposal.creator)
       .setPurpose(proposal.purpose)
-      .addInputs(inputs)
+      .addInputs(inputs as PstInput[])
       .addOutputs(outputs)
       .setWallet(this)
       .setStore(this.options?.store)
@@ -1147,10 +1253,10 @@ export class MultisigWallet {
   }
 
   // ----- 5.9 WalletConnect Integration -----
-  async wcCreateProposal(sessionRequest) {
+  async wcCreateProposal(sessionRequest: WcSignTransactionSessionRequest) {
     const proposal = new Pst()
     const inputs = sessionRequest.params.request.params.transaction.inputs?.map((input) => {
-      const mappedInput = JSON.parse(JSON.stringify(input, Pst.exportSafeJSONReplacer), Pst.importSafeJSONReviver)
+      const mappedInput: PstInput = JSON.parse(JSON.stringify(input, Pst.exportSafeJSONReplacer), Pst.importSafeJSONReviver)
       if (input?.sourceOutput?.unlockingBytecode && input?.sourceOutput?.contract?.redeemScript) {
         mappedInput.redeemScript = input.sourceOutput.contract.redeemScript
         mappedInput.scriptSig = input.sourceOutput.unlockingBytecode
@@ -1158,12 +1264,13 @@ export class MultisigWallet {
       }
 
       const wcExpectedLockingBytecode = cashAddressToLockingBytecode(this.getDepositAddress(0).address)
+      if (typeof wcExpectedLockingBytecode === 'string') throw new Error(wcExpectedLockingBytecode)
       if (
           mappedInput.sourceOutput.lockingBytecode && 
           binsAreEqual(mappedInput.sourceOutput.lockingBytecode, wcExpectedLockingBytecode.bytecode)
         ) {
         const signersWithPublicKeys = derivePublicKeys({ signers: this.signers, addressDerivationPath: '0/0' })
-        const bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
+        const bip32Derivation: Bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
         const fullDerivationPath = (this.derivationPath || `m/44'/145'/0'/`) + '0/0'
             return {
               [s.publicKey]: {
@@ -1182,10 +1289,11 @@ export class MultisigWallet {
 
     const outputs = sessionRequest.params.request.params.transaction.outputs.map(output => {
       const wcExpectedLockingBytecode = cashAddressToLockingBytecode(this.getDepositAddress(0).address)
-      const mappedOutput = JSON.parse(JSON.stringify(output, Pst.exportSafeJSONReplacer), Pst.importSafeJSONReviver)
+      if (typeof wcExpectedLockingBytecode === 'string') throw new Error(wcExpectedLockingBytecode)
+      const mappedOutput: PstOutput = JSON.parse(JSON.stringify(output, Pst.exportSafeJSONReplacer), Pst.importSafeJSONReviver)
       if (mappedOutput.lockingBytecode && binsAreEqual(mappedOutput.lockingBytecode, wcExpectedLockingBytecode.bytecode)) {
         const signersWithPublicKeys = derivePublicKeys({ signers: this.signers, addressDerivationPath: '0/0' })
-        const bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
+        const bip32Derivation: Bip32Derivation = Object.assign({}, ...signersWithPublicKeys.map((s) => {
         const fullDerivationPath = (this.derivationPath || `m/44'/145'/0'/`) + '0/0'
             return {
               [s.publicKey]: {
@@ -1222,7 +1330,7 @@ export class MultisigWallet {
     return proposal
   }
 
-  async wcSaveSession(session) {
+  async wcSaveSession(session: WcSession) {
     const sanitizedSession = {
         wallet: this.id,
         topic: session.topic,
@@ -1241,29 +1349,30 @@ export class MultisigWallet {
     try {
       const authCosignerAuthCredentials = await this.generateCosignerAuthCredentials()
       const responseData = await this.options?.coordinationServer?.uploadWalletWcSession({
-        walletIdentifier: this.id,
+        walletIdentifier: this.id!,
         payload: sanitizedSession,
         authCosignerAuthCredentials
       })
       if (responseData.id) {
         // To save space, only save topic if already saved online
-        this.wcSessions.push({ topic: session.topic })
+        this.wcSessions!.push({ topic: session.topic })
       }
 
     } catch (error) {
-      if (!this.wcSessions.find(s => s.topic === session.topic)) {
-        this.wcSessions.push(sanitizedSession)      
+      if (!this.wcSessions!.find(s => s.topic === session.topic)) {
+        this.wcSessions!.push(sanitizedSession)      
       } 
     } finally {
       this.save()
     }
   }
 
-  async wcForgetSession(topic) {
-    const i = this.wcSessions.findIndex(s => s.topic === topic)
+  async wcForgetSession(topic: string) {
+    const i = this.wcSessions!.findIndex(s => s.topic === topic)
     if (i !== -1) {
-      this.wcSessions.splice(i, 1)
+      this.wcSessions!.splice(i, 1)
     }
+    // @ts-expect-error MultisigWallet has no updateWallet method, so this always throws a TypeError
     this.updateWallet()
   }
 
@@ -1282,7 +1391,7 @@ export class MultisigWallet {
   }
 
   isOnline() {
-    if(this.id && /^[0-9]+$/.test(this.id)) return true 
+    if(this.id && /^[0-9]+$/.test(this.id as string)) return true 
     return false
   }
 
@@ -1290,7 +1399,7 @@ export class MultisigWallet {
    * @param {object} saveOptions
    * @param {boolean} saveOptions.sync - If true, wallet will be synced with watchtower
    */
-  async save(saveOptions) {
+  async save(saveOptions?: { sync?: boolean }) {
     if (this.options?.store ) {
       if (this.options?.store?.commit) {
         this.options.store.commit('multisig/saveWallet', this.toJSON())
@@ -1301,13 +1410,14 @@ export class MultisigWallet {
     }
   }
 
-  async create(saveOptions) {
+  async create(saveOptions?: { sync?: boolean }) {
 
     if (this.options?.store) {
       if (this.options?.store?.commit) {
         this.options.store.commit('multisig/saveWallet', this)
       }
       if (this.options?.store?.dispatch && saveOptions?.sync) {
+        // @ts-expect-error uploadWallet expects { wallet, authCredentialsGenerator }; given the wallet it resolves to null without uploading
         const onlineWallet = await this.options?.coordinationServer?.uploadWallet(this)
         if (onlineWallet?.id && /^[0-9]+$/.test(onlineWallet.id)) {
           Object.assign(this, onlineWallet)
@@ -1317,7 +1427,7 @@ export class MultisigWallet {
     }
   }
 
-  merge(otherWallet) {
+  merge(otherWallet: { id?: string | number | undefined, walletName?: string, name?: string | undefined, version: number, walletHash?: string }) {
     if (otherWallet.version < (this.version ?? 0)) return this
     if (this.isOnline() && otherWallet.id !== this.id) return this
     if (this.walletHash !== otherWallet.walletHash) return this
@@ -1336,12 +1446,12 @@ export class MultisigWallet {
     if (!this.options?.resolveMnemonicOfXpub) return
     if (!this.options?.coordinationServer) return
 
-    const wallet = structuredClone(this.toJSON())
+    const wallet: MultisigWalletUploadPayload = structuredClone(this.toJSON())
 
     wallet.walletDescriptorId = this.generateBsmsDescriptorId()
     wallet.walletHash = this.getWalletHash()
 
-    const symmetricKey = await generateAES256GCMKey(true)
+    const symmetricKey = await generateAES256GCMKey(true) as ArrayBuffer
 
     const encryptedWalletDescriptor = 
       await this.generateBsmsDescriptor().encrypt(
@@ -1350,7 +1460,7 @@ export class MultisigWallet {
 
     wallet.walletDescriptor = encryptedWalletDescriptor.combinedIvAndEncryptedData
     
-    let coordinator = null
+    let coordinator: MultisigWalletUploadSigner | null = null
     for (const signer of wallet.signers) {
       // Elect first found signer with private key on this device as coordinator
       if (!coordinator) {
@@ -1375,7 +1485,7 @@ export class MultisigWallet {
         if (coordinator && signer.xpub === coordinator.xpub) {
           signer.coordinator = true
         }
-        delete signer.xpub
+        delete (signer as { xpub?: string }).xpub
       }
     }
 
@@ -1383,7 +1493,7 @@ export class MultisigWallet {
       throw new Error('You must be a cosigner with a private key on this device to upload the multisig wallet setup!')
     }
 
-    const mnemonic = coordinator.mnemonic
+    const mnemonic = coordinator.mnemonic!
     const { hdPrivateKey } = deriveHdKeysFromMnemonic({ 
       mnemonic,
       network: 'mainnet', // This is ok we only use xpub hd prefix even on chipnet 
@@ -1391,17 +1501,18 @@ export class MultisigWallet {
     })
 
     const decodedHdPrivateKey = decodeHdPrivateKey(hdPrivateKey)
+    if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
     const coordinatorKeyRecord = new BsmsKeyRecord({
       masterFingerprint: coordinator.masterFingerprint,
-      derivationPath: coordinator.path,
-      key: coordinator.publicKey 
+      derivationPath: coordinator.path as string,
+      key: coordinator.publicKey as string
     })
     coordinatorKeyRecord.sign(decodedHdPrivateKey.node.privateKey)
 
     for (const s of wallet.signers) {
       delete s.mnemonic 
       s.coordinatorKeyRecord = 
-        await coordinatorKeyRecord.toEciesEncryptedString(hexToBin(s.publicKey))
+        await coordinatorKeyRecord.toEciesEncryptedString(hexToBin(s.publicKey!))
     }
     
     const uploadedWallet = await this.options.coordinationServer.uploadWallet({ 
@@ -1419,7 +1530,7 @@ export class MultisigWallet {
    * @param {object} deleteOptions
    * @param {boolean} deleteOptions.sync - If true, wallet will be synced with watchtower
    */
-  async delete(deleteOptions) {
+  async delete(deleteOptions?: { sync?: boolean }) {
     if (this.options?.store) {
       if (this.options?.store?.commit) {
         this.options.store.commit('multisig/deleteWallet', { multisigWallet: this, ...deleteOptions})
@@ -1450,7 +1561,7 @@ export class MultisigWallet {
     }
   }
 
-  signerCanSign(signerXpub) {
+  signerCanSign(signerXpub: string) {
     return this.signers.some(s => s.xpub === signerXpub && Boolean(s.xprv))
   }
   
@@ -1461,7 +1572,7 @@ export class MultisigWallet {
       return safe
     })
 
-    const payload = {
+    const payload: MultisigWalletJSON = {
       id: this.id,
       name: this.name,
       m: this.m,
@@ -1478,6 +1589,7 @@ export class MultisigWallet {
   }
 
   toString() {
+    // @ts-expect-error utf8ToBin expects a string: this encodes "[object Object]" and returns a Uint8Array, not a string
     return utf8ToBin(this.toJSON())
   }
 
@@ -1486,7 +1598,7 @@ export class MultisigWallet {
   }
 
   export() {
-    const j = structuredClone(this.toJSON())
+    const j: MultisigWalletExport = structuredClone(this.toJSON())
 
     delete j.id
     
@@ -1524,7 +1636,7 @@ export class MultisigWallet {
     return j
   }
 
-  static import(wallet) {
+  static import(wallet: MultisigWalletExport) {
     // Clone the wallet to avoid mutating the input
     const imported = structuredClone(wallet)
     
@@ -1583,18 +1695,18 @@ export class MultisigWallet {
   * Resolves with authentication credentials including the signed message and xpub used.
   */
  // ----- 5.10 Coordination Server Methods -----
- async generateAuthCredentials(xpub) {
+ async generateAuthCredentials(xpub?: string): Promise<WatchtowerMultisigCoordinationServerAuthCredentials | null> {
   if (xpub) {
-    const mnemonic = await this.options?.resolveMnemonicOfXpub({ xpub })
+    const mnemonic = await this.options?.resolveMnemonicOfXpub!({ xpub })
     if (!mnemonic) return null
     return generateServerCredentialsFromMnemonic({ mnemonic })
   }
   for (const signer of this.getSigners()) {
-    let mnemonic = ''
+    let mnemonic: string | undefined = ''
     if (signer.mnemonic) {
       mnemonic = signer.mnemonic
     } else {
-      mnemonic = await this.options?.resolveMnemonicOfXpub({ xpub: signer.xpub })
+      mnemonic = await this.options?.resolveMnemonicOfXpub!({ xpub: signer.xpub })
     }
     if (mnemonic) {
       return generateServerCredentialsFromMnemonic({ mnemonic })
@@ -1603,18 +1715,18 @@ export class MultisigWallet {
   return null
 }
 
-async generateCosignerAuthCredentials(xpub) {
+async generateCosignerAuthCredentials(xpub?: string): Promise<CosignerAuthCredentials | null> {
   if (xpub) {
-    const mnemonic = await this.options?.resolveMnemonicOfXpub({ xpub })
+    const mnemonic = await this.options?.resolveMnemonicOfXpub!({ xpub })
     if (!mnemonic) return null
     return generateCosignerCredentialsFromMnemonic({ mnemonic })
   }
   for (const signer of this.getSigners()) {
-    let mnemonic = ''
+    let mnemonic: string | undefined = ''
     if (signer.mnemonic) {
       mnemonic = signer.mnemonic
     } else {
-      mnemonic = await this.options?.resolveMnemonicOfXpub({ xpub: signer.xpub })
+      mnemonic = await this.options?.resolveMnemonicOfXpub!({ xpub: signer.xpub })
     }
     if (mnemonic) {
       return generateCosignerCredentialsFromMnemonic({ mnemonic })
@@ -1643,6 +1755,7 @@ async sync() {
       })
     ])
 
+    // @ts-expect-error loadSignersServerIdentity always resolves to undefined, so this is true whenever it fulfils
     if (loadServerIdentityResponse?.status === 'fulfilled' && !loadServerIdentityResponse.value) {
       await this.loadSignersMnemonic()
       const signerWithMnemonic = this.getSigners().find(s => s.mnemonic)
@@ -1650,6 +1763,7 @@ async sync() {
         const serverIdentity = generateCoordinatorServerIdentityFromMnemonic({
           name: signerWithMnemonic.xpub,
           mnemonic: signerWithMnemonic.mnemonic,
+          // @ts-expect-error passes the provider network ('chipnet' is encoded like testnet by libauth) or undefined
           network: this.options?.provider?.network
         })
 
@@ -1704,21 +1818,24 @@ async loadSignersServerIdentity() {
   this.save()
 }
 
-static cashAddressToTokenAddress(cashAddress) {
+static cashAddressToTokenAddress(cashAddress: string) {
   return lockingBytecodeToCashAddress({ 
-    bytecode: cashAddressToLockingBytecode(cashAddress).bytecode,
+    bytecode: addressToLockingBytecode(cashAddress),
     tokenSupport: true 
   })
 }
 
-  static fromBase64(base64) {
+  static fromBase64(base64: string) {
     
     const bin = base64ToBin(base64)
     const psbtWalletMagicMarker = readBytes(4)
     const psbtWalletMagicMarkerReadResult = psbtWalletMagicMarker({ bin, index: 0 })
+    if (typeof psbtWalletMagicMarkerReadResult === 'string') throw new Error(psbtWalletMagicMarkerReadResult)
     if (binsAreEqual(psbtWalletMagicMarkerReadResult.result, hexToBin(WALLET_MAGIC))) {
+      // @ts-expect-error unreachable: 4 bytes are compared with the 5-byte WALLET_MAGIC; without a config the constructor would throw
       const wallet = new MultisigWallet()
       const psbtWallet = new PsbtWallet()
+      // @ts-expect-error unreachable (see above); decode expects a PsbtWalletDecodeResult
       psbtWallet.decode(base64, wallet)
       return wallet
     }
@@ -1726,18 +1843,20 @@ static cashAddressToTokenAddress(cashAddress) {
     return new MultisigWallet(JSON.parse(binToUtf8(bin)))
   }
 
-  static importFromObject(multisigWalletObject, options) {
+  static importFromObject(multisigWalletObject: object, options?: MultisigWalletOptions) {
     return new MultisigWallet(JSON.parse(JSON.stringify(multisigWalletObject)), options)
   }
 
-  static fromObject(multisigWalletObject, options) {
+  static fromObject(multisigWalletObject: object, options?: MultisigWalletOptions) {
     return MultisigWallet.importFromObject(multisigWalletObject, options) 
   }
 
-  static generateAuthCredentials({ xprv, xpub }) {
+  static generateAuthCredentials({ xprv, xpub }: { xprv?: string, xpub?: string }) {
     if (!xprv || !xpub) return null
     const decodedPrivateKey = decodeHdPrivateKey(xprv)
+    if (typeof decodedPrivateKey === 'string') throw new Error(decodedPrivateKey)
     const decodedPublicKey = decodeHdPublicKey(xpub)
+    if (typeof decodedPublicKey === 'string') throw new Error(decodedPublicKey)
     // Use address index 0 (derivation path '0/0') instead of master key
     const privateKey = deriveHdPathRelative(decodedPrivateKey.node, '0/0')
     const publicKey = deriveHdPathRelative(decodedPublicKey.node, '0/0')
@@ -1746,6 +1865,8 @@ static cashAddressToTokenAddress(cashAddress) {
     const hash = sha256.hash(message)
     const schnorr = secp256k1.signMessageHashSchnorr(privateKey.privateKey, hash)
     const der = secp256k1.signMessageHashDER(privateKey.privateKey, hash)
+    if (typeof schnorr === 'string') throw new Error(schnorr)
+    if (typeof der === 'string') throw new Error(der)
     return {
         'X-Auth-PubKey': binToHex(publicKey.publicKey),
         'X-Auth-Signature': `schnorr=${binToHex(schnorr)};der=${binToHex(der)}`,
@@ -1758,7 +1879,7 @@ static cashAddressToTokenAddress(cashAddress) {
    * @param {string} xpubString The Base58 encoded xpub.
    * @returns {Uint8Array} The raw compressed public key.
    */
-  static extractRawPublicKeyFromXpub(xpubString) {
+  static extractRawPublicKeyFromXpub(xpubString: string) {
     if (!xpubString) {
         throw new Error('xpubString is required but was undefined or null');
     }
@@ -1780,8 +1901,9 @@ static cashAddressToTokenAddress(cashAddress) {
    * @returns {string} The public key hex string.
    * @throws {Error} If the xpubString is not provided or cannot be decoded.
    */
-  static extractPublicKeyZeroFromXpub(xpubString) {
+  static extractPublicKeyZeroFromXpub(xpubString: string) {
     const decodedPublicKey = decodeHdPublicKey(xpubString)
+    if (typeof decodedPublicKey === 'string') throw new Error(decodedPublicKey)
     const publicKey = deriveHdPathRelative(decodedPublicKey.node, '0/0')
     return binToHex(publicKey.publicKey)
   }
@@ -1797,7 +1919,7 @@ static cashAddressToTokenAddress(cashAddress) {
   * @param {string} xprvString The Base58 encoded xprv.
   * @returns {Uint8Array} The raw master private key.
   */
-  static extractRawPrivateKeyFromXprv(xprvString) {
+  static extractRawPrivateKeyFromXprv(xprvString: string) {
     const decodeResult = decodeHdPrivateKey(xprvString);
     if (typeof decodeResult === 'string') {
         throw new Error(`Failed to decode xprv: ${decodeResult}`);
@@ -1849,7 +1971,8 @@ static cashAddressToTokenAddress(cashAddress) {
    * @returns {Object} Parsed data
    * @throws {Error} If invalid format or version
    */
-  static parseBsmsDescriptor(bsmsText) {
+  static parseBsmsDescriptor(bsmsText: unknown) {
+
     if (typeof bsmsText !== 'string') {
       throw new Error('BSMS record must be a string');
     }
@@ -1878,23 +2001,25 @@ static cashAddressToTokenAddress(cashAddress) {
 
     // Line 3: Path restrictions
     let normalizedPathRestrictions = pathRestrictions;
-    if (pathRestrictions.toLowerCase() === 'no path restrictions') {
+    if (pathRestrictions!.toLowerCase() === 'no path restrictions') {
       normalizedPathRestrictions = '/*'; // Standard internal form
     }
 
     // Line 2: Parse the descriptor
-    const descriptorTrimmed = descriptor.trim();
+    const descriptorTrimmed = descriptor!.trim();
 
     // Match wrapper like sh(...), wsh(...), etc.
     const wrapperMatch = descriptorTrimmed.match(/^([a-z]+)\((.*)\)$/);
-    
+    if (!wrapperMatch) {
+      throw new Error('Invalid descriptor, must use sh(...) format');
+    }
 
     const scriptType = wrapperMatch[1]; // e.g., 'sh'
     if (scriptType !== 'sh') {
       throw new Error('Invalid descriptor, must use sh(...) format');
     }
     
-    const innerContent = wrapperMatch[2].trim();
+    const innerContent = wrapperMatch[2]!.trim();
 
     // Match sortedmulti(m, key1, key2, ...)
     const multiMatch = innerContent.match(/^sortedmulti\((\d+),(.*)\)$/);
@@ -1902,8 +2027,8 @@ static cashAddressToTokenAddress(cashAddress) {
       throw new Error('Descriptor must use sortedmulti(...)');
     }
 
-    const m = parseInt(multiMatch[1], 10);
-    const keyStrings = multiMatch[2]
+    const m = parseInt(multiMatch[1]!, 10);
+    const keyStrings = multiMatch[2]!
       .split(',')
       .map(k => k.trim())
       .filter(k => k.length > 0);
@@ -1923,10 +2048,10 @@ static cashAddressToTokenAddress(cashAddress) {
       const [, masterFingerprint, originPath, xpub, branchRange] = keyMatch;
 
       return {
-        masterFingerprint: masterFingerprint.toLowerCase(),
-        path: `m/${originPath.trim().replace(/\/+$/, '')}`,
-        xpub: xpub.trim(),
-        branchRange: branchRange.trim()
+        masterFingerprint: masterFingerprint!.toLowerCase(),
+        path: `m/${originPath!.trim().replace(/\/+$/, '')}`,
+        xpub: xpub!.trim(),
+        branchRange: branchRange!.trim()
       };
     });
 

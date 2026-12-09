@@ -231,7 +231,7 @@ export class WatchtowerNetworkProvider {
         return await provider.getRawTransaction(txid)
     }
 
-    async getWalletTransactionHistory ({ walletHash, type = 'all', all='false',  tokenCategory='', page = 1 }: { walletHash: string, type?: string, all?: string, tokenCategory?: string, page?: number }) {
+    async getWalletTransactionHistory ({ walletHash, type = 'all', all='false',  tokenCategory='', page = 1 }: { walletHash: string, type?: string | undefined, all?: string | undefined, tokenCategory?: string | undefined, page?: number | undefined }) {
         
         let url = `${this.hostname}/api/history/wallet/${walletHash}`
         
@@ -245,7 +245,7 @@ export class WatchtowerNetworkProvider {
       }
       
 
-    async subscribeWalletAddressIndex ({ walletHash, addresses, addressIndex, type = 'pair' }: { walletHash: string, addresses: { receiving?: string, change?: string }, addressIndex: number, type?: 'pair' | 'deposit' | 'change' }) {
+    async subscribeWalletAddressIndex ({ walletHash, addresses, addressIndex, type = 'pair' }: { walletHash: string, addresses: { receiving?: string, change?: string }, addressIndex: number, type?: 'pair' | 'deposit' | 'change' | undefined }) {
       
         if (type === 'deposit') {
             delete addresses.change 

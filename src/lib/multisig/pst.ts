@@ -157,12 +157,12 @@
  * 
  * ============================================================================
  * @see ./ARCHITECTURE.md - Detailed design documentation
- * @see ./wallet.js - MultisigWallet implementation
+ * @see ./wallet.ts - MultisigWallet implementation
  * @see ./psbt.ts - PSBT parsing and serialization
  * ============================================================================
  */
 
-/// <reference path="./wallet.js" />
+/// <reference path="./wallet.ts" />
 /// <reference path="./network.ts" />
 /// <reference path="./utxo.ts" />
 

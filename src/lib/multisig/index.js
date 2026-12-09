@@ -1,5 +1,5 @@
 // export * from './template'
-export * from './wallet.js'
+export * from './wallet'
 export * from './wallet-address'
 export * from './wallet-keys'
 export * from './utils'

@@ -29,9 +29,9 @@ export interface MultisigWalletNetworkData {
 export interface MultisigWalletConfig {
     m: number
     signers: MultisigWalletSigner[]
-    id?: number | string
+    id?: number | string | undefined
     n?: number
-    name?: string
+    name?: string | undefined
     networks?: Record<string, MultisigWalletNetworkData>
 }
 
