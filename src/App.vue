@@ -1138,7 +1138,8 @@ export default {
   --pt-safe-top: max(
     env(safe-area-inset-top, 0px),
     var(--q-safe-area-top, 0px),
-    var(--safe-area-inset-top, 0px)
+    var(--safe-area-inset-top, 0px),
+    var(--pt-android-statusbar, 0px)
   );
   
   /* Hide scrollbar completely on all platforms */

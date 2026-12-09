@@ -37,9 +37,8 @@
                 />
               </div>
             </div>
-            <div class="row items-center justify-center q-mb-sm q-mt-sm q-mx-lg">
+            <div v-if="isReadOnlyWallet" class="row items-center justify-center q-mb-sm q-mt-sm q-mx-lg">
             <q-banner
-            v-if="isReadOnlyWallet"
             rounded
             class="col-12 q-mb-sm readonly-banner text-bow"
             :class="getDarkModeClass(darkMode)"
@@ -49,47 +48,45 @@
           </q-banner>
           </div>
 
-            <div class="row q-pt-sm">
-              <template v-if="isDenominationTabEnabled">
-                <q-tabs
-                  inline-label
-                  class="col-12 q-px-sm q-pb-md"
-                  :model-value="denominationTabSelected"
-                  @update:model-value="onDenominationTabSelected"
-                  style="margin-top: -15px;"
-                  indicator-color=""
+            <div v-if="isDenominationTabEnabled" class="row q-pt-sm">
+              <q-tabs
+                inline-label
+                class="col-12 q-px-sm q-pb-md"
+                :model-value="denominationTabSelected"
+                @update:model-value="onDenominationTabSelected"
+                style="margin-top: -15px;"
+                indicator-color=""
+              >
+                <q-tab
+                  name="BCH"
+                  class="network-selection-tab denominations-tab main-tab"
+                  :class="[getDarkModeClass(darkMode)]"
+                  label="BCH &#x1F30F;"
+                />
+                <q-icon
+                  name="sync_alt"
+                  size="sm"
+                  style="margin: 10px 10px 0px 10px;"
+                  class="button button-icon"
+                  :class="getDarkModeClass(darkMode)"
+                />
+                <q-tab
+                  :name="$t('DEEM')"
+                  class="network-selection-tab denominations-tab main-tab"
+                  :class="[getDarkModeClass(darkMode)]"
                 >
-                  <q-tab
-                    name="BCH"
-                    class="network-selection-tab denominations-tab main-tab"
-                    :class="[getDarkModeClass(darkMode)]"
-                    label="BCH &#x1F30F;"
-                  />
-                  <q-icon
-                    name="sync_alt"
-                    size="sm"
-                    style="margin: 10px 10px 0px 10px;"
-                    class="button button-icon"
-                    :class="getDarkModeClass(darkMode)"
-                  />
-                  <q-tab
-                    :name="$t('DEEM')"
-                    class="network-selection-tab denominations-tab main-tab"
-                    :class="[getDarkModeClass(darkMode)]"
-                  >
-                    <template v-slot:default>
-                      <div class="q-tab__content">
-                        <div class="q-tab__label">
-                          <span>{{ $t('ButtonDeem') }}</span>
-                        </div>
-                        <div class="q-tab__icon">
-                          <q-icon name="img:assets/img/theme/payhero/hk-flag.png" />
-                        </div>
+                  <template v-slot:default>
+                    <div class="q-tab__content">
+                      <div class="q-tab__label">
+                        <span>{{ $t('ButtonDeem') }}</span>
                       </div>
-                    </template>
-                  </q-tab>
-                </q-tabs>
-              </template>
+                      <div class="q-tab__icon">
+                        <q-icon name="img:assets/img/theme/payhero/hk-flag.png" />
+                      </div>
+                    </div>
+                  </template>
+                </q-tab>
+              </q-tabs>
             </div>
             <div class="row q-mt-xs">
               <div class="col text-white" @click="showAssetInfo(bchAsset)" v-touch-hold.mouse="onBchCardTouchHold">
