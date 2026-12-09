@@ -15,6 +15,8 @@ import {
   getEventHash,
   finalizeEvent,
   generateSecretKey,
+  type NostrEvent,
+  type UnsignedEvent,
 } from 'nostr-tools'
 import { nip44 } from 'nostr-tools'
 import { nip59 } from 'nostr-tools'
@@ -24,7 +26,46 @@ import { ROOM_PUSH_TOKEN_TAG, wrapManyEventsForRoom } from './nostr-room-wrap'
 
 const NOSTR_DERIVATION_PATH = "m/44'/1237'/0'/0/0"
 
-function hexToBytes(hex) {
+type Rumor = UnsignedEvent & { id: string }
+
+interface CreateUnsignedKind14Options {
+  content: string
+  senderPubKey: string
+  members: string[]
+  subject?: string | null
+  replyTo?: string
+  editOf?: string
+}
+
+interface CreateReactionGiftWrapsOptions {
+  messageId: string
+  senderPubKey: string
+  recipientPubKeys: string[]
+  emoji: string
+  reactorPubKey: string
+  reactorPrivKey: string
+  relayHint?: string
+  roomPushToken?: string
+}
+
+interface CreateReadReceiptGiftWrapOptions {
+  messageIds?: string[]
+  messageId?: string
+  senderPubKey: string
+  receiverPubKey: string
+  receiverPrivKey: string
+  relayHint?: string
+}
+
+interface CreateKind5DeletionGiftWrapsOptions {
+  messageId: string
+  senderPubKey: string
+  members: string[]
+  senderPrivKey: string
+  roomPushToken?: string
+}
+
+function hexToBytes(hex: string) {
   const bytes = new Uint8Array(hex.length / 2)
   for (let i = 0; i < hex.length; i += 2) {
     bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16)
@@ -37,7 +78,7 @@ function hexToBytes(hex) {
  * @param {string} mnemonic - 12-word BIP39 seed phrase
  * @returns {{ privKeyHex: string, pubKeyHex: string, nsec: string, npub: string }}
  */
-export function deriveNostrKeys(mnemonic) {
+export function deriveNostrKeys(mnemonic: string) {
   const seed = new Uint8Array(mnemonicToSeedSync(mnemonic))
   const masterNode = deriveHdPrivateNodeFromSeed(seed)
   const nostrNode = deriveHdPath(masterNode, NOSTR_DERIVATION_PATH)
@@ -61,10 +102,10 @@ export function deriveNostrKeys(mnemonic) {
  * @param {string} [opts.subject] - Optional conversation subject. Pass an empty string to clear an existing subject.
  * @param {string} [opts.replyTo] - Optional kind:14 id being replied to
  * @param {string} [opts.editOf] - Optional kind:14 id being edited
- * @returns {import('nostr-tools').Rumor}
+ * @returns {Rumor}
  */
-export function createUnsignedKind14({ content, senderPubKey, members, subject, replyTo, editOf }) {
-  const tags = []
+export function createUnsignedKind14({ content, senderPubKey, members, subject, replyTo, editOf }: CreateUnsignedKind14Options) {
+  const tags: string[][] = []
   for (const member of members) {
     if (member !== senderPubKey) {
       tags.push(['p', member])
@@ -74,7 +115,7 @@ export function createUnsignedKind14({ content, senderPubKey, members, subject, 
   if (replyTo) tags.push(['e', replyTo])
   if (editOf) tags.push(['edit', editOf])
 
-  const event = {
+  const event: UnsignedEvent & { id?: string } = {
     kind: 14,
     pubkey: senderPubKey,
     created_at: Math.floor(Date.now() / 1000),
@@ -82,7 +123,7 @@ export function createUnsignedKind14({ content, senderPubKey, members, subject, 
     tags,
   }
   event.id = getEventHash(event)
-  return event
+  return event as Rumor
 }
 
 /**
@@ -90,7 +131,7 @@ export function createUnsignedKind14({ content, senderPubKey, members, subject, 
  * wrapManyEvents signs all wraps with random one-time keys, making them impossible
  * to find on re-fetch. This archive wrap is signed with our real key so it survives relay queries.
  */
-function createSelfSignedArchiveWrap(unsignedEvent, senderPrivKeyBytes, senderPubKey, roomPushToken) {
+function createSelfSignedArchiveWrap(unsignedEvent: Rumor, senderPrivKeyBytes: Uint8Array, senderPubKey: string, roomPushToken?: string) {
   const seal = nip59.createSeal(unsignedEvent, senderPrivKeyBytes, senderPubKey)
   const conversationKey = nip44.getConversationKey(senderPrivKeyBytes, senderPubKey)
   const content = nip44.encrypt(JSON.stringify(seal), conversationKey)
@@ -106,14 +147,14 @@ function createSelfSignedArchiveWrap(unsignedEvent, senderPrivKeyBytes, senderPu
 
 /**
  * Create NIP-17 gift-wraps for every room member.
- * @param {import('nostr-tools').UnsignedEvent} unsignedKind14
+ * @param {Rumor} unsignedKind14
  * @param {string} senderPrivKey - Hex private key of sender
  * @param {string[]} receiverPubKeys - All member pubkeys to send to
  * @param {string} [senderPubKey] - Sender's own pubkey (for self-tagging; omit to skip)
  * @param {string} [roomPushToken] - Opaque token for mute filtering on the relay
  * @returns {Promise<import('nostr-tools').NostrEvent[]>}
  */
-export async function createNip17GiftWraps(unsignedKind14, senderPrivKey, receiverPubKeys, senderPubKey, roomPushToken) {
+export async function createNip17GiftWraps(unsignedKind14: Rumor, senderPrivKey: string, receiverPubKeys: string[], senderPubKey?: string, roomPushToken?: string) {
   const senderPrivKeyBytes = hexToBytes(senderPrivKey)
   const giftWraps = wrapManyEventsForRoom(
     unsignedKind14, senderPrivKey, receiverPubKeys, roomPushToken,
@@ -131,9 +172,9 @@ export async function createNip17GiftWraps(unsignedKind14, senderPrivKey, receiv
  * Verifies that the seal pubkey matches the inner rumor pubkey.
  * @param {import('nostr-tools').NostrEvent} giftWrap
  * @param {string} receiverPrivKey - Hex private key of recipient
- * @returns {{ rumor: import('nostr-tools').Rumor, sealPubkey: string }}
+ * @returns {{ rumor: Rumor, sealPubkey: string }}
  */
-export function unwrapGiftWrap(giftWrap, receiverPrivKey) {
+export function unwrapGiftWrap(giftWrap: NostrEvent, receiverPrivKey: string) {
   const receiverPrivKeyBytes = hexToBytes(receiverPrivKey)
   const rumor = nip59.unwrapEvent(giftWrap, receiverPrivKeyBytes)
 
@@ -151,8 +192,8 @@ export function unwrapGiftWrap(giftWrap, receiverPrivKey) {
     // Re-throw verification failures; swallow decryption edge-case errors
     // (e.g. malformed gift-wrap) but still return the rumor for callers
     // that want best-effort processing.
-    if (err.message === 'Seal pubkey does not match rumor pubkey') throw err
-    console.warn('[Nostr] Could not independently verify seal pubkey:', err.message)
+    if ((err as { message?: unknown }).message === 'Seal pubkey does not match rumor pubkey') throw err
+    console.warn('[Nostr] Could not independently verify seal pubkey:', (err as { message?: unknown }).message)
   }
 
   return { rumor, sealPubkey: rumor.pubkey }
@@ -169,8 +210,8 @@ export function unwrapGiftWrap(giftWrap, receiverPrivKey) {
  * @param {string} [opts.relayHint] - Optional relay hint
  * @returns {Promise<import('nostr-tools').NostrEvent>} - Gift-wrapped Kind 7 event
  */
-export async function createReactionGiftWraps({ messageId, senderPubKey, recipientPubKeys, emoji, reactorPubKey, reactorPrivKey, relayHint = '', roomPushToken }) {
-  const kind7 = {
+export async function createReactionGiftWraps({ messageId, senderPubKey, recipientPubKeys, emoji, reactorPubKey, reactorPrivKey, relayHint = '', roomPushToken }: CreateReactionGiftWrapsOptions) {
+  const kind7: UnsignedEvent & { id?: string } = {
     kind: 7,
     pubkey: reactorPubKey,
     created_at: Math.floor(Date.now() / 1000),
@@ -188,10 +229,10 @@ export async function createReactionGiftWraps({ messageId, senderPubKey, recipie
   )
 }
 
-export async function createReadReceiptGiftWrap({ messageIds, messageId, senderPubKey, receiverPubKey, receiverPrivKey, relayHint = '' }) {
+export async function createReadReceiptGiftWrap({ messageIds, messageId, senderPubKey, receiverPubKey, receiverPrivKey, relayHint = '' }: CreateReadReceiptGiftWrapOptions) {
   const ids = messageIds || (messageId ? [messageId] : [])
   const eTags = ids.map(id => ['e', id, relayHint, senderPubKey])
-  const kind7 = {
+  const kind7: UnsignedEvent & { id?: string } = {
     kind: 7,
     pubkey: receiverPubKey,
     created_at: Math.floor(Date.now() / 1000),
@@ -209,7 +250,7 @@ export async function createReadReceiptGiftWrap({ messageIds, messageId, senderP
   const TWO_DAYS = 2 * 24 * 60 * 60
   const randomStamp = () => Math.round(Date.now() / 1000 - Math.random() * TWO_DAYS)
 
-  const seal = nip59.createSeal(kind7, privKeyBytes, senderPubKey)
+  const seal = nip59.createSeal(kind7 as Rumor, privKeyBytes, senderPubKey)
 
   const randomKey = generateSecretKey()
   const conversationKey = nip44.getConversationKey(randomKey, senderPubKey)
@@ -235,8 +276,8 @@ export async function createReadReceiptGiftWrap({ messageIds, messageId, senderP
  * @param {string} opts.senderPrivKey - Hex private key of the deleter
  * @returns {Promise<import('nostr-tools').NostrEvent[]>} - Gift-wrapped kind:5 events
  */
-export async function createKind5DeletionGiftWraps({ messageId, senderPubKey, members, senderPrivKey, roomPushToken }) {
-  const kind5 = {
+export async function createKind5DeletionGiftWraps({ messageId, senderPubKey, members, senderPrivKey, roomPushToken }: CreateKind5DeletionGiftWrapsOptions) {
+  const kind5: UnsignedEvent & { id?: string } = {
     kind: 5,
     pubkey: senderPubKey,
     created_at: Math.floor(Date.now() / 1000),
@@ -260,7 +301,7 @@ export async function createKind5DeletionGiftWraps({ messageId, senderPubKey, me
  * @param {string} privKey - Hex private key
  * @returns {import('nostr-tools').VerifiedEvent}
  */
-export function createKind10050(relays, privKey) {
+export function createKind10050(relays: string[], privKey: string) {
   const tags = relays.map(url => ['relay', url])
   const event = {
     kind: 10050,
@@ -278,7 +319,7 @@ export function createKind10050(relays, privKey) {
  * @param {string[]} pubkeys - Array of hex pubkeys
  * @returns {string} - Hex sha256 hash
  */
-export function computeRoomId(pubkeys) {
+export function computeRoomId(pubkeys: string[]) {
   const sorted = pubkeys.slice().sort()
   const hashInput = sorted.join(',')
   return sha256(hashInput)
