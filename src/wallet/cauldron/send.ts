@@ -53,14 +53,15 @@ type AmountToFiat = (amount: number) => { fiatAmount: number | string, fiatForma
 type PoolsMap = Map<string, LiquidityPool[]>;
 
 
-export enum TradePrepErrorCode {
-  MissingPools = 'missing pools',
-  InsufficientLiquidity = 'insufficient liquidity',
-  AmountEmpty = 'empty amount',
-  InvalidAmount = 'invalid amount',
-  InvalidTrade = 'invalid trade',
-  UnknownError = 'unknown error', // The fallback error code
-}
+export const TradePrepErrorCode = {
+  MissingPools: 'missing pools',
+  InsufficientLiquidity: 'insufficient liquidity',
+  AmountEmpty: 'empty amount',
+  InvalidAmount: 'invalid amount',
+  InvalidTrade: 'invalid trade',
+  UnknownError: 'unknown error', // The fallback error code
+} as const;
+export type TradePrepErrorCode = typeof TradePrepErrorCode[keyof typeof TradePrepErrorCode];
 
 interface SendWithCauldronPrep {
   recipients: RecipientData[];
