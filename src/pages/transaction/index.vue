@@ -287,7 +287,7 @@
             </div>
           </div>
 
-          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" style="margin-bottom: 10px;">
+          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" class="q-pt-md" style="margin-bottom: 10px;">
             <div class="text-center">
               <q-btn
                 outline
