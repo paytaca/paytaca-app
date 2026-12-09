@@ -19,9 +19,41 @@ import {
   hash160,
   encodeLockingBytecodeP2pkh,
 } from 'bitauth-libauth-v3'
+import type { CashAddressNetworkPrefix, HdPrivateNodeValid } from 'bitauth-libauth-v3'
 
 const BUFFER_SIZE = 50 // 50 complete address pairs (100 total addresses)
 const MAX_BATCH_SIZE = 50 // API limit: 50 pairs per request
+
+export interface AdvanceSubscriptionCounts {
+  pairs_advance_subscribed: number
+  receiving_advance_subscribed: number
+  change_advance_subscribed: number
+  total_advance_subscribed: number
+  highest_pair_index: number
+}
+
+export interface AdvanceSubscriptionHdNodes {
+  hdMain?: HdPrivateNodeValid | null | undefined
+  hdChange?: HdPrivateNodeValid | null | undefined
+}
+
+export interface AddressPair {
+  receiving: string
+  change: string
+}
+
+interface AdvanceSubscriptionWatchtower {
+  getAdvanceSubscriptionCount (walletHash: string): Promise<AdvanceSubscriptionCounts>
+  getLastExternalAddressIndex (walletHash: string): Promise<{ address: string, address_index: number } | null>
+  advanceSubscribeAddresses (walletHash: string, startIndex: number, addressPairs: AddressPair[]): Promise<{ subscribed?: number }>
+}
+
+export interface EnsureBufferResult {
+  success: boolean
+  subscribed: number
+  message?: string
+  error?: string
+}
 
 /**
  * Get advance subscription count for a wallet
@@ -29,7 +61,7 @@ const MAX_BATCH_SIZE = 50 // API limit: 50 pairs per request
  * @param {string} walletHash - Wallet hash
  * @returns {Promise<Object>} Counts object
  */
-export async function getAdvanceSubscriptionCount(watchtower, walletHash) {
+export async function getAdvanceSubscriptionCount(watchtower: AdvanceSubscriptionWatchtower, walletHash: string): Promise<AdvanceSubscriptionCounts> {
   try {
     const counts = await watchtower.getAdvanceSubscriptionCount(walletHash)
     return counts
@@ -51,7 +83,7 @@ export async function getAdvanceSubscriptionCount(watchtower, walletHash) {
  * @param {string} walletHash - Wallet hash
  * @returns {Promise<number>} Last used index
  */
-export async function getLastUsedIndex(watchtower, walletHash) {
+export async function getLastUsedIndex(watchtower: AdvanceSubscriptionWatchtower, walletHash: string): Promise<number> {
   try {
     const result = await watchtower.getLastExternalAddressIndex(walletHash)
     if (result && result.address_index !== undefined) {
@@ -71,7 +103,7 @@ export async function getLastUsedIndex(watchtower, walletHash) {
  * @param {string} prefix - Address prefix (bitcoincash or bchtest)
  * @returns {Object} Address info
  */
-function deriveAddress(hdChain, index, prefix) {
+function deriveAddress(hdChain: HdPrivateNodeValid, index: number, prefix: `${CashAddressNetworkPrefix}`) {
   const child = deriveHdPrivateNodeChild(hdChain, index)
   const pubKey = secp256k1.derivePublicKeyCompressed(child.privateKey)
   if (typeof pubKey === 'string') {
@@ -100,7 +132,7 @@ function deriveAddress(hdChain, index, prefix) {
  * @param {number} highestPairIndex - Highest index where both receiving and change are advance subscribed
  * @returns {number} Number of pairs to subscribe
  */
-export function calculatePairsNeeded(lastUsedIndex, highestPairIndex) {
+export function calculatePairsNeeded(lastUsedIndex: number, highestPairIndex: number) {
   // We want to maintain BUFFER_SIZE pairs ahead of the last used index
   // Target end index should be lastUsedIndex + BUFFER_SIZE
   const targetEndIndex = lastUsedIndex + BUFFER_SIZE
@@ -116,12 +148,12 @@ export function calculatePairsNeeded(lastUsedIndex, highestPairIndex) {
  * @param {string} prefix - Address prefix
  * @returns {Array} Array of {receiving, change} pairs
  */
-export function generateAddressPairs(hdNodes, startIndex, count, prefix) {
+export function generateAddressPairs(hdNodes: AdvanceSubscriptionHdNodes | null | undefined, startIndex: number, count: number, prefix: `${CashAddressNetworkPrefix}`) {
   if (!hdNodes?.hdMain || !hdNodes?.hdChange) {
     throw new Error('Invalid HD nodes structure: hdMain and hdChange are required')
   }
   
-  const pairs = []
+  const pairs: AddressPair[] = []
   
   for (let i = 0; i < count; i++) {
     const index = startIndex + i
@@ -149,7 +181,7 @@ export function generateAddressPairs(hdNodes, startIndex, count, prefix) {
  * @param {string} prefix - Address prefix
  * @returns {Promise<Object>} Result with subscribed count
  */
-export async function ensureBuffer(watchtower, walletHash, hdNodes, prefix) {
+export async function ensureBuffer(watchtower: AdvanceSubscriptionWatchtower, walletHash: string, hdNodes: AdvanceSubscriptionHdNodes | null | undefined, prefix: `${CashAddressNetworkPrefix}`): Promise<EnsureBufferResult> {
   try {
     // Get current state
     const [lastUsedIndex, counts] = await Promise.all([
@@ -198,7 +230,7 @@ export async function ensureBuffer(watchtower, walletHash, hdNodes, prefix) {
     return {
       success: false,
       subscribed: 0,
-      error: error.message
+      error: (error as Error).message
     }
   }
 }
