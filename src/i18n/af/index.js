@@ -3131,7 +3131,7 @@ export default {
   TotalAmountSent: "Totale bedrag gestuur",
   TotalAmountWithFees: "Totale bedrag met fooie",
   TotalBilledEveryPeriodBlockMsg: "Dit is die totale bedrag wat elke {periodText} of elke {blocks} blokke gefaktureer word",
-  TotalBilledEveryPeriodMsg: "Dit is die totale bedrag wat elke ${periodText} gefaktureer word.",
+  TotalBilledEveryPeriodMsg: "Dit is die totale bedrag wat elke {periodText} gefaktureer word.",
   TotalCost: "Totale koste",
   TotalHedgeValue: "Totale verskansingswaarde",
   TotalInvested: "Totaal belê",

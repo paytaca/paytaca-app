@@ -3235,7 +3235,7 @@ const phrases = {
       AmountMustBePositive: 'Amount must be positive',
       MustBePositiveInteger: 'Must be positive integer',
       MustBeNonNegative: 'Must be non-negative',
-      TotalBilledEveryPeriodMsg: 'This is the total amount billed every ${periodText}.',
+      TotalBilledEveryPeriodMsg: 'This is the total amount billed every {periodText}.',
       TotalBilledEveryPeriodBlockMsg: 'This is the total amount billed every {periodText} or every {blocks} blocks',
       TotalSubscriptionCostMsg: 'This total cost includes the base plan pledge, a small miner fee ({mFee} sats), and the Paytaca platform fee ({pFee} sats).',
       FailedToLoadSubscriptions: 'Failed to load subscription details',

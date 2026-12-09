@@ -3131,7 +3131,7 @@ export default {
   TotalAmountSent: "Jimlar adadin da aka aika",
   TotalAmountWithFees: "Jimlar Adadi tare da Kudade",
   TotalBilledEveryPeriodBlockMsg: "Wannan shi ne jimlar adadin da aka yi wa kowane {periodText} ko kowane tubalan {blocks}",
-  TotalBilledEveryPeriodMsg: "Wannan shi ne jimlar adadin da ake yi wa kowane ${periodText}.",
+  TotalBilledEveryPeriodMsg: "Wannan shi ne jimlar adadin da ake yi wa kowane {periodText}.",
   TotalCost: "Jimlar Kudin",
   TotalHedgeValue: "Jimlar ƙimar shinge",
   TotalInvested: "Jimillar Zuba Jari",

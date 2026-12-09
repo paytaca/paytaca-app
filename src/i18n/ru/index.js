@@ -3131,7 +3131,7 @@ export default {
   TotalAmountSent: "Общая сумма отправлено",
   TotalAmountWithFees: "Общая сумма с комиссией",
   TotalBilledEveryPeriodBlockMsg: "Это общая сумма, выставляемая за каждый { periodText} или каждый {periodText} блок.",
-  TotalBilledEveryPeriodMsg: "Это общая сумма, выставляемая за каждый ${ periodText}.",
+  TotalBilledEveryPeriodMsg: "Это общая сумма, выставляемая за каждый {periodText}.",
   TotalCost: "Общая стоимость",
   TotalHedgeValue: "Общая стоимость хеджирования",
   TotalInvested: "Всего инвестировано",

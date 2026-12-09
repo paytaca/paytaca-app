@@ -3133,7 +3133,7 @@ export default {
   TotalAmountSent: "Kabuuang halagang ipinadala",
   TotalAmountWithFees: "Kabuuang Halaga na may mga Bayarin",
   TotalBilledEveryPeriodBlockMsg: "Ito ang kabuuang halagang sinisingil sa bawat {periodText} o bawat {blocks} block",
-  TotalBilledEveryPeriodMsg: "Ito ang kabuuang halagang sinisingil bawat ${periodText}.",
+  TotalBilledEveryPeriodMsg: "Ito ang kabuuang halagang sinisingil bawat {periodText}.",
   TotalCost: "Kabuuang Gastos",
   TotalHedgeValue: "Kabuuang halaga ng hedge",
   TotalInvested: "Kabuuang Namuhunan",

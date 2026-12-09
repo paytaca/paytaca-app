@@ -3131,7 +3131,7 @@ export default {
   TotalAmountSent: "送金総額",
   TotalAmountWithFees: "手数料込みの合計金額",
   TotalBilledEveryPeriodBlockMsg: "これは、{periodText} ごとまたは {blocks} ブロックごとに請求される合計金額です",
-  TotalBilledEveryPeriodMsg: "これは、${periodText} ごとに請求される合計金額です。",
+  TotalBilledEveryPeriodMsg: "これは、{periodText} ごとに請求される合計金額です。",
   TotalCost: "総コスト",
   TotalHedgeValue: "ヘッジ総額",
   TotalInvested: "投資総額",
