@@ -665,12 +665,14 @@
               no-caps label="Copy link"
               class="button button-text-primary"
               :class="getDarkModeClass(darkMode)"
+              :disable="!bchPaymentData?.url"
               @click.stop="() => copyToClipboard(bchPaymentData?.url)"
             />
           </div>
           <div class="row items-center justify-center">
             <div class="col-qr-code">
               <q-skeleton v-if="creatingPayment" height="200px" width="200px"/>
+              <div v-else-if="bchPaymentData?.fundingError" class="text-negative text-center">{{ bchPaymentData?.fundingError }}</div>
               <qr-code v-else :text="bchPaymentData?.url" :size="200"/>
             </div>
           </div>
@@ -731,7 +733,7 @@ import { marketplaceRpc } from 'src/marketplace/rpc'
 import { Delivery, Order, OrderDispute, Payment, Review, Storefront } from 'src/marketplace/objects'
 import { parseCashbackMessage } from 'src/utils/engagementhub-utils/engagementhub-utils'
 import { errorParser, formatDateRelative, formatTimestampToText, parsePaymentStatusColor, round } from 'src/marketplace/utils'
-import { fetchOrderPaymentsForSettlements, generateSettlementTransactions } from 'src/marketplace/escrow'
+import { escrowFundingError, fetchOrderPaymentsForSettlements, generateSettlementTransactions } from 'src/marketplace/escrow'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { Device } from '@capacitor/device';
 import { debounce, useQuasar } from 'quasar'
@@ -1119,9 +1121,10 @@ const bchPaymentData = computed(() => {
     fiatAmount: 0,
     currency: payment.value?.bchPrice?.currency?.symbol,
     url: '',
+    fundingError: payment.value?.escrowContract ? escrowFundingError(payment.value.escrowContract) : '',
   }
 
-  if (!data.address || !data.bchAmount) return data
+  if (!data.address || !data.bchAmount || data.fundingError) return data
 
   const fiatPrice = parseFloat(payment.value?.bchPrice?.price)
   if (fiatPrice) data.fiatAmount = Math.round(data.bchAmount * fiatPrice * 10 ** 3) / 10 ** 3
@@ -1257,6 +1260,15 @@ async function getChangeAddress(opts={chipnet: false}) {
 }
 
 async function sendBchPayment() {
+  const fundingError = escrowFundingError(bchPaymentData.value.escrowContract)
+  if (fundingError) {
+    $q.dialog({
+      title: 'Unable to send payment',
+      message: fundingError,
+      class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode.value)}`
+    })
+    return
+  }
   const amount = bchPaymentData.value.bchAmount
   const address = bchPaymentData.value.address
   if (!wallet.value) await initWallet()

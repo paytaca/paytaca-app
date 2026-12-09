@@ -117,6 +117,20 @@ export function toLegacyAddress(address='') {
 }
 
 export function addressToPkHash(address='') {
+  const decodedAddress = decodeCashAddress(address)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
+  if (decodedAddress.type !== CashAddressType.p2pkh && decodedAddress.type !== CashAddressType.p2pkhWithTokens) {
+    throw new Error(`Expected a P2PKH address, got a ${decodedAddress.type} address`)
+  }
+  return binToHex(decodedAddress.payload)
+}
+
+/**
+ * The 20-byte hash in a P2PKH or P2SH20 address, without checking which one it is.
+ * Only for recompiling escrow contracts that already exist, which must reproduce
+ * the original address; new contracts must use addressToPkHash.
+ */
+export function addressPayloadHash(address='') {
   const legacyAddress = toLegacyAddress(address)
 
   // Decode the Base58Check-encoded legacy address
