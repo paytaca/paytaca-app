@@ -68,7 +68,12 @@ async function resolveReadOnlyAddressSet({ walletIndex, addressIndex, isChipnet 
   const network = isChipnet ? 'chipnet' : 'mainnet'
   wallet.network = network
   const addressSet = wallet.getAddressSet(addressIndex, network)
-  return { addressSet, walletHash: wallet.walletHashFor(network) }
+  return {
+    addressSet,
+    walletHash: wallet.walletHashFor(network),
+    wallet,
+    network
+  }
 }
 
 /**
@@ -105,20 +110,13 @@ export async function generateAddressSetFromMnemonic(opts) {
     })
     if (readOnly) {
       const addressSet = readOnly.addressSet
-      const walletHash = readOnly.walletHash
-      const projId = isChipnet ? projectId.chipnet : projectId.mainnet
-
-      const watchtower = new Watchtower(isChipnet)
-      const subscriptionData = {
-        addresses: addressSet,
-        projectId: projId,
-        walletHash: walletHash,
-        addressIndex: validAddressIndex
-      }
-
       let subscriptionResult
       try {
-        subscriptionResult = await watchtower.subscribe(subscriptionData)
+        subscriptionResult = await readOnly.wallet.subscribeAddressSet(
+          addressSet,
+          validAddressIndex,
+          readOnly.network
+        )
       } catch (error) {
         console.error('[generateAddressSetFromMnemonic] Watchtower subscribe threw an error:', error)
         return {
@@ -127,7 +125,7 @@ export async function generateAddressSetFromMnemonic(opts) {
         }
       }
 
-      if (!subscriptionResult || !subscriptionResult.success) {
+      if (subscriptionResult?.success !== true) {
         console.error('[generateAddressSetFromMnemonic] Failed to subscribe addresses to watchtower:', subscriptionResult)
         return {
           success: false,
