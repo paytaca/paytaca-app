@@ -118,7 +118,7 @@
 
     <!-- Image resize dialog -->
     <q-dialog v-model="showResizeDialog" persistent>
-      <q-card style="min-width: 320px">
+      <q-card style="min-width: min(320px, 100%)">
         <q-card-section class="q-pb-none">
           <div class="text-h6">{{ $t('ResizeImage') }}</div>
           <div class="text-caption text-grey">{{ $t('OriginalSize', { size: formatFileSize(imageOriginalSize) }) }}</div>

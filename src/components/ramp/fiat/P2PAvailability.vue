@@ -1,7 +1,7 @@
 <template>
   <div class="full-width">
     <q-dialog :model-value="!!error" persistent>
-      <q-card class="pt-card text-bow text-center q-pa-md" :class="$store.getters['darkmode/getStatus'] ? 'dark' : 'light'" :dark="$store.getters['darkmode/getStatus']" style="width: 360px; max-width: 90vw;">
+      <q-card class="pt-card text-bow text-center q-pa-md" :class="$store.getters['darkmode/getStatus'] ? 'dark' : 'light'" :dark="$store.getters['darkmode/getStatus']" style="width: 360px; max-width: min(90vw, 100%);">
         <q-card-section>
           <q-icon :name="['timeout', 'connection'].includes(error?.response?.data?.reason) ? 'wifi_off' : 'engineering'" size="56px" color="primary" />
           <div class="text-body1 q-mt-md" role="alert">{{ message }}</div>

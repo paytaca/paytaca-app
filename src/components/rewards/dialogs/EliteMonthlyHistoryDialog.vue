@@ -186,7 +186,7 @@ export default {
 
 <style lang="scss" scoped>
 .history-card-wrapper {
-  min-width: 320px;
+  min-width: min(320px, 100%);
   max-width: 80dvw;
   max-height: 80dvh;
   display: flex;

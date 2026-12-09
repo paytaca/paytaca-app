@@ -2813,7 +2813,7 @@ export default {
 .date-prominent { text-align: center; font-size: 16px; font-weight: 500; }
 .date-prominent.dark { color: rgba(255,255,255,0.85); }
 .date-prominent:not(.dark) { color: rgba(0,0,0,0.85); }
-.content-container-ss { min-width: 320px; max-width: 700px; margin: 0 auto; padding-top: 8px; }
+.content-container-ss { min-width: min(320px, 100%); max-width: 700px; margin: 0 auto; padding-top: 8px; }
 .section-block-ss { margin-top: 12px; }
 .date-block-ss { opacity: 0.9; }
 
