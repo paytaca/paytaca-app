@@ -17,13 +17,7 @@
 			<div class="row">	             
 	              <div class="col" v-for="opt in bchOpt" :key="opt.name">	              	
 	                <q-btn color="primary" class="button-default" :class="darkmode ? 'dark' : 'light'" round size="14px" :disable="disableButton(opt.name)" @click="handleButton(opt.name)">
-	                  <div v-if="opt.name === 'cash in'" class="receive-bch-icon-wrapper-small">
-	                    <div class="default-text-color quick-action-icon-wrap">
-	                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><circle cx="16" cy="14" r="2"/></svg>
-	                    </div>
-	                    <img src="bitcoin-cash-circle.svg" class="bch-overlay-icon-small" alt="BCH" />
-	                  </div>
-	                  <div v-else-if="opt.name === 'get help'" class="default-text-color quick-action-icon-wrap">
+	                  <div v-if="opt.name === 'get help'" class="default-text-color quick-action-icon-wrap">
 	                    <q-icon name="support" size="22px" />	                  </div>
 	                  <div v-else-if="opt.name === 'chart'" class="default-text-color quick-action-icon-wrap">
 	                    <q-icon name="show_chart" size="22px" />
@@ -77,7 +71,6 @@ export default {
 		bchOpt: [				
 	        { name: 'send', label: this.$t('Send'), icon: 'img:app-send.svg' },
 	        { name: 'receive', label: this.$t('Receive'), icon: 'img:app-receive.svg' },
-	        { name: 'cash in', label: this.$t('GetBCH', {}, 'Get BCH'), icon: 'img:cashin.svg' },
 	        { name: 'chart', label: this.$t('Chart', {}, 'Chart'), icon: 'show_chart' },
 	        { name: 'get help', label: this.$t('GetHelp', {}, 'Get Help'), icon: 'support' }
 		],
@@ -105,13 +98,8 @@ export default {
 			type: String,
 			default: null
 		},
-		isReadOnlyWallet: {
-			type: Boolean,
-			default: false
-		},
 	},
 	emits: [
-		'cashin',
 		'get-help',
 		'chart',
 		'stats',
@@ -160,9 +148,6 @@ export default {
 	        case 'receive':
 	          this.$router.push({ name: 'transaction-receive-select-asset' })
 	          break
-	        case 'cash in':
-	          this.$router.push({ name: 'app-get-bch' })
-	          break
 	        case 'get help':
 	          this.$emit('get-help')
 	          break
@@ -175,7 +160,6 @@ export default {
 	      } 
 	},
 	disableButton (name) {
-		if (this.isReadOnlyWallet && name === 'cash in') return true
 		if (name === 'get help') return false
 		return !this.loaded
 	},

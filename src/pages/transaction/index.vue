@@ -92,7 +92,7 @@
               </template>
             </div>
             <div class="row q-mt-xs">
-              <div class="col text-white" @click="showAssetInfo(bchAsset)" v-touch-hold.mouse="() => showAssetInfo(bchAsset)">
+              <div class="col text-white" @click="showAssetInfo(bchAsset)" v-touch-hold.mouse="onBchCardTouchHold">
                 <q-card id="bch-card" data-tour="bch-card">
                   <q-card-section horizontal>
                     <q-card-section class="col flex items-center" style="padding: 10px 5px 10px 16px; min-height: 80px; min-width: 0;">
@@ -150,7 +150,7 @@
                         </div>
                       </div>
                     </q-card-section>
-                    <q-card-section class="col-auto flex items-center justify-end bch-card-icon" style="padding: 10px 16px; height: 100%;">
+                    <q-card-section class="col-auto flex column items-center justify-center bch-card-icon" style="padding: 8px 8px; height: 100%;">
                       <img
                         :src="denominationTabSelected === $t('DEEM') ? 'assets/img/theme/payhero/deem-logo.png' : 'bch-logo.png'"
                         alt=""
@@ -159,6 +159,18 @@
                         @contextmenu.prevent
                         @selectstart.prevent
                       />
+                      <q-btn
+                        v-if="!isReadOnlyWallet"
+                        flat
+                        no-caps
+                        dense
+                        class="bch-card-add-btn text-white"
+                        @click.stop="goToGetBch"
+                      >
+                        <q-icon name="add" size="14px" />
+                        <span class="bch-card-add-btn-label">{{ $t('CashIn', {}, 'Cash In') }}</span>
+                        <q-tooltip>{{ $t('GetBCH', {}, 'Get BCH') }}</q-tooltip>
+                      </q-btn>
                     </q-card-section>
                   </q-card-section>
                 </q-card>
@@ -166,11 +178,10 @@
             </div>
           </div>
 
-          <asset-options 
+          <asset-options
             data-tour="quick-actions"
             :loaded="balanceLoaded"
             :selectedDenomination="selectedDenomination"
-            :isReadOnlyWallet="isReadOnlyWallet"
             @get-help="openSupport()"
             @chart="showAssetInfo(bchAsset)"
           />
@@ -1604,6 +1615,13 @@ export default {
     goToCauldronDex () {
       this.$router.push({ name: 'app-cauldron' })
     },
+    goToGetBch () {
+      this.$router.push({ name: 'app-get-bch' })
+    },
+    onBchCardTouchHold (event) {
+      if (event?.target?.closest?.('.bch-card-add-btn')) return
+      this.showAssetInfo(this.bchAsset)
+    },
     async updateTokenMenuPosition () {
       await this.$nextTick()
       this.$refs.tokenMenu.updatePosition()
@@ -2924,6 +2942,7 @@ export default {
   }
 
   #bch-card {
+    position: relative;
     margin: 0px 20px 10px 20px;
     border-radius: 15px;
     height: 108px;
@@ -2971,7 +2990,29 @@ export default {
       }
     }
 
-    // Responsive BCH logo sizing: shrink on tighter layouts so it doesn't crowd text.
+    .bch-card-add-btn {
+      flex: 0 0 auto;
+      min-height: 20px;
+      height: 20px;
+      padding: 0 7px;
+      font-size: 10px;
+      line-height: 1;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+
+      .q-icon {
+        font-size: 12px;
+        margin-right: 3px;
+      }
+
+      .bch-card-add-btn-label {
+        font-size: 10px;
+        line-height: 1;
+        white-space: nowrap;
+      }
+    }
+
     // Ensure the horizontal section stretches to full card height so centering works reliably.
     .q-card__section--horiz {
       height: 100%;
@@ -2980,26 +3021,21 @@ export default {
 
     .bch-card-icon {
       flex: 0 0 auto;
-      width: clamp(72px, 22vw, 96px);
-      min-width: 72px;
+      width: clamp(84px, 24vw, 104px);
+      min-width: 84px;
       height: 100%;
-      align-items: center !important; // center when at max size / roomy layouts
+      gap: 4px;
+      align-items: center !important;
+      justify-content: center !important;
     }
 
     .bch-card-icon .asset-icon {
-      // Override inline height="75px" with a responsive clamp.
-      height: clamp(52px, 18vw, 75px) !important;
+      // Override inline height="75px" with a responsive clamp; leaves room for the add button below.
+      height: clamp(36px, 11vw, 48px) !important;
       width: auto;
       max-width: 100%;
       object-fit: contain;
       display: block; // avoid baseline alignment quirks
-    }
-
-    // When the logo begins shrinking (narrow screens), anchor it to the top.
-    @media (max-width: 420px) {
-      .bch-card-icon {
-        align-items: flex-start !important;
-      }
     }
   }
   .fixed-container {
