@@ -1,5 +1,5 @@
 /**
- * Smoke test for src/utils/ecies.js, which moved from @noble/secp256k1 to @noble/curves.
+ * Smoke test for src/utils/ecies.ts, which moved from @noble/secp256k1 to @noble/curves.
  *
  * Run with:
  *   node --experimental-loader ./test/mock-loader.mjs ./test/ecies.smoke.mjs
@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 
-const { encryptWithPublicKey, getPublicKeyFromPrivate } = await import('../src/utils/ecies.js')
+const { encryptWithPublicKey, getPublicKeyFromPrivate } = await import('../src/utils/ecies.ts')
 
 // produced with @noble/secp256k1 2.3.0
 const PUBKEYS = {

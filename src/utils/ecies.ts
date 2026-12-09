@@ -8,9 +8,9 @@ import { gcm } from '@noble/ciphers/aes.js'
  * 
  * @param {string | Object | Array | number | boolean} data - Data to encrypt
  * @param {string} recipientPubkey - 66-char hex compressed public key (secp256k1)
- * @returns {{encryptedData: string, ephemeralPubkey: string}} Base64 encrypted data and hex ephemeral pubkey
+ * @returns {{encryptedData: string, encryptKey: string}} Base64 encrypted data and hex ephemeral pubkey
  */
-export function encryptWithPublicKey(data, recipientPubkey) {
+export function encryptWithPublicKey(data: unknown, recipientPubkey: string): { encryptedData: string, encryptKey: string } {
   const plaintext = normalizePayload(data)
   if (!plaintext) {
     throw new Error('Data must be a non-empty string or a JSON-serializable value')
@@ -43,7 +43,7 @@ export function encryptWithPublicKey(data, recipientPubkey) {
   }
 }
 
-function normalizePayload(data) {
+function normalizePayload(data: unknown): string {
   if (typeof data === 'string') return data
   if (data === null || typeof data === 'undefined') return ''
 
@@ -64,7 +64,7 @@ function normalizePayload(data) {
  * @param {string} privateKey - 64-char hex private key
  * @returns {string} 66-char hex compressed public key
  */
-export function getPublicKeyFromPrivate(privateKey) {
+export function getPublicKeyFromPrivate(privateKey: string): string {
   if (!privateKey || typeof privateKey !== 'string' || !/^[0-9a-f]{64}$/i.test(privateKey)) {
     throw new Error('Private key must be a 64-char hex string')
   }
