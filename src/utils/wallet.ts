@@ -5,7 +5,7 @@ const Store = store()
 
 async function getDynamicWallet (walletType = 'bch', network = 'mainnet') {
     const mnemonic = await getMnemonic(Store.getters['global/getWalletIndex']).catch(() => null)
-    const wallet = new Wallet(mnemonic, network)
+    const wallet = new Wallet(mnemonic as string, network)
     const dynamicWallet = getWalletByNetwork(wallet, walletType)
     return dynamicWallet;
 }
@@ -29,7 +29,7 @@ export async function getPrivateKeyAt (walletType = 'bch', network = 'mainnet', 
 //
 // Hub request signing pins addressIndex to 0 (`0/0`); see
 // engagementhub-utils/api.js for why it must not follow lastAddressIndex.
-export async function getPrivateKeyForWallet (walletHash, walletType = 'bch', network = 'mainnet', addressIndex = 0) {
+export async function getPrivateKeyForWallet (walletHash: string | null | undefined, walletType = 'bch', network = 'mainnet', addressIndex = 0) {
     if (!walletHash) return null;
     const mnemonic = await getMnemonic(walletHash).catch(() => null);
     if (!mnemonic) return null;
