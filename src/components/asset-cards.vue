@@ -1,5 +1,5 @@
 <template>
-  <div class="row no-wrap q-gutter-md q-pl-lg q-mb-md no-scrollbar" id="asset-container" v-show="assets || isLoadingInitial">
+  <div class="row no-wrap q-mt-sm q-pl-lg q-mb-md no-scrollbar" id="asset-container" v-show="assets || isLoadingInitial">
     
     <!-- Skeleton loaders for initial loading -->
     <template v-if="isLoadingInitial && (!assets || assets.length === 0 || !filteredFavAssets || filteredFavAssets.length === 0)">

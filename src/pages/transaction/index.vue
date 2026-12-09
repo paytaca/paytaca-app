@@ -188,12 +188,11 @@
               {{ $t(isHongKong(currentCountry) ? 'Points' : 'Tokens') }}
               <q-btn
                 flat
-                dense
                 no-caps
                 :label="$t('ViewAll')"
                 :color="darkMode ? 'blue-4' : 'blue-6'"
                 @click="goToAssetList"
-                padding="0 8px"
+                padding="8px 10px"
                 style="font-size: 13px"
                 class="q-ml-sm"
               />
@@ -216,12 +215,11 @@
               />
               <q-btn
                 flat
-                dense
                 no-caps
                 :label="$t('Swap')"
                 :color="darkMode ? 'blue-4' : 'blue-6'"
                 @click="goToCauldronDex"
-                padding="4px 8px"
+                padding="8px 10px"
                 style="font-size: 13px"
                 class="q-mr-md"
               />
