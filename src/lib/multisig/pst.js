@@ -284,7 +284,7 @@ import {
   encodeTransactionBch
 } from 'bitauth-libauth-v3'
 
-import { createTemplate, getCompiler } from './template.js'
+import { createTemplate, getCompiler } from './template'
 import { sortPublicKeysBip67, derivePublicKey } from './wallet-keys'
 import { 
   bip32ExtractRelativePath, 

@@ -1,4 +1,27 @@
-import { importWalletTemplate, walletTemplateToCompilerBch } from 'bitauth-libauth-v3'
+import {
+  importWalletTemplate,
+  walletTemplateToCompilerBch,
+  type AuthenticationVirtualMachineIdentifier,
+  type WalletTemplate,
+  type WalletTemplateEntity,
+  type WalletTemplateScriptLocking
+} from 'bitauth-libauth-v3'
+
+export type SignatureAlgorithm = 'ecdsa' | 'schnorr'
+
+export interface TemplateSigner {
+  name?: string | undefined
+  publicKey?: string | Uint8Array | undefined
+}
+
+export interface TemplateCreatorParams {
+  m: number
+  signers: TemplateSigner[]
+  signatureAlgorithm?: SignatureAlgorithm
+  name?: string | undefined
+  $schema?: string
+  supported?: AuthenticationVirtualMachineIdentifier[]
+}
 
 /**
  * Util function for grouping every possible cosigner combinations.
@@ -19,10 +42,10 @@ import { importWalletTemplate, walletTemplateToCompilerBch } from 'bitauth-libau
  *  [2, 3]
  * ]
  */
-export const groupCosigners = ({ m, n }) /*: str[][] */ => {
-  const result = []
+export const groupCosigners = ({ m, n }: { m: number, n: number }) /*: str[][] */ => {
+  const result: number[][] = []
 
-  const combine = (start, currentCombination) => {
+  const combine = (start: number, currentCombination: number[]) => {
     // If the current combination has m elements, add it to the result
     if (currentCombination.length === m) {
       result.push([...currentCombination])
@@ -46,7 +69,7 @@ export const groupCosigners = ({ m, n }) /*: str[][] */ => {
  * @param {number[]} cosignerGroups - An array of cosigner positions (1-indexed)
  * @returns {string} - A string representing the checkbits, e.g: `<0b1010>` for schnorr
  */
-export const generateSchnorrCheckbits = (cosignerGroups) => {
+export const generateSchnorrCheckbits = (cosignerGroups: number[]): string => {
   let checkbit = 0
   for (const cosignerPosition of cosignerGroups) {
     checkbit = checkbit | (1 << cosignerPosition - 1)
@@ -63,7 +86,7 @@ export const generateSchnorrCheckbits = (cosignerGroups) => {
 export const generateUnlockingScriptDummy = ({
   cosignerGroup /* : int[] // example: [2, 4] */,
   signatureAlgorithm /* ?: ecdsa | schnorr */
-}) => {
+}: { cosignerGroup: number[], signatureAlgorithm?: SignatureAlgorithm }): string => {
   const dummy = 'OP_0' // ecdsa
   if (signatureAlgorithm === 'schnorr') {
     return generateSchnorrCheckbits(cosignerGroup)
@@ -79,7 +102,7 @@ export const generateUnlockingScriptDummy = ({
  * @param {number} params.n - The total number of signers
  * @returns {Object} - An object representing the locking script
  */
-export const generateLockScript = ({ m, n }) => {
+export const generateLockScript = ({ m, n }: { m: number, n: number }): WalletTemplateScriptLocking & { name: string } => {
   let script = `OP_${m}\n<pubkeys>OP_${n}\nOP_CHECKMULTISIG`
   let pubkeys = ''
   for (let i = 1; i < n + 1; i++) {
@@ -99,9 +122,9 @@ export const generateLockScript = ({ m, n }) => {
  * @param {number} params.n - The total number of signers
  * @param {SignatureAlgorithm} params.signatureAlgorithm
  */
-export const generateScripts = ({ m, n, signatureAlgorithm}) => {
+export const generateScripts = ({ m, n, signatureAlgorithm}: { m: number, n: number, signatureAlgorithm: SignatureAlgorithm }): WalletTemplate['scripts'] => {
   const cosignerGroups = groupCosigners({ m, n })
-  const scripts = {}
+  const scripts: WalletTemplate['scripts'] = {}
 
   for (const cosignerGroup of cosignerGroups) {
     const key = cosignerGroup.join('_and_')
@@ -131,10 +154,10 @@ export const generateEntity = ({
   signerIndex,
   scripts,
   signer
-}) /* :BitauthTemplateEntity */ => {
+}: { signerIndex: number, scripts: WalletTemplate['scripts'], signer: TemplateSigner }) /* :BitauthTemplateEntity */ : [string, WalletTemplateEntity] => {
   let signerScriptNames = Object.entries(scripts)
     .filter(([scriptName] /* ,scriptValue */) => {
-      return scriptName.includes(signerIndex)
+      return scriptName.includes(String(signerIndex))
     })
     .map(([scriptName]) => {
       return scriptName
@@ -143,7 +166,7 @@ export const generateEntity = ({
   // include 'lock'
   signerScriptNames = ['lock', ...signerScriptNames]
   const entityKey = `signer_${signerIndex}`
-  const entityValue = {
+  const entityValue: WalletTemplateEntity = {
     description: '',
     name: signer.name || `Signer ${signerIndex}`,
     scripts: signerScriptNames,
@@ -161,12 +184,12 @@ export const generateEntity = ({
 /**
  * @param {number} n - Total number of signers
  * @param {MultisigWalletSigner[]} signers - Array of signer objects with `name` and `xpub` and `publicKey` properties
- * @returns {import('bitauth-libauth-v3').BitauthTemplateEntity}
+ * @returns {Object.<string, import('bitauth-libauth-v3').WalletTemplateEntity>}
  */
-export const generateEntities = ({ n, scripts, signers }) => {
-  const entities = {}
+export const generateEntities = ({ n, scripts, signers }: { n: number, scripts: WalletTemplate['scripts'], signers: TemplateSigner[] }): WalletTemplate['entities'] => {
+  const entities: WalletTemplate['entities'] = {}
   for (let i = 0; i < n; i++) {
-    const [entityKey, entityValue] = generateEntity({ signerIndex: i + 1, scripts, signer: signers[i] })
+    const [entityKey, entityValue] = generateEntity({ signerIndex: i + 1, scripts, signer: signers[i]! })
     entities[entityKey] = entityValue
   }
   return entities
@@ -182,9 +205,9 @@ export const createTemplate = ({
   name,
   $schema = 'https://libauth.org/schemas/wallet-template-v0.schema.json',
   supported = ['BCH_2021_05', 'BCH_2022_05', 'BCH_2023_05']
-}) => {
+}: TemplateCreatorParams): WalletTemplate => {
   const n = signers.length
-  const template = {
+  const template: WalletTemplate = {
     name: name || `${m}-of-${n} Multisig`,
     $schema,
     entities: { /* generate */ },
@@ -197,7 +220,7 @@ export const createTemplate = ({
   return template
 }
 
-export const getCompiler = ({ template }) => {
+export const getCompiler = ({ template }: { template: unknown }) => {
   const parsedTemplate = importWalletTemplate(template)
   if (typeof parsedTemplate === 'string') {
     throw new Error('Failed creating multisig wallet template.')

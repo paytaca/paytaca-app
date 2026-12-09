@@ -15,7 +15,7 @@ import {
 import {
     createTemplate,
     getCompiler
-} from './template.js'
+} from './template'
 
 
 /**

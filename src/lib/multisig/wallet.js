@@ -288,7 +288,7 @@ import {
   binToUtf8
 } from 'bitauth-libauth-v3'
 import Big from 'big.js'
-import { createTemplate } from './template.js'
+import { createTemplate } from './template'
 import { commonUtxoToLibauthInput, commonUtxoToLibauthOutput, selectUtxos, watchtowerWalletHashUtxoToCommonUtxo } from './utxo.js'
 import { estimateFee, getMofNDustThreshold, recipientsToLibauthTransactionOutputs } from './transaction-builder.js'
 import { Pst } from './pst.js'
@@ -312,7 +312,7 @@ import {
   derivePublicKeys,
 } from './wallet-keys'
 
-export { getCompiler } from './template.js'
+export { getCompiler } from './template'
 
 export const SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH = '999/0'
 
