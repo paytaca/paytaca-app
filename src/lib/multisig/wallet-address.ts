@@ -5,17 +5,37 @@ import {
     binToHex,
     lockingBytecodeToCashAddress,
     compileScript,
-    CashAddressNetworkPrefix
+    CashAddressNetworkPrefix,
+    stringifyErrors,
+    type CompilationData
 } from 'bitauth-libauth-v3'
 import {
     derivePublicKeys,
-    sortPublicKeysBip67
+    sortPublicKeysBip67,
+    type MultisigWalletSigner
 } from './wallet-keys'
 
 import {
     createTemplate,
     getCompiler
 } from './template'
+
+export interface MultisigWalletNetworkData {
+    lastIssuedDepositAddressIndex?: number
+    lastUsedDepositAddressIndex?: number
+    lastUsedChangeAddressIndex?: number
+}
+
+export interface MultisigWalletConfig {
+    m: number
+    signers: MultisigWalletSigner[]
+    id?: number | string
+    n?: number
+    name?: string
+    networks?: Record<string, MultisigWalletNetworkData>
+}
+
+type LockingData = { bytecode: Record<string, Uint8Array> }
 
 
 /**
@@ -25,13 +45,13 @@ import {
  * @param {string} params.addressDerivationPath - The relative derivation path (e.g., '0/0')
  * @returns {Object} Locking data with bytecode containing derived public keys
  */
-export const getLockingData = ({ signers, addressDerivationPath }) => {
+export const getLockingData = ({ signers, addressDerivationPath }: { signers: MultisigWalletSigner[], addressDerivationPath: string }): LockingData => {
     const signersWithPublicKeys = derivePublicKeys({ signers, addressDerivationPath })
-    const lockingData = {
+    const lockingData: LockingData = {
       bytecode: {}
     }
     for (const index in signersWithPublicKeys) {
-      let publicKey = signersWithPublicKeys[index].publicKey 
+      let publicKey: string | Uint8Array = signersWithPublicKeys[Number(index)]!.publicKey 
       if (typeof(publicKey) === 'string') {
         publicKey = hexToBin(publicKey)
       }
@@ -48,17 +68,19 @@ export const getLockingData = ({ signers, addressDerivationPath }) => {
  * @param {string} [params.prefix=CashAddressNetworkPrefix.mainnet] - Network prefix
  * @returns {string} The cash address
  */
-export const getAddress = ({ lockingData, compiler, prefix = CashAddressNetworkPrefix.mainnet }) => {
+export const getAddress = ({ lockingData, compiler, prefix = CashAddressNetworkPrefix.mainnet }: { lockingData: CompilationData, compiler: ReturnType<typeof getCompiler>, prefix?: `${CashAddressNetworkPrefix}` }): string => {
     const lockingBytecode = compiler.generateBytecode({
       data: lockingData,
       scriptId: 'lock',
       debug: true
     })
+    if (!lockingBytecode.success) throw new Error(stringifyErrors(lockingBytecode.errors))
 
     const address = lockingBytecodeToCashAddress({
       bytecode: lockingBytecode.bytecode,
       prefix: prefix
     });
+    if (typeof address === 'string') throw new Error(address)
     return address.address
 }
 
@@ -70,7 +92,7 @@ export const getAddress = ({ lockingData, compiler, prefix = CashAddressNetworkP
  * @param {string} [params.prefix=CashAddressNetworkPrefix.mainnet] - Network prefix
  * @returns {string} The deposit cash address
  */
-export const getDepositAddress = ({ multisigWallet, addressIndex = 0, prefix = CashAddressNetworkPrefix.mainnet }) => {
+export const getDepositAddress = ({ multisigWallet, addressIndex = 0, prefix = CashAddressNetworkPrefix.mainnet }: { multisigWallet: MultisigWalletConfig, addressIndex?: number, prefix?: `${CashAddressNetworkPrefix}` }): string => {
     const template = createTemplate({ ...multisigWallet })
     const lockingData = getLockingData({ signers: multisigWallet.signers, addressDerivationPath: `0/${addressIndex}` })
     const compiler = getCompiler({ template })
@@ -86,7 +108,7 @@ export const getDepositAddress = ({ multisigWallet, addressIndex = 0, prefix = C
  * @param {string} [params.prefix=CashAddressNetworkPrefix.mainnet] - Network prefix
  * @returns {string} The change cash address
  */
-export const getChangeAddress = ({ multisigWallet, addressIndex = 0, prefix = CashAddressNetworkPrefix.mainnet }) => {
+export const getChangeAddress = ({ multisigWallet, addressIndex = 0, prefix = CashAddressNetworkPrefix.mainnet }: { multisigWallet: MultisigWalletConfig, addressIndex?: number, prefix?: `${CashAddressNetworkPrefix}` }): string => {
     const template = createTemplate({ ...multisigWallet })
     const lockingData = getLockingData({ signers: multisigWallet.signers, addressDerivationPath: `1/${addressIndex}` })
     const compiler = getCompiler({ template })
@@ -98,8 +120,8 @@ export const getChangeAddress = ({ multisigWallet, addressIndex = 0, prefix = Ca
  * @param {string} address - The address to validate
  * @returns {[boolean, any]} Tuple of [isValid, error]
  */
-export const isValidAddress = (address) => {
-  let lockingBytecodeOrError = cashAddressToLockingBytecode(address)
+export const isValidAddress = (address: string): [true] | [false, string | { bytecode: Uint8Array }] => {
+  let lockingBytecodeOrError: string | { bytecode: Uint8Array } = cashAddressToLockingBytecode(address)
   if (typeof(lockingBytecodeOrError) !== 'string' && lockingBytecodeOrError.bytecode) {
     return [true]
   }
@@ -118,14 +140,15 @@ export const isValidAddress = (address) => {
  * @param {boolean} [params.hex=false] - If true, returns bytecode as hex string
  * @returns {Object} The locking bytecode result
  */
-export const getLockingBytecode = ({ lockingData, template, hex = false }) => {
+export const getLockingBytecode = ({ lockingData, template, hex = false }: { lockingData: CompilationData, template: unknown, hex?: boolean }) => {
     const compiler = getCompiler({ template })
     const lockingBytecode = compiler.generateBytecode({
       data: lockingData,
       scriptId: 'lock'
     })
     if (hex) {
-      lockingBytecode.bytecode = binToHex(lockingBytecode.bytecode)
+      if (!lockingBytecode.success) throw new Error(stringifyErrors(lockingBytecode.errors))
+      ;(lockingBytecode as { bytecode: Uint8Array | string }).bytecode = binToHex(lockingBytecode.bytecode)
       return lockingBytecode
     }
     return lockingBytecode
@@ -134,16 +157,16 @@ export const getLockingBytecode = ({ lockingData, template, hex = false }) => {
 /**
  * Generates the redeem script for a multisig wallet.
  * @param {number} m - The required number of signatures
- * @param {Array<Uint8Array|string>} publicKeys - Array of public keys (hex string or Uint8Array)
+ * @param {Uint8Array[]} publicKeys - Array of public keys
  * @returns {Uint8Array} The compiled redeem script bytecode
  */
-export const generateRedeemScript = (m, publicKeys) => {
+export const generateRedeemScript = (m: number, publicKeys: Uint8Array[]): Uint8Array => {
   const sortedPublicKeys = sortPublicKeysBip67(publicKeys)
-  const lockingData = {
+  const lockingData: LockingData = {
     bytecode: {}
   }
   for (const index in sortedPublicKeys) {
-    let publicKey = sortedPublicKeys[index]
+    let publicKey = sortedPublicKeys[Number(index)]!
     if (typeof(publicKey) === 'string') {
       publicKey = hexToBin(publicKey)
     }
@@ -153,5 +176,6 @@ export const generateRedeemScript = (m, publicKeys) => {
   const template = createTemplate({ m, signers: sortedPublicKeys.map((p) => ({ publicKey: p })) })
   const compiler = getCompiler({ template })
   const script = compileScript('lock', lockingData, compiler.configuration)
+  if (!script.success) throw new Error(stringifyErrors(script.errors))
   return script.reduce.bytecode
 }

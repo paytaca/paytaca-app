@@ -305,7 +305,7 @@ import {
   getChangeAddress,
   getLockingBytecode,
   generateRedeemScript
-} from './wallet-address.js'
+} from './wallet-address'
 
 import {
   derivePublicKey,

@@ -1,6 +1,6 @@
 // export * from './template'
 export * from './wallet.js'
-export * from './wallet-address.js'
+export * from './wallet-address'
 export * from './wallet-keys'
 export * from './utils'
 export * from './pst.js'
