@@ -21,6 +21,29 @@ import wizardconnect from './wizardconnect'
 import nostrChat from './nostr-chat'
 import card from './card'
 
+type ModuleState<M> = M extends { state: () => infer S } ? S : never
+
+export interface RootState {
+  anyhedge: ModuleState<typeof anyhedge>
+  global: ModuleState<typeof global>
+  darkmode: ModuleState<typeof darkmode>
+  assets: ModuleState<typeof assets>
+  market: ModuleState<typeof market>
+  marketplace: ModuleState<typeof marketplace>
+  paytacapos: ModuleState<typeof paytacapos>
+  walletconnect: ModuleState<typeof walletconnect>
+  notification: ModuleState<typeof notification>
+  ramp: ModuleState<typeof ramp>
+  stablehedge: ModuleState<typeof stablehedge>
+  multisig: ModuleState<typeof multisig>
+  subscription: ModuleState<typeof subscription>
+  wizardconnect: ModuleState<typeof wizardconnect>
+  nostrChat: ModuleState<typeof nostrChat>
+  card: ModuleState<typeof card>
+}
+
+type Loose = Record<string, unknown>
+
 // const vuexLocal = new VuexPersistence({
 //   key: 'vuex',
 //   storage: localforage,
@@ -43,7 +66,7 @@ import card from './card'
  * @param {Map} seen - Map of already seen objects to detect circular references
  * @returns {any} Serializable version of the object
  */
-function serializeState(obj, seen = new Map()) {
+function serializeState (obj: unknown, seen: Map<object, boolean> = new Map()): unknown {
   // Handle null and undefined
   if (obj === null || obj === undefined) {
     return obj
@@ -61,7 +84,7 @@ function serializeState(obj, seen = new Map()) {
       return '[Circular Array]'
     }
     seen.set(obj, true)
-    const result = obj.map(item => serializeState(item, seen))
+    const result: unknown[] = obj.map(item => serializeState(item, seen))
     seen.delete(obj)
     return result
   }
@@ -90,11 +113,11 @@ function serializeState(obj, seen = new Map()) {
     
     try {
       // Try to serialize, but skip if it fails
-      const serialized = {}
+      const serialized: Loose = {}
       for (const key in obj) {
         if (Object.prototype.hasOwnProperty.call(obj, key)) {
           try {
-            const value = obj[key]
+            const value = (obj as Loose)[key]
             
             // Skip functions and symbols
             if (typeof value === 'function' || typeof value === 'symbol') {
@@ -114,8 +137,8 @@ function serializeState(obj, seen = new Map()) {
                   (value.constructor.name.includes('Wallet') || 
                    value.constructor.name.includes('RampWallet'))) {
                 // Keep only serializable properties
-                if (value.walletHash) {
-                  serialized[key] = { walletHash: value.walletHash }
+                if ((value as Loose).walletHash) {
+                  serialized[key] = { walletHash: (value as Loose).walletHash }
                 } else {
                   continue
                 }
@@ -155,18 +178,19 @@ const PERSISTED_MESSAGES_PER_ROOM = 30
  * @param {Object} state - Vuex state
  * @returns {Object} Serializable state
  */
-function reducer(state) {
+function reducer (state: Loose) {
   // Create a deep copy without circular references or non-serializable objects
-  const serialized = {}
+  const serialized: Loose = {}
   
   for (const moduleName in state) {
     if (Object.prototype.hasOwnProperty.call(state, moduleName)) {
       try {
         // Special handling for ramp and paytacapos stores with wallet-specific structure
         if (moduleName === 'ramp' || moduleName === 'paytacapos' || moduleName === 'nostrChat') {
-          const moduleState = state[moduleName]
+          const moduleState = state[moduleName] as Loose & { byWallet?: Record<string, Loose> }
+          const serializedByWallet: Loose = {}
           serialized[moduleName] = {
-            byWallet: {},
+            byWallet: serializedByWallet,
             // Only include global state (not wallet-specific)
             ...(moduleName === 'ramp' ? {
               itemsPerPage: moduleState.itemsPerPage,
@@ -184,7 +208,7 @@ function reducer(state) {
               if (Object.prototype.hasOwnProperty.call(moduleState.byWallet, walletHash)) {
                 const walletState = moduleState.byWallet[walletHash]
                 // Remove non-serializable properties (like wallet instances) before serialization
-                const cleanWalletState = {}
+                const cleanWalletState: Loose = {}
                 for (const key in walletState) {
                   if (Object.prototype.hasOwnProperty.call(walletState, key)) {
                     const value = walletState[key]
@@ -192,8 +216,8 @@ function reducer(state) {
                     // Skip wallet instance - it contains circular references and methods
                     if (key === 'wallet' && value && typeof value === 'object') {
                       // Only keep walletHash if available
-                      if (value.walletHash) {
-                        cleanWalletState.wallet = { walletHash: value.walletHash }
+                      if ((value as Loose).walletHash) {
+                        cleanWalletState.wallet = { walletHash: (value as Loose).walletHash }
                       }
                       continue
                     }
@@ -202,8 +226,8 @@ function reducer(state) {
                     // (keys are re-derived from mnemonic on every initialize, so no need to persist them)
                     if (moduleName === 'nostrChat' && key === 'keys' && value && typeof value === 'object') {
                       cleanWalletState.keys = {
-                        npub: value.npub,
-                        pubKeyHex: value.pubKeyHex,
+                        npub: (value as Loose).npub,
+                        pubKeyHex: (value as Loose).pubKeyHex,
                       }
                       continue
                     }
@@ -253,10 +277,10 @@ function reducer(state) {
                     // relays and merged by message id.
                     if (moduleName === 'nostrChat' && key === 'messages') {
                       if (value && typeof value === 'object') {
-                        const trimmed = {}
+                        const trimmed: Loose = {}
                         for (const roomId in value) {
                           if (!Object.prototype.hasOwnProperty.call(value, roomId)) continue
-                          const msgs = value[roomId]
+                          const msgs = (value as Loose)[roomId]
                           if (!Array.isArray(msgs)) continue
                           // Optimistic sends that never resolved must not come
                           // back as ghost messages after a restart; a failed
@@ -277,17 +301,18 @@ function reducer(state) {
                     // key; they are persisted to IndexedDB (state-store.js) instead.
                     // Only the room→group mapping and key package metadata are persisted.
                     if (moduleName === 'nostrChat' && key === 'mls' && value && typeof value === 'object') {
+                      const mls = value as Loose
                       cleanWalletState.mls = {
-                        ready: value.ready || false,
-                        keyPackage: value.keyPackage || null,
-                        roomMlsMap: value.roomMlsMap || {},
-                        roomMlsNostrMap: value.roomMlsNostrMap || {},
-                        declinedWelcomeIds: value.declinedWelcomeIds || {},
-                        handledWelcomeIds: value.handledWelcomeIds || {},
-                        failedEventAttempts: value.failedEventAttempts || {},
-                        processedEventIds: value.processedEventIds || {},
-                        pendingInvitees: value.pendingInvitees || {},
-                        joinedMembers: value.joinedMembers || {},
+                        ready: mls.ready || false,
+                        keyPackage: mls.keyPackage || null,
+                        roomMlsMap: mls.roomMlsMap || {},
+                        roomMlsNostrMap: mls.roomMlsNostrMap || {},
+                        declinedWelcomeIds: mls.declinedWelcomeIds || {},
+                        handledWelcomeIds: mls.handledWelcomeIds || {},
+                        failedEventAttempts: mls.failedEventAttempts || {},
+                        processedEventIds: mls.processedEventIds || {},
+                        pendingInvitees: mls.pendingInvitees || {},
+                        joinedMembers: mls.joinedMembers || {},
                       }
                       continue
                     }
@@ -300,14 +325,14 @@ function reducer(state) {
                     cleanWalletState[key] = value
                   }
                 }
-                serialized[moduleName].byWallet[walletHash] = serializeState(cleanWalletState, new Map())
+                serializedByWallet[walletHash] = serializeState(cleanWalletState, new Map())
               }
             }
           }
         } else if (moduleName === 'global') {
           // For global module, exclude session-only state like isUnlocked
           const globalState = state[moduleName]
-          const serializedGlobal = serializeState(globalState)
+          const serializedGlobal = serializeState(globalState) as Loose | null
           // Remove session-only state that should never be persisted
           if (serializedGlobal && typeof serializedGlobal === 'object') {
             delete serializedGlobal.isUnlocked
@@ -346,10 +371,10 @@ function reducer(state) {
  */
 const PERSIST_DEBOUNCE_MS = 500
 const PERSIST_MAX_WAIT_MS = 5000
-let pendingState = null
-let pendingKey = null
-let persistTimer = null
-let persistMaxTimer = null
+let pendingState: Loose | null = null
+let pendingKey: string | null = null
+let persistTimer: ReturnType<typeof setTimeout> | null = null
+let persistMaxTimer: ReturnType<typeof setTimeout> | null = null
 
 function writePersistedState () {
   if (pendingState === null) return
@@ -360,7 +385,7 @@ function writePersistedState () {
   clearPersistTimers()
   try {
     const serialized = reducer(state)
-    window.localStorage.setItem(key, JSON.stringify(serialized))
+    window.localStorage.setItem(key as string, JSON.stringify(serialized))
   } catch (err) {
     // localStorage quota is ~5MB and shared by the whole app. A failed write
     // must not silently drop wallet state on subsequent mutations, so log it
@@ -407,7 +432,7 @@ if (typeof window !== 'undefined') {
   })
 }
 
-export const Store = createStore({
+export const Store = createStore<RootState>({
   plugins: [
     // vuexLocal.plugin
     createPersistedState({
@@ -485,7 +510,7 @@ export const Store = createStore({
 
   // enable strict mode (adds overhead!)
   // for dev mode only
-  strict: process.env.DEBUGGING
+  strict: Boolean(process.env.DEBUGGING)
 })
 
 export default function (/* { ssrContext } */) {
