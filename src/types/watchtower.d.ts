@@ -31,7 +31,7 @@ export interface WatchtowerClient {
   }
   Wallet: {
     getBalance (params: { walletHash: string, tokenId: string, txid?: string, index?: number }): Promise<unknown>
-    getHistory (params: { walletHash: string, tokenId: string, page: number, recordType: string, txSearchReference?: string }): Promise<unknown>
+    getHistory (params: { walletHash: string, tokenId: string, page: number, recordType: string, txSearchReference?: string | undefined }): Promise<unknown>
     getTokens (params: { walletHash: string, tokenType: number }): Promise<unknown>
   }
   subscribe (data: WatchtowerSubscribeData): Promise<WatchtowerSubscribeResult>

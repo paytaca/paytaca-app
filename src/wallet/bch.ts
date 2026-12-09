@@ -1,8 +1,10 @@
 import Watchtower from 'watchtower-cash-js'
 import { hdNodeFromSeed, deriveHdNode, hdNodeToPublicKey, hdNodeToWif, hdNodeToCashAddress, hdNodeToXPub, isCashAddress, toCashAddress, signMessage as signBchMessage, verifyMessage as verifyBchMessage } from 'src/utils/bch-keys'
 import { mnemonicToSeed } from 'bip39'
-import sha256 from 'js-sha256'
+import { sha256 } from 'js-sha256'
 import { decodeTransaction, hexToBin, lockingBytecodeToCashAddress, binToHex } from '@bitauth/libauth'
+import type { HdPrivateNodeValid, HdPublicNodeValid } from 'bitauth-libauth-v3'
+import type { WatchtowerClient } from 'src/types/watchtower'
 import { getWatchtowerApiUrl, convertCashAddress } from './chipnet'
 import { convertIpfsUrl, getBcmrBackend } from './cashtokens'
 import { isTokenAddress } from '../utils/address-utils'
@@ -17,10 +19,61 @@ import { withTimeout } from 'src/utils/async-utils'
  */
 const SUBSCRIBE_TIMEOUT_MS = 20000
 
+interface BchRecipient {
+  address: string
+  amount?: number | string
+  tokenAmount?: number | string | undefined
+}
 
+interface BchSendToken {
+  tokenId?: string
+}
+
+interface BchSendData {
+  sender: { walletHash: string, mnemonic: string, derivationPath: string }
+  recipients: BchRecipient[]
+  changeAddress: string
+  wallet: { mnemonic: string, derivationPath: string }
+  token: BchSendToken | undefined
+  broadcast: boolean
+  price_id?: string | number
+}
+
+interface OutputFiatAmount {
+  fiat_amount: string
+  fiat_currency: string
+  recipient: string
+  token_category?: string
+  token_amount?: string
+}
+
+interface BroadcastData {
+  transaction: string | undefined
+  price_id?: string | number
+  output_fiat_amounts?: Record<string, OutputFiatAmount>
+}
+
+interface PosBroadcastErrorData {
+  [index: number]: unknown
+  non_field_errors?: unknown[]
+  transaction?: unknown[]
+  payment_timestamp?: unknown[]
+}
 
 export class BchWallet {
-  constructor (projectId, mnemonic, path, isChipnet = false) {
+  declare isChipnet: boolean
+  declare mnemonic: string
+  declare derivationPath: string
+  declare watchtower: WatchtowerClient
+  declare projectId: string | undefined
+  declare walletHash: string
+  declare baseUrl: string
+  declare _masterHDNodeCache?: HdPrivateNodeValid | null
+  declare _masterHDNodeExpiry?: number
+  declare _accountHDNodeCache?: HdPrivateNodeValid | HdPublicNodeValid | null
+  declare _accountHDNodeExpiry?: number
+
+  constructor (projectId: string | undefined, mnemonic: string, path: string, isChipnet = false) {
     this.isChipnet = isChipnet
     this.mnemonic = mnemonic
     this.derivationPath = path
@@ -41,7 +94,7 @@ export class BchWallet {
   }
 
   async _getMasterHDNode () {
-    if (this._masterHDNodeCache && this._masterHDNodeExpiry > Date.now()) {
+    if (this._masterHDNodeCache && this._masterHDNodeExpiry! > Date.now()) {
       return this._masterHDNodeCache
     }
     this._masterHDNodeCache = null
@@ -72,7 +125,7 @@ export class BchWallet {
    * @param {Boolean} opts.exclude_pos
    * @param {Number} opts.posid
    */
-   async getLastAddressIndex(opts) {
+   async getLastAddressIndex(opts?: { with_tx?: boolean, exclude_pos?: boolean, posid?: number }): Promise<number | undefined> {
     const _params = {
       with_tx: opts?.with_tx || false,
       exclude_pos: opts?.exclude_pos || false,
@@ -88,7 +141,7 @@ export class BchWallet {
   }
 
   async _getAccountHDNode () {
-    if (this._accountHDNodeCache && this._accountHDNodeExpiry > Date.now()) {
+    if (this._accountHDNodeCache && this._accountHDNodeExpiry! > Date.now()) {
       return this._accountHDNodeCache
     }
     const masterHDNode = await this._getMasterHDNode()
@@ -97,7 +150,7 @@ export class BchWallet {
     return this._accountHDNodeCache
   }
 
-  async getChildNode (index, derivationPath) {
+  async getChildNode (index: number, derivationPath?: string) {
     let childNode
     if (!derivationPath || derivationPath === this.derivationPath) {
       childNode = await this._getAccountHDNode()
@@ -110,7 +163,7 @@ export class BchWallet {
     return { receivingAddressNode, changeAddressNode }
   }
 
-  async getAddressSetAt (index) {
+  async getAddressSetAt (index: number) {
     const { receivingAddressNode, changeAddressNode } = await this.getChildNode(index, this.derivationPath)
 
     let receivingAddress = hdNodeToCashAddress(receivingAddressNode)
@@ -127,7 +180,7 @@ export class BchWallet {
     }
   }
 
-  async getNewAddressSet (index) {
+  async getNewAddressSet (index: number) {
     const addresses = await this.getAddressSetAt(index)
     const addressSet = { receiving: addresses.receiving, change: addresses.change }
 
@@ -155,8 +208,8 @@ export class BchWallet {
    * @param {Object} opts
    * @param {Boolean} opts.background
    */
-  async scanUtxos(opts) {
-    const queryParams = {}
+  async scanUtxos(opts?: { background?: boolean }) {
+    const queryParams: { background?: boolean } = {}
     if (opts?.background) queryParams.background = true
 
     return this.watchtower.BCH._api.get(
@@ -170,8 +223,8 @@ export class BchWallet {
    * @param {String} [opts.category]
    * @param {Boolean} [opts.nft]
    */
-  async getUtxos(opts) {
-    const params = {}
+  async getUtxos(opts?: { category?: string | undefined, nft?: boolean }) {
+    const params: { is_cashtoken?: boolean, is_cashtoken_nft?: boolean } = {}
     let url = `utxo/wallet/${this.walletHash}/`
     if (opts?.category) {
       url += opts?.category + '/'
@@ -191,8 +244,8 @@ export class BchWallet {
    * @param {Number} opts.startIndex
    * @param {Number} opts.count
    */
-  async scanAddresses(opts) {
-    const response = { success: false, error: '' }
+  async scanAddresses(opts: { startIndex: number, count: number }) {
+    const response: { success: boolean, error: unknown, subscriptionResponses?: unknown } = { success: false, error: '' }
     if(!Number.isSafeInteger(opts?.startIndex)) {
       response.success = false
       response.error = 'Invalid start index'
@@ -250,33 +303,33 @@ export class BchWallet {
    * @param {Function} [opts.onProgress] - Progress callback
    * @returns {Promise<Object>} Discovery result with discovered indices and subscription status
    */
-  async discoverAddresses(opts = {}) {
+  async discoverAddresses(opts: Parameters<typeof discoverWalletAddresses>[1] = {}) {
     return discoverWalletAddresses({
-      getAddressSetAt: (index) => this.getAddressSetAt(index),
+      getAddressSetAt: (index: number) => this.getAddressSetAt(index),
       watchtower: this.watchtower,
       walletHash: this.walletHash,
-      projectId: this.projectId,
+      projectId: this.projectId as string,
     }, opts)
   }
 
-  async getPrivateKey (addressPath, derivationPath = '', useChildNode = false, index = 0) {
+  async getPrivateKey (addressPath?: string, derivationPath = '', useChildNode = false, index = 0) {
     let __derivationPath = derivationPath
     if (derivationPath === '') __derivationPath = this.derivationPath 
 
     if (useChildNode) {
       const childNode = await this.getChildNode(index, __derivationPath)
       return {
-        receiving: hdNodeToWif(childNode.receivingAddressNode),
-        change: hdNodeToWif(childNode.changeAddressNode)
+        receiving: hdNodeToWif(childNode.receivingAddressNode as HdPrivateNodeValid),
+        change: hdNodeToWif(childNode.changeAddressNode as HdPrivateNodeValid)
       }
     }
 
     const masterHDNode = await this._getMasterHDNode()
-    const childNode = deriveHdNode(masterHDNode, __derivationPath + '/' + String(addressPath))
+    const childNode = deriveHdNode(masterHDNode, __derivationPath + '/' + String(addressPath)) as HdPrivateNodeValid
     return hdNodeToWif(childNode)
   }
 
-  async getPublicKey(addressPath, derivationPath = '', useChildNode = false, index = 0) {
+  async getPublicKey(addressPath?: string, derivationPath = '', useChildNode = false, index = 0) {
     let __derivationPath = derivationPath
     if (derivationPath === '') __derivationPath = this.derivationPath
 
@@ -299,13 +352,13 @@ export class BchWallet {
     return request
   }
 
-  async getTransactions ({page, recordType, tokenId, txSearchReference}) {
+  async getTransactions ({page, recordType, tokenId, txSearchReference}: { page: number, recordType: string, tokenId: string, txSearchReference?: string }) {
     const walletHash = this.getWalletHash()
     const request = await this.watchtower.Wallet.getHistory({ walletHash, tokenId, page, recordType, txSearchReference})
     return request
   }
 
-  async getTokenDetails (tokenId) {
+  async getTokenDetails (tokenId: string) {
     const url = 'tokens/' + tokenId
     const response = await getBcmrBackend().get(url)
     const _metadata = response.data
@@ -337,7 +390,7 @@ export class BchWallet {
    * @param {string} address 
    * @returns {string}
    */
-  _normalizeAddress (address) {
+  _normalizeAddress (address: string) {
     try {
       // Try to convert to cash address if it's a legacy address
       if (address && !address.includes(':')) {
@@ -354,8 +407,8 @@ export class BchWallet {
     }
   }
 
-  async _sendBch (changeAddress, token, recipients, broadcast = true, priceId, fiatAmounts = null, fiatCurrency = null) {
-    const data = {
+  async _sendBch (changeAddress: string, token: BchSendToken | undefined, recipients: BchRecipient[], broadcast = true, priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null) {
+    const data: BchSendData = {
       sender: {
         walletHash: this.walletHash,
         mnemonic: this.mnemonic,
@@ -391,7 +444,7 @@ export class BchWallet {
         
         if (typeof decoded === 'string') {
           // Error decoding, fall back to normal broadcast without fiat amounts
-          const broadcastData = { transaction: txHex }
+          const broadcastData: BroadcastData = { transaction: txHex }
           if (priceId) {
             broadcastData.price_id = priceId
           }
@@ -402,7 +455,7 @@ export class BchWallet {
           }
         }
 
-        const outputFiatAmounts = {}
+        const outputFiatAmounts: Record<string, OutputFiatAmount> = {}
         const normalizedChangeAddress = this._normalizeAddress(changeAddress)
         
         // Map recipients to their fiat amounts
@@ -433,7 +486,7 @@ export class BchWallet {
 
               const fiatData = recipientFiatMap.get(normalizedOutputAddr)
               if (fiatData) {
-                const outputData = {
+                const outputData: OutputFiatAmount = {
                   fiat_amount: String(fiatData.fiatAmount),
                   fiat_currency: fiatCurrency.toUpperCase(),
                   recipient: fiatData.recipient
@@ -458,7 +511,7 @@ export class BchWallet {
         })
 
         // Broadcast with fiat amounts
-        const broadcastData = { transaction: txHex }
+        const broadcastData: BroadcastData = { transaction: txHex }
         if (priceId) {
           broadcastData.price_id = priceId
         }
@@ -474,7 +527,7 @@ export class BchWallet {
       } catch (error) {
         console.error('Error processing fiat amounts:', error)
         // Fall back to normal broadcast
-        const broadcastData = { transaction: result.transaction }
+        const broadcastData: BroadcastData = { transaction: result.transaction }
         if (priceId) {
           broadcastData.price_id = priceId
         }
@@ -502,8 +555,8 @@ export class BchWallet {
    * @param {Array} fiatAmounts - Optional array of fiat amounts matching recipients order
    * @param {String} fiatCurrency - Optional fiat currency code (e.g., "PHP")
    */
-  async sendBch (amount, address, changeAddress, token, tokenAmount, recipients = [], priceId, fiatAmounts = null, fiatCurrency = null) {
-    const finalRecipients = []
+  async sendBch (amount: number | string, address: string, changeAddress: string, token: BchSendToken | undefined, tokenAmount: number | string | undefined, recipients: BchRecipient[] = [], priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null) {
+    const finalRecipients: BchRecipient[] = []
     if (recipients.length > 0) {
       finalRecipients.push(...recipients)
     } else {
@@ -520,9 +573,9 @@ export class BchWallet {
    * @param {String} changeAddress
    * @param {{ posId: Number, paymentTimestamp: Number }} posDevice
    */
-  async sendBchToPOS(amount, recipient, changeAddress, posDevice, recipients = [], priceId) {
-    const response = { success: false, txid: '', otp: '', otpTimestamp: -1, error: undefined }
-    const finalRecipients = []
+  async sendBchToPOS(amount: number | string, recipient: string, changeAddress: string, posDevice: { posId?: number, paymentTimestamp?: number } | undefined, recipients: BchRecipient[] = [], priceId?: string | number) {
+    const response: { success: boolean, txid: string, otp: string, otpTimestamp: number, error: string | undefined, errorObj?: unknown } = { success: false, txid: '', otp: '', otpTimestamp: -1, error: undefined }
+    const finalRecipients: BchRecipient[] = []
     if (recipients.length > 0) {
       finalRecipients.push(...recipients)
     } else {
@@ -541,7 +594,7 @@ export class BchWallet {
       return response
     }
 
-    const broadcastData = {
+    const broadcastData: BroadcastData & { payment_timestamp: number | undefined, pos_device: { receiving_address: string, posid: number | undefined } } = {
       transaction: sendResponse.transaction,
       payment_timestamp: posDevice?.paymentTimestamp,
       pos_device: {
@@ -553,7 +606,7 @@ export class BchWallet {
       broadcastData.price_id = priceId
     }
 
-    if (isNaN(parseInt(broadcastData?.pos_device?.posid))) {
+    if (isNaN(parseInt(String(broadcastData?.pos_device?.posid)))) {
       response.success = false
       response.error = 'Unable to resolve POS device info'
       return response
@@ -571,10 +624,10 @@ export class BchWallet {
     } catch(error) {
       response.success = false
       response.errorObj = error
-      const isValidErrorMessage = (msg) => typeof msg === 'string' && msg?.length < 250
-      const validMessageOrUndefined = (msg) => isValidErrorMessage(msg) ? msg : undefined
+      const isValidErrorMessage = (msg: unknown): msg is string => typeof msg === 'string' && msg?.length < 250
+      const validMessageOrUndefined = (msg: unknown) => isValidErrorMessage(msg) ? msg : undefined
 
-      const data = error?.response?.data
+      const data = (error as { response?: { data?: PosBroadcastErrorData } } | undefined)?.response?.data
       response.error = validMessageOrUndefined(data?.non_field_errors?.[0]) ||
                        validMessageOrUndefined(data?.[0]) || 
                        validMessageOrUndefined(data)
@@ -588,13 +641,13 @@ export class BchWallet {
         response.error = `Payment timestamp error: ${paymentTimestampError}` 
       }
 
-      if(!response?.error) response.error = validMessageOrUndefined(error?.message)
+      if(!response?.error) response.error = validMessageOrUndefined((error as { message?: unknown } | undefined)?.message)
       if (!response?.error) response.error = 'Unknown error occurred on sending transaction'
     }
     return response
   }
 
-  async sendBchMultiple (recipients, changeAddress) {
+  async sendBchMultiple (recipients: BchRecipient[], changeAddress: string) {
     if (!Array.isArray(recipients) || !recipients.length) return Promise.reject({ error: 'Must have at least one recipient' })
 
     const data = {
@@ -616,15 +669,15 @@ export class BchWallet {
     return result
   }
 
-  async signMessage (message, lastAddressIndex) {
+  async signMessage (message: string, lastAddressIndex: number) {
     const privateKey = await this.getPrivateKey('0/' + String(lastAddressIndex))
     return signBchMessage(
-      privateKey,
+      privateKey as string,
       message
     )
   }
 
-  async verifyMessage (address, signature, message) {
+  async verifyMessage (address: string, signature: string, message: string) {
     return verifyBchMessage(
       address,
       signature,
@@ -640,8 +693,8 @@ export class BchWallet {
  * @param {Object} opts
  * @param {Number} opts.networkTimeDiff
  */
-export function decodeBIP0021URI(paymentUri, opts) {
-  const response = {
+export function decodeBIP0021URI(paymentUri: string, opts?: { networkTimeDiff?: number }) {
+  const response: { address: string, amount: number | undefined, label: string | undefined, message: string | undefined, parameters: Record<string, string> | null } = {
     address: '',
     amount: undefined,
     label: undefined,
