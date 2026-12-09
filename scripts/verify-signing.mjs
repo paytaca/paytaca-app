@@ -16,7 +16,7 @@ import {
   sha256Hex,
   signingHeaders,
   toBodyBytes
-} from '../src/utils/request-signing.js'
+} from '../src/utils/request-signing.ts'
 
 // Throwaway key. Never a real wallet.
 const THROWAWAY_KEY_HEX = '22'.repeat(32)
