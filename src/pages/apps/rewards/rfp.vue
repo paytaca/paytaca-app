@@ -446,7 +446,7 @@ export default {
         const contractVersion = resolvePromoContractVersion(rpData)
         this.rpContractVersion = contractVersion
         this.rpContract = new PromoContract(userPubkey, PromosBytes.RP, contractVersion)
-        if (isNewRpUser) {
+        if (isNewRpUser && !rpData?.contract_ct_address) {
           await this.rpContract.subscribeAddress()
           await updateRfPromoData(this.rpId, {
             contract_ct_address: this.rpContract.contract.tokenAddress

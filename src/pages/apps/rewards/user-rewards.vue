@@ -711,10 +711,11 @@ export default {
       if (urData && Object.keys(urData).length > 0) {
         if (!urData.has_viewed_page) {
           // mark has_viewed_page to true
-          urData = await updateUserRewardsData(this.urId, {
-            has_viewed_page: true,
-            contract_ct_address: this.urContract.contract.tokenAddress
-          })
+          const updateData = { has_viewed_page: true }
+          if (!urData.contract_ct_address) {
+            updateData.contract_ct_address = this.urContract.contract.tokenAddress
+          }
+          urData = await updateUserRewardsData(this.urId, updateData)
 
           // send 5 initial points when user is a first time user and was referred
           /*

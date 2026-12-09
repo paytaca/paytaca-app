@@ -1097,22 +1097,28 @@ export default {
                 this.promos[type].points = promoBalance
                 this.promos[type].id = promoId
 
-                if (contract.contract.tokenAddress !== upData[type].contract_ct_address) {
+                const storedAddress = upData[type].contract_ct_address
+                const derivedAddress = contract.contract.tokenAddress
+                if (!storedAddress) {
                   // update promo contract address in background
                   switch (type) {
                     case Promos.USERREWARDS:
                       updateUserRewardsData(
-                        promoId, { contract_ct_address: contract.contract.tokenAddress }
+                        promoId, { contract_ct_address: derivedAddress }
                       )
                       break
                     case Promos.RFPROMO:
                       updateRfPromoData(
-                        promoId, { contract_ct_address: contract.contract.tokenAddress }
+                        promoId, { contract_ct_address: derivedAddress }
                       )
                       break
                     default:
                       break
                   }
+                } else if (storedAddress !== derivedAddress) {
+                  console.warn(
+                    `[rewards] promo contract address mismatch for ${type} (${contractVersion}): stored ${storedAddress}, derived ${derivedAddress}`
+                  )
                 }
               }
             }
