@@ -1069,7 +1069,7 @@ onSelectAttachment (methodIndex, methodId) {
         vm.showDragSlide = true
         return
       }
-      const sellerMember = (vm.data?.contract?.members).find(member => { return member.member_type === 'SELLER' })
+      const sellerMember = vm.data.contract.members.find(member => { return member.member_type === 'SELLER' })
       const addressPath = sellerMember?.address_path
       const escrow = vm.data.escrow
       const contract = vm.data.contract

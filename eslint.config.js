@@ -68,7 +68,6 @@ export default [
 
       'no-unused-vars': 'warn',
       'no-empty': ['error', { allowEmptyCatch: true }],
-      'no-unsafe-optional-chaining': 'warn',
       'no-async-promise-executor': 'warn',
       'no-useless-escape': 'warn',
       'no-control-regex': 'off',
