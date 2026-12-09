@@ -1,7 +1,116 @@
-import { numberToBinInt32LE, bigIntToBinUint64LE, base64ToBin, bigIntToCompactUint, binsAreEqual, binToBase64, binToBigIntUint64LE, binToBigIntUintLE, binToHex, binToNumberInt32LE, binToNumberUint32LE, binToUtf8, compactUintToBigInt, decodeHdPublicKey, decodeTransaction, decodeTransactionBch, encodeHdPublicKey, encodeHdPublicKeyPayload, encodeTokenPrefix, hexToBin, isBase64, isHex, numberToBinUint32LE, readBytes, readCompactUint, readRemainingBytes, readTokenPrefix, sortObjectKeys, utf8ToBin, hashTransaction, decodeTransactionCommon } from "bitauth-libauth-v3"
+import { numberToBinInt32LE, bigIntToBinUint64LE, base64ToBin, bigIntToCompactUint, binsAreEqual, binToBase64, binToBigIntUint64LE, binToBigIntUintLE, binToHex, binToNumberInt32LE, binToNumberUint32LE, binToUtf8, compactUintToBigInt, decodeHdPublicKey, decodeTransaction, decodeTransactionBch, encodeHdPublicKey, encodeHdPublicKeyPayload, encodeTokenPrefix, hexToBin, isBase64 as libauthIsBase64, isHex as libauthIsHex, numberToBinUint32LE, readBytes, readCompactUint, readRemainingBytes, readTokenPrefix, sortObjectKeys, utf8ToBin, hashTransaction, decodeTransactionCommon, type CompilationContextBch, type Input, type Output, type ReadPosition } from "bitauth-libauth-v3"
 import { bip32DecodeDerivationPath, bip32EncodeDerivationPath, decodeHdPublicKeyPayload, verifyTransactionInputSignature } from "./utils"
 import { MultisigTransactionBuilder } from "./transaction-builder"
+import type { TokenCapability } from "./utxo"
 export const PSBT_MAGIC = '70736274ff'
+
+type KeyPairList = KeyPair[] & { value?: never }
+type KeyPairs = Record<string, KeyPair | KeyPairList>
+type Token = NonNullable<Output['token']>
+
+interface TokenInput {
+  amount: bigint | number | string
+  category: Uint8Array | string
+  nft?: { capability: TokenCapability, commitment: Uint8Array | string } | undefined
+}
+
+interface Bip32DerivationEntry {
+  path: string
+  masterFingerprint: string
+}
+
+interface ProprietaryFieldData {
+  identifier: Uint8Array
+  subType?: bigint
+  subKeyData?: Uint8Array
+  value?: Uint8Array
+}
+
+export interface PsbtEncodeSigner {
+  xpub: string
+  masterFingerprint: string | Uint8Array
+  path?: string | undefined
+}
+
+export interface PsbtEncodeInput {
+  outpointTransaction: string | Uint8Array
+  outpointTransactionHash: string | Uint8Array
+  outpointIndex: number
+  sequenceNumber: number
+  signatures?: Record<string, string | Uint8Array> | undefined
+  sigHash?: number | undefined
+  redeemScript?: string | Uint8Array | undefined
+  bip32Derivation?: Record<string, { masterFingerprint: string | Uint8Array, path: string }> | undefined
+  scriptSig?: string | Uint8Array | undefined
+}
+
+export interface PsbtEncodeOutput {
+  valueSatoshis: bigint
+  redeemScript?: string | Uint8Array | undefined
+  bip32Derivation?: Record<string, { masterFingerprint: string | Uint8Array, path: string }> | undefined
+  token?: TokenInput | string | Uint8Array | undefined
+  lockingBytecode?: string | Uint8Array | undefined
+  purpose?: string | undefined
+}
+
+export interface PsbtEncodeData {
+  unsignedTransactionHex: string
+  locktime: number
+  network: string
+  origin?: string | undefined
+  creator?: string | undefined
+  purpose?: string | undefined
+  wallet?: { signers?: Record<string, PsbtEncodeSigner> | undefined } | undefined
+  inputs: PsbtEncodeInput[]
+  outputs: PsbtEncodeOutput[]
+}
+
+export interface PsbtDecodedInput {
+  outpointIndex: number | undefined
+  outpointTransactionHash: Uint8Array | undefined
+  outpointTransaction: Uint8Array | undefined
+  sequenceNumber: number | undefined
+  signatures: Record<string, Uint8Array>
+  bip32Derivation: Record<string, Bip32DerivationEntry>
+  redeemScript: Uint8Array | undefined
+  sourceOutput: Output | undefined
+  unlockingBytecode: Uint8Array | never[]
+  scriptSig: Uint8Array | never[]
+}
+
+export interface PsbtDecodedOutput {
+  valueSatoshis: bigint | undefined
+  token?: Token
+  bip32Derivation?: Record<string, Bip32DerivationEntry>
+  lockingBytecode?: Uint8Array
+  purpose?: string | undefined
+}
+
+export interface PsbtDecodeResult {
+  [key: string]: unknown
+  version?: number | undefined
+  locktime?: number | undefined
+  wallet?: unknown
+  metadata?: Record<string, string | undefined>
+  inputs?: PsbtDecodedInput[]
+  outputs?: PsbtDecodedOutput[]
+}
+
+interface UnsignedTxDraft {
+  version?: number | undefined
+  locktime?: number | undefined
+  inputs: { outpointIndex: number | undefined, outpointTransactionHash: Uint8Array | undefined, sequenceNumber: number | undefined, unlockingBytecode: never[] }[]
+  outputs: { valueSatoshis: bigint | undefined, token?: Token, lockingBytecode?: Uint8Array }[]
+}
+
+export interface PsbtCombineResult {
+  index: number
+  psbt: string
+  combined: unknown
+}
+
+function isHex (value: unknown): value is string { return libauthIsHex(value as string) }
+function isBase64 (value: unknown): value is string { return libauthIsBase64(value as string) }
 
   // ---------- Global map ----------
 const PSBT_GLOBAL_UNSIGNED_TX= '00'         // The unsigned transaction (no witnesses)                
@@ -49,23 +158,23 @@ export const ProprietaryFields = Object.freeze({
     identifier: utf8ToBin('paytaca'),
     subKey: {
       walletHash: {
-        subType: bigIntToCompactUint(0),
+        subType: bigIntToCompactUint(0n),
         subKeyData: utf8ToBin('walletHash')
       },
       origin: {
-        subType: bigIntToCompactUint(1),
+        subType: bigIntToCompactUint(1n),
         subKeyData: utf8ToBin('origin')
       },
       purpose: {
-        subType: bigIntToCompactUint(2),
+        subType: bigIntToCompactUint(2n),
         subKeyData: utf8ToBin('purpose')
       },
       network: {
-        subType: bigIntToCompactUint(3),
+        subType: bigIntToCompactUint(3n),
         subKeyData: utf8ToBin('network')
       },
       creator: {
-        subType: bigIntToCompactUint(4),
+        subType: bigIntToCompactUint(4n),
         subKeyData: utf8ToBin('creator')
       },
     } 
@@ -74,23 +183,23 @@ export const ProprietaryFields = Object.freeze({
     identifier: utf8ToBin('metadata'),
     subKey: {
       walletHash: {
-        subType: bigIntToCompactUint(0),
+        subType: bigIntToCompactUint(0n),
         subKeyData: utf8ToBin('walletHash')
       },
       origin: {
-        subType: bigIntToCompactUint(1),
+        subType: bigIntToCompactUint(1n),
         subKeyData: utf8ToBin('origin')
       },
       purpose: {
-        subType: bigIntToCompactUint(2),
+        subType: bigIntToCompactUint(2n),
         subKeyData: utf8ToBin('purpose')
       },
       network: {
-        subType: bigIntToCompactUint(3),
+        subType: bigIntToCompactUint(3n),
         subKeyData: utf8ToBin('network')
       },
       creator: {
-        subType: bigIntToCompactUint(4),
+        subType: bigIntToCompactUint(4n),
         subKeyData: utf8ToBin('creator')
       },
     } 
@@ -110,24 +219,31 @@ export class Magic {
 }
 
 export class Key {
+  declare keyType: Uint8Array
+  declare keyData: Uint8Array
+  declare keyLen: Uint8Array
 
-  constructor(keyType, keyData = new Uint8Array([])){
-    this.keyType = keyType // Should be compact uint, future proof this by converting to compact uint
+  constructor()
+  constructor(keyType: Uint8Array, keyData?: Uint8Array)
+  constructor(keyType?: Uint8Array, keyData = new Uint8Array([])){
+    this.keyType = keyType as Uint8Array // Should be compact uint, future proof this by converting to compact uint
     this.keyData = keyData
-    this.keyLen = keyType && keyData && bigIntToCompactUint(keyType.length + keyData.length)
+    this.keyLen = (keyType && keyData && bigIntToCompactUint(BigInt(keyType.length + keyData.length))) as Uint8Array
   }
 
   serialize(){
     return new Uint8Array([...this.keyLen, ...this.keyType, ...this.keyData])
   }
   
-  deserialize(nextKeyReadPosition) {
+  deserialize(nextKeyReadPosition: ReadPosition): ReadPosition {
     const keyLenReadResult = readCompactUint(nextKeyReadPosition)
+    if (typeof keyLenReadResult === 'string') throw new Error(keyLenReadResult)
     const keyLen = keyLenReadResult.result
     this.keyLen = bigIntToCompactUint(keyLen)
     if (keyLen === 0n) return keyLenReadResult.position
     const keyReader = readBytes(Number(keyLen))
     const keyReadResult = keyReader(keyLenReadResult.position)
+    if (typeof keyReadResult === 'string') throw new Error(keyReadResult)
     const keyType = keyReadResult.result.slice(0, 1) // first byte is key type
     const keyData = keyReadResult.result.slice(1)
     this.keyType = keyType
@@ -141,10 +257,14 @@ export class Key {
 }
 
 export class Value {
+  declare value: Uint8Array
+  declare valueLen: Uint8Array
   
-  constructor(value) {
-    this.value = value
-    this.valueLen = value && bigIntToCompactUint(this.value.length)
+  constructor()
+  constructor(value: Uint8Array)
+  constructor(value?: Uint8Array) {
+    this.value = value as Uint8Array
+    this.valueLen = (value && bigIntToCompactUint(BigInt(this.value.length))) as Uint8Array
   }
 
   serialize(){
@@ -153,13 +273,15 @@ export class Value {
 
   /**
    * @param {import('@bitauth/libauth').ReadPosition} valueReadPosition The ReadPosition of the value to read
-   * @returns {import('@bitauth/libauth').ReadPosition|undefined} Next Read Position after reading the value at this position
+   * @returns {import('@bitauth/libauth').ReadPosition} Next Read Position after reading the value at this position
    */
-  deserialize(valueReadPosition) {
+  deserialize(valueReadPosition: ReadPosition): ReadPosition {
     const valueLenReadResult = readCompactUint(valueReadPosition)
+    if (typeof valueLenReadResult === 'string') throw new Error(valueLenReadResult)
     const valueLen = valueLenReadResult.result 
     const valueDataReader = readBytes(Number(valueLen))
     const valueDataReadResult = valueDataReader(valueLenReadResult.position)
+    if (typeof valueDataReadResult === 'string') throw new Error(valueDataReadResult)
     const valueData = valueDataReadResult.result
     this.valueLen = bigIntToCompactUint(valueLen)
     this.value = valueData
@@ -172,10 +294,15 @@ export class Value {
 }
 
 export class KeyPair {
+  declare key: Key
+  declare value: Value
+  declare s: Uint8Array
   
-  constructor(key, value) {
-    this.key = key,
-    this.value = value
+  constructor()
+  constructor(key: Key, value: Value)
+  constructor(key?: Key, value?: Value) {
+    this.key = key as Key,
+    this.value = value as Value
   }
 
   serialize(){
@@ -187,7 +314,7 @@ export class KeyPair {
    * @param {import('@bitauth/libauth').ReadPosition} keyPairReadPosition The ReadPosition of the keypair to read
    * @returns {import('@bitauth/libauth').ReadPosition} Next Read Position after reading the keypair at this position
    */
-  deserialize(keyPairReadPosition) {
+  deserialize(keyPairReadPosition: ReadPosition): ReadPosition {
     const key = new Key()
     const value = new Value()
     const nextReadPosition = key.deserialize(keyPairReadPosition)
@@ -205,7 +332,7 @@ export class KeyPair {
 
 export class Bip32DerivationKeyPair extends KeyPair {
   
-  constructor(key, value) {
+  constructor(key: Key, value: Value) {
     super(key, value)
   }
 
@@ -215,6 +342,7 @@ export class Bip32DerivationKeyPair extends KeyPair {
   getMasterFingerprint() {
     const masterFingerprintReader = readBytes(4)
     const masterFingerPrintReadResult = masterFingerprintReader({ bin: this.value.value, index: 0 })
+    if (typeof masterFingerPrintReadResult === 'string') throw new Error(masterFingerPrintReadResult)
     return masterFingerPrintReadResult.result
   }
 
@@ -223,13 +351,18 @@ export class Bip32DerivationKeyPair extends KeyPair {
     return derivationPathReadResult.result
   }
 
-  static fromKeyPair(keypair) {
+  static fromKeyPair(keypair: KeyPair) {
     return new Bip32DerivationKeyPair(keypair.key, keypair.value)
   }
 }
 
 export class ProprietaryField {
-  constructor({identifier, subKeyData, subType, value}){
+  declare identifier: Uint8Array
+  declare subKeyData: Uint8Array | undefined
+  declare subType: bigint | undefined
+  declare value: Uint8Array | undefined
+
+  constructor({identifier, subKeyData, subType, value}: ProprietaryFieldData){
     this.identifier = identifier
     this.subKeyData = subKeyData
     this.subType = subType
@@ -240,14 +373,18 @@ export class ProprietaryField {
   /**
    * @param {Function} decoder Function that knows how to decode the value
    */
-  getIdentifier(decoder) {
+  getIdentifier(): Uint8Array
+  getIdentifier<T>(decoder: (value: Uint8Array) => T): T
+  getIdentifier<T>(decoder?: (value: Uint8Array) => T) {
     return decoder ? decoder(this.identifier): this.identifier 
   }
 
   /**
    * @param {Function} decoder Function that knows how to decode the value
    */
-  getValue(decoder) {
+  getValue(): Uint8Array | undefined
+  getValue<T>(decoder: (value: Uint8Array) => T): T | undefined
+  getValue<T>(decoder?: (value: Uint8Array) => T) {
     if (!this.value) return 
     return decoder ? decoder(this.value): this.value 
   }
@@ -255,15 +392,17 @@ export class ProprietaryField {
   /**
    * @param {Function} decoder Function that knows how to decode the value
    */
-  getSubKeyData(decoder) {
-    return decoder ? decoder(this.subKeyData): this.subKeyData 
+  getSubKeyData(): Uint8Array | undefined
+  getSubKeyData<T>(decoder: (value: Uint8Array) => T): T
+  getSubKeyData<T>(decoder?: (value: Uint8Array) => T) {
+    return decoder ? decoder(this.subKeyData as Uint8Array): this.subKeyData
   }
 
-  static extractProprietaryFields(keypairs, identifier) {
+  static extractProprietaryFields(keypairs: KeyPairs, identifier: Uint8Array): ProprietaryField[] | undefined {
     const KEY_TYPE = 'fc'
     if (!keypairs[KEY_TYPE]) return
     
-    const proprietaryFields = []
+    const proprietaryFields: ProprietaryField[] = []
     
     const _keypairs = keypairs[KEY_TYPE] instanceof KeyPair ? 
       [ keypairs[KEY_TYPE] ] : 
@@ -275,20 +414,22 @@ export class ProprietaryField {
       if (!keyData) return proprietaryFields
 
       const identifierLenReadResult = readCompactUint({ bin: keyData, index: 0})
+      if (typeof identifierLenReadResult === 'string') throw new Error(identifierLenReadResult)
       const identifierReader = readBytes(Number(identifierLenReadResult.result))
       const identifierReadResult = identifierReader(identifierLenReadResult.position)
+      if (typeof identifierReadResult === 'string') throw new Error(identifierReadResult)
       if (!binsAreEqual(identifier, identifierReadResult.result)) {
         // return 
         continue
       }
       
-      const proprietaryField = {
+      const proprietaryField: ProprietaryFieldData = {
         identifier: identifierReadResult.result
       }
 
       const subTypeReadResult = readCompactUint(identifierReadResult.position)
 
-      if (subTypeReadResult.result !== undefined) {
+      if (typeof subTypeReadResult !== 'string' && subTypeReadResult.result !== undefined) {
         const subKeyDataReadResult = readRemainingBytes(subTypeReadResult.position)
         proprietaryField.subType = subTypeReadResult.result 
         proprietaryField.subKeyData = subKeyDataReadResult.result  
@@ -307,8 +448,11 @@ export class ProprietaryField {
 
 
 export class XPubField {
+  declare xpub: Uint8Array | string
+  declare path: Uint8Array | string
+  declare masterFingerprint: Uint8Array | string
 
-  constructor({ serializedXpub, derivationPath, masterFingerprint }){
+  constructor({ serializedXpub, derivationPath, masterFingerprint }: { serializedXpub: Uint8Array, derivationPath: Uint8Array, masterFingerprint: Uint8Array }){
       this.xpub = serializedXpub
       this.path = derivationPath
       this.masterFingerprint = masterFingerprint
@@ -317,7 +461,9 @@ export class XPubField {
   /**
    * @returns {Uint8Array}
    */
-  getXPub(decoder){
+  getXPub(): Uint8Array | string
+  getXPub<T>(decoder: (value: Uint8Array | string) => T): T
+  getXPub<T>(decoder?: (value: Uint8Array | string) => T){
       return decoder ? decoder(this.xpub) : this.xpub   
   }
 
@@ -325,7 +471,9 @@ export class XPubField {
   /**
    * @returns {Uint8Array}
    */
-  getPath(decoder) {
+  getPath(): Uint8Array | string
+  getPath<T>(decoder: (value: Uint8Array | string) => T): T
+  getPath<T>(decoder?: (value: Uint8Array | string) => T) {
      return decoder ? decoder(this.path): this.path 
   }
 
@@ -333,7 +481,9 @@ export class XPubField {
   /**
    * @returns {Uint8Array} Uint8Array or the result of decoding with decoder 
    */
-  getMasterFingerprint(decoder){
+  getMasterFingerprint(): Uint8Array | string
+  getMasterFingerprint<T>(decoder: (value: Uint8Array | string) => T): T
+  getMasterFingerprint<T>(decoder?: (value: Uint8Array | string) => T){
      return decoder ? decoder(this.masterFingerprint): this.masterFingerprint
   }
 
@@ -342,11 +492,11 @@ export class XPubField {
    * @param {KeyPair[]} keypairs
    * @returns {XPubField[]}
    */
-  static extractXPubFields(keypairs) {
+  static extractXPubFields(keypairs: KeyPairs): XPubField[] | undefined {
 
       if (!keypairs[PSBT_GLOBAL_XPUB]) return
       
-      const xpubFields = []
+      const xpubFields: XPubField[] = []
       
       const _keypairs = keypairs[PSBT_GLOBAL_XPUB] instanceof KeyPair ? 
         [ keypairs[PSBT_GLOBAL_XPUB] ] : 
@@ -359,6 +509,7 @@ export class XPubField {
         const serializedXpub = keypair.key.keyData
         const masterFingerprintReader = readBytes(4)
         const masterFingerprintReadResult = masterFingerprintReader({bin: keypair.value.value, index: 0})
+        if (typeof masterFingerprintReadResult === 'string') throw new Error(masterFingerprintReadResult)
         const derivationPathReadResult = readRemainingBytes(masterFingerprintReadResult.position)
 
         xpubFields.push(
@@ -374,35 +525,42 @@ export class XPubField {
 }
 
 export class GlobalMap {
+  declare keypairs: KeyPairs
 
   constructor() {
     this.keypairs = {}
   }
 
-  getInputCount() {
+  getInputCount(): bigint | number | undefined {
     
     if (this.keypairs[PSBT_GLOBAL_INPUT_COUNT]?.value?.value) {
-      return compactUintToBigInt(this.keypairs[PSBT_GLOBAL_INPUT_COUNT].value.value)
+      const count = compactUintToBigInt(this.keypairs[PSBT_GLOBAL_INPUT_COUNT].value.value)
+      if (typeof count === 'string') throw new Error(count)
+      return count
     }
     if (this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value) {
       const decoded = decodeTransaction(this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value)
+      if (typeof decoded === 'string') return undefined
       return decoded?.inputs?.length
     }
   }
 
-  getOutputCount() {
+  getOutputCount(): bigint | number | undefined {
     
     if (this.keypairs[PSBT_GLOBAL_OUTPUT_COUNT]?.value?.value) {
-      return compactUintToBigInt(this.keypairs[PSBT_GLOBAL_OUTPUT_COUNT].value.value)
+      const count = compactUintToBigInt(this.keypairs[PSBT_GLOBAL_OUTPUT_COUNT].value.value)
+      if (typeof count === 'string') throw new Error(count)
+      return count
     }
     if (this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value) {
       const decoded = decodeTransaction(this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value)
+      if (typeof decoded === 'string') return undefined
       return decoded?.outputs?.length
     }
   }
 
   // Should be removed, testing for psbt0 only
-  setUnsignedTx(tx) {
+  setUnsignedTx(tx: string | Uint8Array) {
     const _tx = isHex(tx)? hexToBin(tx): tx
     const k = new Key(hexToBin(PSBT_GLOBAL_UNSIGNED_TX))
     const v = new Value(_tx)
@@ -412,7 +570,7 @@ export class GlobalMap {
   /**
    * @returns {Uint8Array} The unsigned tx value
    */
-  getUnsignedTx() {
+  getUnsignedTx(): Uint8Array | undefined {
     if (this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value) {
       return this.keypairs[PSBT_GLOBAL_UNSIGNED_TX]?.value?.value
     }
@@ -423,10 +581,12 @@ export class GlobalMap {
    * 
    * @param {string} xpub 
    * @param {string|Uint8Array} masterFingerprint
-   * @param {string|Uint8Array} derivationPath
+   * @param {string} derivationPath
    */
-  addXPub(xpub, masterFingerprint, derivationPath) {
-    const encodedHdPublicKey = encodeHdPublicKeyPayload(decodeHdPublicKey(xpub))
+  addXPub(xpub: string, masterFingerprint: string | Uint8Array, derivationPath: string) {
+    const decodedHdPublicKey = decodeHdPublicKey(xpub)
+    if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
+    const encodedHdPublicKey = encodeHdPublicKeyPayload(decodedHdPublicKey)
     const k = new Key(hexToBin(PSBT_GLOBAL_XPUB), encodedHdPublicKey)
     let mf = isHex(masterFingerprint) ? hexToBin(masterFingerprint): masterFingerprint 
     let dp = bip32EncodeDerivationPath(derivationPath)
@@ -436,7 +596,7 @@ export class GlobalMap {
     if (!this.keypairs[PSBT_GLOBAL_XPUB]) {
       this.keypairs[PSBT_GLOBAL_XPUB] = []
     }
-    this.keypairs[PSBT_GLOBAL_XPUB].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_GLOBAL_XPUB] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
@@ -467,7 +627,7 @@ export class GlobalMap {
   /**
    * @param {number} locktime
    */
-  setFallbackLocktime(locktime){
+  setFallbackLocktime(locktime: number){
 
     const k = new Key(hexToBin(PSBT_GLOBAL_FALLBACK_LOCKTIME))
     const v = new Value(numberToBinInt32LE(locktime))
@@ -489,10 +649,10 @@ export class GlobalMap {
    * Should only be called internally
    * @param {number} count
    */
-  setInputCount(count){
+  setInputCount(count: number){
 
     const k = new Key(hexToBin(PSBT_GLOBAL_INPUT_COUNT))
-    const v = new Value(bigIntToCompactUint(count))
+    const v = new Value(bigIntToCompactUint(BigInt(count)))
 
     this.keypairs[PSBT_GLOBAL_INPUT_COUNT] = new KeyPair(k, v)
     return this
@@ -501,10 +661,10 @@ export class GlobalMap {
    * Should only be called internally
    * @param {number} count
    */
-  setOutputCount(count){
+  setOutputCount(count: number){
 
     const k = new Key(hexToBin(PSBT_GLOBAL_OUTPUT_COUNT))
-    const v = new Value(bigIntToCompactUint(count))
+    const v = new Value(bigIntToCompactUint(BigInt(count)))
 
     this.keypairs[PSBT_GLOBAL_OUTPUT_COUNT] = new KeyPair(k, v)
     return this
@@ -532,10 +692,10 @@ export class GlobalMap {
    * @param {Uint8Array} subkeydata Example: utf8ToBin('origin')
    * @param {Uint8Array} value Example: utf8ToBin('https://paytaca.com')
    */
-  addProprietaryField(identifier, value, subtype = new Uint8Array([]), subkeydata = new Uint8Array([])){
+  addProprietaryField(identifier: Uint8Array, value: Uint8Array, subtype: Uint8Array = new Uint8Array([]), subkeydata: Uint8Array = new Uint8Array([])){
     const k = new Key(
       hexToBin(PSBT_GLOBAL_PROPRIETARY), 
-      new Uint8Array([...bigIntToCompactUint(identifier.length), ...identifier, ...subtype, ...subkeydata])
+      new Uint8Array([...bigIntToCompactUint(BigInt(identifier.length)), ...identifier, ...subtype, ...subkeydata])
     )
 
     const v = new Value(value)
@@ -543,11 +703,11 @@ export class GlobalMap {
     if (!this.keypairs[PSBT_GLOBAL_PROPRIETARY]) {
       this.keypairs[PSBT_GLOBAL_PROPRIETARY] = []
     }
-    this.keypairs[PSBT_GLOBAL_PROPRIETARY].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_GLOBAL_PROPRIETARY] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
-  getProprietaryFields(identifier) {
+  getProprietaryFields(identifier: Uint8Array) {
     return ProprietaryField.extractProprietaryFields(this.keypairs, identifier)
   }
 
@@ -555,15 +715,15 @@ export class GlobalMap {
    * @param {Uint8Array} identifier 
    * @param {Uint8Array|number} subType
    */
-  getProprietaryFieldBySubType(identifier, subType) {
+  getProprietaryFieldBySubType(identifier: Uint8Array, subType: Uint8Array | number) {
     const proprietaryFields = this.getProprietaryFields(identifier)
-    return proprietaryFields.find(pf => {
+    return (proprietaryFields as ProprietaryField[]).find(pf => {
       const _subType = subType instanceof Uint8Array? compactUintToBigInt(subType): BigInt(subType)
       return pf.subType === _subType
     })
   }
 
-  sanitizeForVersion(psbtVersion, keypairs) {
+  sanitizeForVersion(psbtVersion: number | undefined, keypairs: KeyPairs): KeyPairs {
     const sorted = { ...keypairs }
     for (const key of Object.keys(sorted)) {
       if (psbtVersion === 145) break
@@ -592,8 +752,8 @@ export class GlobalMap {
   /**
    * @params {number} psbtVersion
    */
-  serialize(psbtVersion) {
-    const sorted = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
+  serialize(psbtVersion: number) {
+    const sorted: KeyPairs = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
     let s = new Uint8Array([])
     for (const keyType of Object.keys(sorted)) {
       if (sorted[keyType] instanceof Array) {
@@ -606,14 +766,14 @@ export class GlobalMap {
         s = new Uint8Array([...s, ...sorted[keyType].serialize()])
       }
     }
-    s = new Uint8Array([...s, hexToBin('00')]) // Add separator
+    s = new Uint8Array([...s, ...hexToBin('00')]) // Add separator
     return s
   }
 
   /**
    * @param {import('@bitauth/libauth').ReadPosition} readPosition Psbt global map (starting at its first key length) and remaining bytes
    */
-  deserialize(readPosition) {
+  deserialize(readPosition: ReadPosition): ReadPosition {
     let limit = readPosition.bin.length
     let index = readPosition.index
     let nextReadPosition = readPosition
@@ -643,13 +803,15 @@ export class GlobalMap {
 
 
 export class PsbtInput {
+  declare keypairs: KeyPairs
+
   constructor() {
     this.keypairs = {}
   }
   /**
    * @param {string|Uint8Array} tx
    */
-  setOutpointTransaction(tx){
+  setOutpointTransaction(tx: string | Uint8Array){
     const _tx = isHex(tx) ? hexToBin(tx) : tx
     const k = new Key(hexToBin(PSBT_IN_NON_WITNESS_UTXO))
     const v = new Value(_tx)
@@ -665,7 +827,7 @@ export class PsbtInput {
    * @param {string|Uint8Array} publicKey 
    * @param {string|Uint8Array} sig
    */
-  addPartialSig(publicKey, sig){
+  addPartialSig(publicKey: string | Uint8Array, sig: string | Uint8Array){
     const _publicKey = isHex(publicKey) ? hexToBin(publicKey) : publicKey
     const _sig = isHex(sig) ? hexToBin(sig) : sig
     const k = new Key(hexToBin(PSBT_IN_PARTIAL_SIG), _publicKey)
@@ -675,7 +837,7 @@ export class PsbtInput {
       this.keypairs[PSBT_IN_PARTIAL_SIG] = []
     }
 
-    this.keypairs[PSBT_IN_PARTIAL_SIG].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_IN_PARTIAL_SIG] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
@@ -683,9 +845,9 @@ export class PsbtInput {
    * @returns {Object<Object<string, Uint8Array>>} Array of objects where each key is a public key (hex string)
    * and each value is a signature (Uint8Array).
    */
-  getPartialSigs(){
+  getPartialSigs(): Record<string, Uint8Array> {
     if (!this.keypairs[PSBT_IN_PARTIAL_SIG]) return {}
-    const partialSigs = {}
+    const partialSigs: Record<string, Uint8Array> = {}
     if (this.keypairs[PSBT_IN_PARTIAL_SIG] instanceof Array) {
       for(const keypair of this.keypairs[PSBT_IN_PARTIAL_SIG]) {
         const publicKey = binToHex(keypair.key.keyData)
@@ -704,7 +866,7 @@ export class PsbtInput {
   /**
    * Sighash
    */
-  setSighashType(number){
+  setSighashType(number?: number){
     if (number === undefined) return 
     const k = new Key(hexToBin(PSBT_IN_SIGHASH_TYPE))
     const v = new Value(numberToBinUint32LE(number))
@@ -715,7 +877,7 @@ export class PsbtInput {
   /**
    * @param {string|Uint8Array} redeemScript
    */
-  setRedeemScript(redeemScript){
+  setRedeemScript(redeemScript?: string | Uint8Array){
     if (!redeemScript) return
     const _redeemScript = isHex(redeemScript) ? hexToBin(redeemScript): redeemScript
     const k = new Key(hexToBin(PSBT_IN_REDEEM_SCRIPT))
@@ -736,7 +898,7 @@ export class PsbtInput {
    * @param {string|Uint8Array} masterFingerprint
    * @param {string} derivationPath
    */
-  addBip32Derivation(publicKey, masterFingerprint, derivationPath){
+  addBip32Derivation(publicKey: string | Uint8Array, masterFingerprint: string | Uint8Array, derivationPath: string){
 
     const pk = isHex(publicKey)? hexToBin(publicKey): publicKey
     const mf = isHex(masterFingerprint)? hexToBin(masterFingerprint): masterFingerprint
@@ -747,16 +909,16 @@ export class PsbtInput {
     if (!this.keypairs[PSBT_IN_BIP32_DERIVATION]) {
       this.keypairs[PSBT_IN_BIP32_DERIVATION] = []
     }
-    this.keypairs[PSBT_IN_BIP32_DERIVATION].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_IN_BIP32_DERIVATION] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
   /**
    * @returns {Object<string, Object<string,string>>} Example: { <publickey>: { path: m'..., masterFingerPrint: 0a121212 } }
    */
-  getBip32Derivation(){
+  getBip32Derivation(): Record<string, Bip32DerivationEntry> {
     if (!this.keypairs[PSBT_IN_BIP32_DERIVATION]) return {}
-    const bip32Derivation = {}
+    const bip32Derivation: Record<string, Bip32DerivationEntry> = {}
     const derivationKeyPairs = this.keypairs[PSBT_IN_BIP32_DERIVATION] instanceof Array
       ? this.keypairs[PSBT_IN_BIP32_DERIVATION]
       : [this.keypairs[PSBT_IN_BIP32_DERIVATION]]
@@ -776,7 +938,7 @@ export class PsbtInput {
   /**
    * @param {string|Uint8Array} scriptSig
    */
-  setFinalScriptSig(scriptSig){
+  setFinalScriptSig(scriptSig?: string | Uint8Array){
     if (!scriptSig) return
 
     const _scriptSig = isHex(scriptSig) ? hexToBin(scriptSig): scriptSig
@@ -794,7 +956,7 @@ export class PsbtInput {
   /**
    * @param {string|Uint8Array} index The outpoint transaction hash
    */
-  setOutpointTransactionHash(outpointTxHash){
+  setOutpointTransactionHash(outpointTxHash?: string | Uint8Array){
     if (!outpointTxHash) return
 
     const _txid = isHex(outpointTxHash) ? hexToBin(outpointTxHash): outpointTxHash
@@ -813,7 +975,7 @@ export class PsbtInput {
   /**
    * @param {number} index The outpoint index
    */
-  setOutpointIndex(index){
+  setOutpointIndex(index: number){
     const k = new Key(hexToBin(PSBT_IN_OUTPUT_INDEX))
     const v = new Value(numberToBinUint32LE(index))
     this.keypairs[PSBT_IN_OUTPUT_INDEX] = new KeyPair(k, v)
@@ -826,7 +988,7 @@ export class PsbtInput {
   }
 
 
-  setSequenceNumber(sequenceNumber) {
+  setSequenceNumber(sequenceNumber: number) {
     const k = new Key(hexToBin(PSBT_IN_SEQUENCE))
     const v = new Value(numberToBinUint32LE(sequenceNumber))
     this.keypairs[PSBT_IN_SEQUENCE] = new KeyPair(k, v)
@@ -842,7 +1004,7 @@ export class PsbtInput {
   /**
    * Sets either PSBT_IN_REQUIRED_TIME_LOCKTIME or PSBT_IN_REQUIRED_HEIGHT_LOCKTIME
    */
-  setRequiredLocktime(locktime) {
+  setRequiredLocktime(locktime: number) {
     const keyType = locktime >= 500000000 ? PSBT_IN_REQUIRED_TIME_LOCKTIME: PSBT_IN_REQUIRED_HEIGHT_LOCKTIME
     const k = new Key(hexToBin(keyType))
     const v = new Value(numberToBinUint32LE(locktime))
@@ -853,12 +1015,13 @@ export class PsbtInput {
    * Helper method that retrieves source output from the PSBT_IN_NON_WITNESS_UTXO
    * @returns {import('@bitauth/libauth').Output}
    */
-  getSourceUtxo(){
+  getSourceUtxo(): Output | undefined {
     const prevTx = this.getOutpointTransaction() 
     if (!prevTx) return 
     const decodedPrevTx = decodeTransactionBch(prevTx)
+    if (typeof decodedPrevTx === 'string') throw new Error(decodedPrevTx)
     const index = this.getOutpointIndex()
-    return decodedPrevTx.outputs[index]
+    return index === undefined ? undefined : decodedPrevTx.outputs[index]
   }
 
   /**
@@ -867,10 +1030,10 @@ export class PsbtInput {
    * @param {Uint8Array} subkeydata Example: utf8ToBin('origin')
    * @param {Uint8Array} value Example: utf8ToBin('https://paytaca.com')
    */
-  addProprietaryField(identifier, value, subtype = new Uint8Array([]), subkeydata = new Uint8Array([])){
+  addProprietaryField(identifier: Uint8Array, value: Uint8Array, subtype: Uint8Array = new Uint8Array([]), subkeydata: Uint8Array = new Uint8Array([])){
     const k = new Key(
       hexToBin(PSBT_IN_PROPRIETARY), 
-      new Uint8Array([...bigIntToCompactUint(identifier.length), ...identifier, ...subtype, ...subkeydata])
+      new Uint8Array([...bigIntToCompactUint(BigInt(identifier.length)), ...identifier, ...subtype, ...subkeydata])
     )
 
     const v = new Value(value)
@@ -878,15 +1041,15 @@ export class PsbtInput {
     if (!this.keypairs[PSBT_IN_PROPRIETARY]) {
       this.keypairs[PSBT_IN_PROPRIETARY] = []
     }
-    this.keypairs[PSBT_IN_PROPRIETARY].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_IN_PROPRIETARY] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
-  getProprietaryFields(identifier) {
+  getProprietaryFields(identifier: Uint8Array) {
     return ProprietaryField.extractProprietaryFields(this.keypairs, identifier)
   }
 
-  sanitizeForVersion(psbtVersion, keypairs) {
+  sanitizeForVersion(psbtVersion: number | undefined, keypairs: KeyPairs): KeyPairs {
     const sorted = sortObjectKeys({ ...keypairs })
     for (const key of Object.keys(sorted)) {
       if (psbtVersion === 0) {
@@ -901,7 +1064,7 @@ export class PsbtInput {
             delete sorted[key]
         }
       }
-      if (psbtVersion > 0) {
+      if (psbtVersion !== undefined && psbtVersion > 0) {
         switch(key) {
           case PSBT_IN_PREVIOUS_TXID:
             if (!keypairs[key]) throw new Error(`PSBT_IN_PREVIOUS_TXID missing, required on version: ${psbtVersion}`)
@@ -917,13 +1080,14 @@ export class PsbtInput {
   /**
    * @params {number} [psbtVersion = 3]
    */
-  serialize(psbtVersion) {
+  serialize(psbtVersion?: number) {
     
-    const sorted = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
+    const sorted: KeyPairs = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
     let s = new Uint8Array([])
     for (const keyType of Object.keys(sorted)) {
       if (sorted[keyType] instanceof Array) {
         sorted[keyType].forEach((keypair) => {
+          // @ts-expect-error sets an unused own property named prototype on the instance, kept as is
           keypair.prototype = KeyPair
           s = new Uint8Array([...s, ...keypair.serialize()])
         })
@@ -933,13 +1097,13 @@ export class PsbtInput {
         s = new Uint8Array([...s, ...sorted[keyType].serialize()])
       }
     }
-    return new Uint8Array([...s, hexToBin('00')])
+    return new Uint8Array([...s, ...hexToBin('00')])
   }
 
   /**
    * @param {Uint8Array} readPosition PsbtInput map (starting at its first key length) and remaining bytes
    */
-  deserialize(readPosition) {
+  deserialize(readPosition: ReadPosition): ReadPosition {
     let limit = readPosition.bin.length
     let index = readPosition.index
     let nextReadPosition = readPosition
@@ -969,13 +1133,15 @@ export class PsbtInput {
 }
 
 export class PsbtOutput {
+  declare keypairs: KeyPairs
+
   constructor() {
     this.keypairs = {}
   }
   /**
    * @param {string|Uint8Array} redeemScript
    */
-  setRedeemScript(redeemScript){
+  setRedeemScript(redeemScript?: string | Uint8Array){
     if (!redeemScript) return
 
     const _redeemScript = isHex(redeemScript) ? hexToBin(redeemScript): redeemScript
@@ -994,7 +1160,7 @@ export class PsbtOutput {
    * @param {string|Uint8Array} masterFingerprint
    * @param {string} derivationPath
    */
-  addBip32Derivation(publicKey, masterFingerprint, derivationPath){
+  addBip32Derivation(publicKey: string | Uint8Array, masterFingerprint: string | Uint8Array, derivationPath: string){
 
     const pk = isHex(publicKey)? hexToBin(publicKey): publicKey
     const mf = isHex(masterFingerprint)? hexToBin(masterFingerprint): masterFingerprint
@@ -1008,7 +1174,7 @@ export class PsbtOutput {
       this.keypairs[PSBT_OUT_BIP32_DERIVATION] = []
     }
 
-    this.keypairs[PSBT_OUT_BIP32_DERIVATION].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_OUT_BIP32_DERIVATION] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
@@ -1016,9 +1182,9 @@ export class PsbtOutput {
   /**
    * @returns {Object<string, Object<string,string>>} Example: { <publickey>: { path: m'..., masterFingerPrint: 0a121212 } }
    */
-  getBip32Derivation(){
+  getBip32Derivation(): Record<string, Bip32DerivationEntry> {
     if (!this.keypairs[PSBT_OUT_BIP32_DERIVATION]) return {}
-    const bip32Derivation = {}
+    const bip32Derivation: Record<string, Bip32DerivationEntry> = {}
     const derivationKeyPairs = this.keypairs[PSBT_OUT_BIP32_DERIVATION] instanceof Array
       ? this.keypairs[PSBT_OUT_BIP32_DERIVATION]
       : [this.keypairs[PSBT_OUT_BIP32_DERIVATION]]
@@ -1038,7 +1204,7 @@ export class PsbtOutput {
   /**
    * @param {bigint} satoshis Satoshi value
    */
-  setAmount(satoshis){
+  setAmount(satoshis: bigint){
     const k = new Key(hexToBin(PSBT_OUT_AMOUNT))
     const v = new Value(bigIntToBinUint64LE(satoshis))
     this.keypairs[PSBT_OUT_AMOUNT] = new KeyPair(k, v)
@@ -1061,13 +1227,13 @@ export class PsbtOutput {
    * } | string | Uint8Array} [token] Output.token or token prefix encoded Uint8Array or Hex value 
    *
    */
-  setToken(token) {
+  setToken(token?: TokenInput | Token | string | Uint8Array) {
 
     if (!token) return
 
     let _token = token 
     
-    if (typeof token === 'object' && token.category) {
+    if (typeof token === 'object' && !(token instanceof Uint8Array) && token.category) {
       token.amount = BigInt(token.amount)
       if (typeof token.category === 'string') {
         token.category = hexToBin(token.category)
@@ -1075,7 +1241,7 @@ export class PsbtOutput {
           token.nft.commitment = hexToBin(token.nft.commitment || '')
         }
       } 
-      _token = encodeTokenPrefix(token)
+      _token = encodeTokenPrefix(token as Token)
     }
 
     if (isHex(token)) {
@@ -1083,7 +1249,7 @@ export class PsbtOutput {
     }
 
     const k = new Key(hexToBin(PSBT_OUT_CASHTOKEN))
-    const v = new Value(_token)
+    const v = new Value(_token as Uint8Array)
 
     this.keypairs[PSBT_OUT_CASHTOKEN] = new KeyPair(k, v)
     return this
@@ -1092,6 +1258,7 @@ export class PsbtOutput {
   getToken() {
     if (this.keypairs[PSBT_OUT_CASHTOKEN]?.value?.value) {
       const readTokenPrefixResult = readTokenPrefix({ bin: this.keypairs[PSBT_OUT_CASHTOKEN]?.value?.value, index: 0 })
+      if (typeof readTokenPrefixResult === 'string') throw new Error(readTokenPrefixResult)
       return readTokenPrefixResult?.result?.token
     }
     return null
@@ -1102,7 +1269,7 @@ export class PsbtOutput {
    * @param {string|Uint8Array} lockingScript
    * 
    */
-  setOutScript(lockingScript){
+  setOutScript(lockingScript?: string | Uint8Array){
     
     if (!lockingScript) return
     
@@ -1125,10 +1292,10 @@ export class PsbtOutput {
    * @param {Uint8Array} subkeydata Example: utf8ToBin('origin')
    * @param {Uint8Array} value Example: utf8ToBin('https://paytaca.com')
    */
-  addProprietaryField(identifier, value, subtype = new Uint8Array([]), subkeydata = new Uint8Array([])){
+  addProprietaryField(identifier: Uint8Array, value: Uint8Array, subtype: Uint8Array = new Uint8Array([]), subkeydata: Uint8Array = new Uint8Array([])){
     const k = new Key(
       hexToBin(PSBT_OUT_PROPRIETARY), 
-      new Uint8Array([...bigIntToCompactUint(identifier.length), ...identifier, ...subtype, ...subkeydata])
+      new Uint8Array([...bigIntToCompactUint(BigInt(identifier.length)), ...identifier, ...subtype, ...subkeydata])
     )
 
     const v = new Value(value)
@@ -1136,15 +1303,15 @@ export class PsbtOutput {
     if (!this.keypairs[PSBT_OUT_PROPRIETARY]) {
       this.keypairs[PSBT_OUT_PROPRIETARY] = []
     }
-    this.keypairs[PSBT_OUT_PROPRIETARY].push(new KeyPair(k, v))
+    (this.keypairs[PSBT_OUT_PROPRIETARY] as KeyPair[]).push(new KeyPair(k, v))
     return this
   }
 
-  getProprietaryFields(identifier) {
+  getProprietaryFields(identifier: Uint8Array) {
     return ProprietaryField.extractProprietaryFields(this.keypairs, identifier)
   }
 
-  sanitizeForVersion(psbtVersion, keypairs) {
+  sanitizeForVersion(psbtVersion: number | undefined, keypairs: KeyPairs): KeyPairs {
     const sorted = { ...keypairs }
     for (const key of Object.keys(sorted)) {
       if (psbtVersion === 0) {
@@ -1156,7 +1323,7 @@ export class PsbtOutput {
             delete sorted[key]
         }
       }
-      if (psbtVersion > 0) {
+      if (psbtVersion !== undefined && psbtVersion > 0) {
         switch(key) {
           case PSBT_OUT_AMOUNT:
             if (!keypairs[key]) throw new Error(`PSBT_OUT_AMOUNT missing, required on version ${psbtVersion}`)
@@ -1169,8 +1336,8 @@ export class PsbtOutput {
   /**
    * @param {number} psbtVersion
    */
-  serialize(psbtVersion) {
-    const sorted = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
+  serialize(psbtVersion?: number) {
+    const sorted: KeyPairs = sortObjectKeys(this.sanitizeForVersion(psbtVersion, this.keypairs))
     let s = new Uint8Array([])
     for (const keyType of Object.keys(sorted)) {
       if (sorted[keyType] instanceof Array) {
@@ -1185,12 +1352,12 @@ export class PsbtOutput {
       }
     }
     
-    return new Uint8Array([...s, hexToBin('00')])
+    return new Uint8Array([...s, ...hexToBin('00')])
   }
   /**
    * @param {import('@bitauth/libauth').ReadPosition} readPosition PsbtOutput map (starting at its first key length) and remaining bytes
    */
-   deserialize(readPosition) {
+   deserialize(readPosition: ReadPosition): ReadPosition {
     let limit = readPosition.bin.length
     let index = readPosition.index
     let nextReadPosition = readPosition
@@ -1220,6 +1387,8 @@ export class PsbtOutput {
 
 
 export class InputMap {
+  declare inputs: PsbtInput[]
+
   constructor() {
     this.inputs = []
   }
@@ -1228,7 +1397,7 @@ export class InputMap {
    * 
    * @param {PsbtInput} input
    */ 
-  add(input){
+  add(input: PsbtInput){
     this.inputs.push(input)
   }
 
@@ -1237,10 +1406,10 @@ export class InputMap {
     this.inputs.forEach((input) => {
       s = new Uint8Array([...s, ...input.serialize()])
     })
-    return new Uint8Array([...s, hexToBin('00')])
+    return new Uint8Array([...s, ...hexToBin('00')])
   }
 
-  deserialize(readPosition, inputCount) {
+  deserialize(readPosition: ReadPosition, inputCount: bigint | number): ReadPosition {
     let nextReadPosition = readPosition
     let i = 0
     while (i < inputCount) {
@@ -1254,6 +1423,8 @@ export class InputMap {
 }
 
 export class OutputMap {
+  declare outputs: PsbtOutput[]
+
   constructor() {
     this.outputs = []
   }
@@ -1261,7 +1432,7 @@ export class OutputMap {
    * 
    * @param {PsbtOutput} output
    */
-  add(output){
+  add(output: PsbtOutput){
     this.outputs.push(output)
   } 
 
@@ -1273,7 +1444,7 @@ export class OutputMap {
     return s
   }
 
-  deserialize(readPosition, outputCount) {
+  deserialize(readPosition: ReadPosition, outputCount: bigint | number): ReadPosition {
     let nextReadPosition = readPosition
     let i = 0
     while (i < outputCount) {
@@ -1289,6 +1460,11 @@ export class OutputMap {
 }
 
 export class Psbt {
+  declare magic: Magic
+  declare globalMap: GlobalMap
+  declare inputMap: InputMap
+  declare outputMap: OutputMap
+  declare serialized?: Uint8Array
 
   constructor() {
     this.magic = new Magic()
@@ -1301,11 +1477,11 @@ export class Psbt {
    * Helper if unsigned tx isn't set on the global map
    * @returns {Uint8Array} The unsigned tx value
    */
-  getUnsignedTx() {
+  getUnsignedTx(): Uint8Array {
     if (this.globalMap.getUnsignedTx()) {
-      return this.globalMap.getUnsignedTx()
+      return this.globalMap.getUnsignedTx()!
     }
-    const tx = { inputs: [], outputs: [] }
+    const tx: UnsignedTxDraft = { inputs: [], outputs: [] }
     tx.version = this.globalMap.getTxVersion()
     tx.locktime = this.globalMap.getFallbackLocktime()
     if (tx.version === undefined || tx.locktime === undefined) {
@@ -1321,7 +1497,7 @@ export class Psbt {
     }
 
     for(const psbtOutput of this.outputMap?.outputs || []) {
-      const o = {
+      const o: UnsignedTxDraft['outputs'][number] = {
         valueSatoshis: psbtOutput.getAmount()
       }
       const token = psbtOutput.getToken()
@@ -1334,18 +1510,21 @@ export class Psbt {
 
     unsignedTx.setVersion(tx.version)
     unsignedTx.setLocktime(tx.locktime)
-    unsignedTx.addInputs(tx.inputs)
-    unsignedTx.addOutputs(tx.outputs)
+    unsignedTx.addInputs(tx.inputs as unknown as Input[])
+    unsignedTx.addOutputs(tx.outputs as Output[])
     return hexToBin(unsignedTx.build())
   }
 
   serialize() {
     const magic = (new Magic()).serialize()
     const psbtVersion = Number(
+      // @ts-expect-error Uint8Array[0] is undefined, so a PSBT without PSBT_GLOBAL_VERSION throws a TypeError here
       binToBigIntUintLE(this.globalMap.keypairs[PSBT_GLOBAL_VERSION]?.value?.value ?? new Uint8Array[0])
     )
     const globalMap = this.globalMap.serialize(psbtVersion)
+    // @ts-expect-error InputMap.serialize takes no psbtVersion, so input maps are never sanitized for the version
     const inputMap = this.inputMap.serialize(psbtVersion)
+    // @ts-expect-error OutputMap.serialize takes no psbtVersion, so output maps are never sanitized for the version
     const outputMap = this.outputMap.serialize(psbtVersion)
     const size = new Uint8Array(magic.length +  globalMap.length + inputMap.length + outputMap.length)
     this.serialized = new Uint8Array(size.length)
@@ -1359,12 +1538,13 @@ export class Psbt {
   /**
    * @param {Uint8Array|string} serialized Full PSBT binary or base64 encoded binary including magic bytes
    */
-  deserialize(serialized){
+  deserialize(serialized: Uint8Array | string): ReadPosition {
 
     const bin = isBase64(serialized) ? base64ToBin(serialized) : serialized
     const readMagicBytes = readBytes(5)
 
     const readMagicBytesResult = readMagicBytes({ bin, index: 0 })
+    if (typeof readMagicBytesResult === 'string') throw new Error(readMagicBytesResult)
 
     if (!binsAreEqual(readMagicBytesResult.result, hexToBin(PSBT_MAGIC))) throw new Error('Not Psbt')
     
@@ -1394,15 +1574,16 @@ export class Psbt {
    * Encodes decoded data to this PSBT instance
    * @param {Object} decode The decodeResult from decode()
    */
-  encode(decoded, version = 145) {
+  encode(decoded: PsbtEncodeData, version = 145) {
     this.globalMap = new GlobalMap()
     this.inputMap = new InputMap()
     this.outputMap = new OutputMap()
     const txVersionReadResult = readCompactUint({ bin: hexToBin(decoded.unsignedTransactionHex), index: 0})
+    if (typeof txVersionReadResult === 'string') throw new Error(txVersionReadResult)
 
     if (decoded.wallet?.signers) {
       for (const i in decoded.wallet.signers) {
-        const s = decoded.wallet.signers[i]
+        const s = decoded.wallet.signers[i]!
         this.globalMap.addXPub(s.xpub, s.masterFingerprint, s.path || `m/44'/145'/0'`)
       }
     }
@@ -1481,15 +1662,15 @@ export class Psbt {
       const psbtInput = new PsbtInput()
       psbtInput.setOutpointTransaction(input.outpointTransaction)
       Object.keys(input.signatures || {}).forEach(publicKey => {
-        psbtInput.addPartialSig(hexToBin(publicKey), input.signatures[publicKey])
+        psbtInput.addPartialSig(hexToBin(publicKey), input.signatures![publicKey]!)
       })
       psbtInput.setSighashType(input.sigHash)
       psbtInput.setRedeemScript(input.redeemScript)
       Object.keys(input.bip32Derivation || {}).forEach(publicKey => {
         psbtInput.addBip32Derivation(
           hexToBin(publicKey), 
-          input.bip32Derivation[publicKey].masterFingerprint,
-          input.bip32Derivation[publicKey].path
+          input.bip32Derivation![publicKey]!.masterFingerprint,
+          input.bip32Derivation![publicKey]!.path
         )
       })
       psbtInput.setFinalScriptSig(input.scriptSig)
@@ -1504,8 +1685,8 @@ export class Psbt {
       Object.keys(output.bip32Derivation || {}).forEach(publicKey => {
         psbtOutput.addBip32Derivation(
           hexToBin(publicKey), 
-          output.bip32Derivation[publicKey].masterFingerprint,
-          output.bip32Derivation[publicKey].path
+          output.bip32Derivation![publicKey]!.masterFingerprint,
+          output.bip32Derivation![publicKey]!.path
         )
       })
       psbtOutput.setAmount(output.valueSatoshis)
@@ -1528,16 +1709,16 @@ export class Psbt {
    * @param {string} base64 Encoded PSBT
    * @param {Object} decodeResult Mutable object, recipient of decoded values
    */
-  decode (base64, decodeResult) {
+  decode (base64: string, decodeResult: PsbtDecodeResult) {
     this.deserialize(base64ToBin(base64))
     decodeResult.version = this.globalMap.getTxVersion()
     decodeResult.locktime = this.globalMap.getFallbackLocktime()
     const xpubs = this.globalMap.getXPubs()
     
     xpubs?.forEach(xpub => {
-      xpub.masterFingerprint = binToHex(xpub.masterFingerprint)
-      xpub.path = bip32DecodeDerivationPath(xpub.path)
-      xpub.xpub = encodeHdPublicKey(decodeHdPublicKeyPayload(xpub.xpub)).hdPublicKey
+      xpub.masterFingerprint = binToHex(xpub.masterFingerprint as Uint8Array)
+      xpub.path = bip32DecodeDerivationPath(xpub.path as Uint8Array)
+      xpub.xpub = encodeHdPublicKey(decodeHdPublicKeyPayload(xpub.xpub as Uint8Array)).hdPublicKey
     })
 
     if (!decodeResult.wallet) {
@@ -1556,7 +1737,7 @@ export class Psbt {
       }
     })
 
-    const metadata = {}
+    const metadata: Record<string, string | undefined> = {}
 
     this.globalMap.getProprietaryFields(ProprietaryFields.metadata.identifier)?.forEach(pf => {
       if (pf.subKeyData && pf.value) {
@@ -1564,7 +1745,7 @@ export class Psbt {
         if (binsAreEqual(pf.subKeyData,  ProprietaryFields.metadata.subKey.walletHash.subKeyData)) {
           valueDecoder = binToHex
         }
-        metadata[[pf.getSubKeyData(binToUtf8)]] = pf.getValue(valueDecoder)
+        metadata[pf.getSubKeyData(binToUtf8)] = pf.getValue(valueDecoder)
       }
     })
 
@@ -1592,7 +1773,7 @@ export class Psbt {
     decodeResult.outputs = []
 
     for(const psbtOutput of this.outputMap?.outputs) {
-      const o = {
+      const o: PsbtDecodedOutput = {
         valueSatoshis: psbtOutput.getAmount()
       }
       const bip32Derivation = psbtOutput.getBip32Derivation()
@@ -1600,7 +1781,7 @@ export class Psbt {
       const lockingBytecode = psbtOutput.getOutScript()
 
       const purpose = psbtOutput.getProprietaryFields(ProprietaryFields.paytaca.identifier)?.find(pf => {
-        return binsAreEqual(pf.getSubKeyData(), ProprietaryFields.paytaca.subKey.purpose.subKeyData)
+        return binsAreEqual(pf.getSubKeyData() as Uint8Array, ProprietaryFields.paytaca.subKey.purpose.subKeyData)
       })
 
       if (token) o.token = token 
@@ -1619,8 +1800,8 @@ export class Psbt {
    * 
    * @param {string[]} psbts Base64 encoded string
    */
-  combine(psbts) {
-    const results = []
+  combine(psbts: string[]): PsbtCombineResult[] {
+    const results: PsbtCombineResult[] = []
     const unsignedTransactionHash = hashTransaction(this.getUnsignedTx())
     for (const [i, base64] of psbts.entries()) {
       try {
@@ -1648,16 +1829,19 @@ export class Psbt {
         })
 
         for (const [inputIndex, input] of psbtInstance.inputMap.inputs.entries()) {
-          const correspondingBaseInput = this.inputMap.inputs[inputIndex]
+          const correspondingBaseInput = this.inputMap.inputs[inputIndex]!
           if (correspondingBaseInput.getFinalScriptSig()) continue
           const partialSigs = input.getPartialSigs()
           const bip32Derivation = input.getBip32Derivation()
           if (!bip32Derivation) continue
-          const context = {
-            transaction: decodeTransactionCommon(this.getUnsignedTx()),
-            sourceOutputs
+          const transaction = decodeTransactionCommon(this.getUnsignedTx())
+          if (typeof transaction === 'string') throw new Error(transaction)
+          const context: Omit<CompilationContextBch, 'inputIndex'> & { inputIndex?: number } = {
+            transaction,
+            sourceOutputs: sourceOutputs as Output[]
           }
           const inputTransactionHash = input.getOutpointTransactionHash()
+          if (!inputTransactionHash) throw new Error(`PSBT_IN_PREVIOUS_TXID missing on psbt at index ${i} input ${inputIndex}`)
           context.inputIndex = context.transaction.inputs.findIndex((i) => {
             return (
               binsAreEqual(i.outpointTransactionHash, inputTransactionHash) &&
@@ -1669,21 +1853,25 @@ export class Psbt {
             throw new Error(`Missing expected input with outpointTransactionHash ${inputTransactionHash}`)
           }
 
-          if (!binsAreEqual(correspondingBaseInput.getRedeemScript(), input.getRedeemScript())) {
+          if (!correspondingBaseInput.getRedeemScript() || !input.getRedeemScript()) {
+            throw new Error(`Redeem script missing on base input or target input at index ${inputIndex}`)
+          }
+
+          if (!binsAreEqual(correspondingBaseInput.getRedeemScript()!, input.getRedeemScript()!)) {
             throw new Error(`Redeem script mismatch between base input and target input at index ${inputIndex}`)
           }
 
           Object.keys(partialSigs).forEach((publicKey) => {
             const signatureVerificationSuccess = verifyTransactionInputSignature({
-              signature: partialSigs[publicKey],
+              signature: partialSigs[publicKey]!,
               publicKey: hexToBin(publicKey),
-              redeemScript: input.getRedeemScript(),
-              context
+              redeemScript: input.getRedeemScript()!,
+              context: context as CompilationContextBch
             })
             if (!signatureVerificationSuccess) {
               throw new Error(`Failed signature vefication on psbt at index${i} input ${inputIndex}`)
             }
-            correspondingBaseInput.addPartialSig(hexToBin(publicKey), partialSigs[publicKey])
+            correspondingBaseInput.addPartialSig(hexToBin(publicKey), partialSigs[publicKey]!)
           })
         }
         results.push({ index: i, psbt: base64, combined: true })

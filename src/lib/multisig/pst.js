@@ -291,7 +291,7 @@ import {
   verifyTransactionInputSignature, 
   verifyTransactionInputsSignature 
 } from './utils'
-import { Psbt } from './psbt.js'
+import { Psbt } from './psbt'
 import { MultisigTransactionBuilder } from './transaction-builder'
 import { WatchtowerCoordinationServer, WatchtowerNetworkProvider } from './network'
 import { 
