@@ -172,6 +172,7 @@
             :selectedDenomination="selectedDenomination"
             :isReadOnlyWallet="isReadOnlyWallet"
             @get-help="openSupport()"
+            @chart="showAssetInfo(bchAsset)"
           />
           
           <div class="row items-center justify-between q-mt-sm">
