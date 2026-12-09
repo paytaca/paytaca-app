@@ -11,6 +11,25 @@ import {
 
 import { deriveHdKeysFromMnemonic } from './utils'
 
+export interface CoordinatorServerIdentity {
+  name: string
+  publicKey: string
+  message: string
+  signature: string
+}
+
+export type WatchtowerMultisigCoordinationServerAuthCredentials = {
+  'X-Auth-PubKey': string
+  'X-Auth-Signature': string
+  'X-Auth-Message': string
+}
+
+export type CosignerAuthCredentials = {
+  'X-Auth-Cosigner-Auth-PubKey': string
+  'X-Auth-Cosigner-Auth-Signature': string
+  'X-Auth-Cosigner-Auth-Message': string
+}
+
 /**
  * BIP32 derivation path used for generating cosigner authentication public keys.
  * This path is derived from the signer's xpub to create a unique authentication key.
@@ -34,11 +53,13 @@ export const SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH = '999/0'
  * 
  * @throws {Error} If signing operation fails.
  */
-export function generateCoordinationServerSignature(privateKey, message) {
+export function generateCoordinationServerSignature(privateKey: Uint8Array, message: string): string {
   try {
     const hash = sha256.hash(utf8ToBin(message))
     const schnorr = secp256k1.signMessageHashSchnorr(privateKey, hash)
+    if (typeof schnorr === 'string') throw new Error(schnorr)
     const der = secp256k1.signMessageHashDER(privateKey, hash)
+    if (typeof der === 'string') throw new Error(der)
     return `schnorr=${binToHex(schnorr)};der=${binToHex(der)}`
   } catch (error) {
     throw new Error(`Failed to generate coordination server signature`)
@@ -69,11 +90,15 @@ export function generateCoordinationServerSignature(privateKey, message) {
  * 
  * @see generateCoordinationServerSignature
  */
-export function generateCoordinatorServerIdentityFromXprv({ name, xprv }) {
+export function generateCoordinatorServerIdentityFromXprv({ name, xprv }: { name: string, xprv: string }): CoordinatorServerIdentity {
   try {
     const { hdPublicKey } = deriveHdPublicKey(xprv)
-    const privateKey = decodeHdPrivateKey(xprv).node.privateKey
-    const publicKey  = decodeHdPublicKey(hdPublicKey).node.publicKey
+    const decodedHdPrivateKey = decodeHdPrivateKey(xprv)
+    if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
+    const privateKey = decodedHdPrivateKey.node.privateKey
+    const decodedHdPublicKey = decodeHdPublicKey(hdPublicKey)
+    if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
+    const publicKey  = decodedHdPublicKey.node.publicKey
     const message = `iam:${binToHex(publicKey)}:${Date.now()}`
     return {
       name,
@@ -108,14 +133,14 @@ export function generateCoordinatorServerIdentityFromXprv({ name, xprv }) {
  * @see generateCoordinatorServerIdentityFromXprv
  * @see deriveHdKeysFromMnemonic
  */
-export function generateCoordinatorServerIdentityFromMnemonic({ name, mnemonic, network = 'mainnet', hdPath = `m/4501'/145'/0'/0'` }) {
+export function generateCoordinatorServerIdentityFromMnemonic({ name, mnemonic, network = 'mainnet', hdPath = `m/4501'/145'/0'/0'` }: { name: string, mnemonic: string, network?: 'mainnet' | 'testnet', hdPath?: string }): CoordinatorServerIdentity {
   try {
     const { hdPrivateKey } = deriveHdKeysFromMnemonic({ 
       mnemonic,
       network, 
       hdPath
     })
-    return generateCoordinatorServerIdentityFromXprv({ name, xprv: hdPrivateKey, network })
+    return generateCoordinatorServerIdentityFromXprv({ name, xprv: hdPrivateKey })
   } catch (error) {
     throw new Error(`Failed to generate coordination server identity from mnemonic`)
   }
@@ -145,11 +170,15 @@ export function generateCoordinatorServerIdentityFromMnemonic({ name, mnemonic, 
  * 
  * @see generateCoordinationServerSignature
  */
-export function generateServerCredentialsFromXprv ({ xprv }) {
+export function generateServerCredentialsFromXprv ({ xprv }: { xprv: string }): WatchtowerMultisigCoordinationServerAuthCredentials {
   try {
     const { hdPublicKey } = deriveHdPublicKey(xprv)
-    const privateKey = decodeHdPrivateKey(xprv).node.privateKey
-    const publicKey  = decodeHdPublicKey(hdPublicKey).node.publicKey
+    const decodedHdPrivateKey = decodeHdPrivateKey(xprv)
+    if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
+    const privateKey = decodedHdPrivateKey.node.privateKey
+    const decodedHdPublicKey = decodeHdPublicKey(hdPublicKey)
+    if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
+    const publicKey  = decodedHdPublicKey.node.publicKey
     const message = `multisig:${Date.now()}`
     return {
         'X-Auth-PubKey': binToHex(publicKey),
@@ -181,7 +210,7 @@ export function generateServerCredentialsFromXprv ({ xprv }) {
  * @see generateServerCredentialsFromXprv
  * @see deriveHdKeysFromMnemonic
  */
-export function generateServerCredentialsFromMnemonic ({ mnemonic, network = 'mainnet', hdPath = `m/4501'/145'/0'/0'` }) {
+export function generateServerCredentialsFromMnemonic ({ mnemonic, network = 'mainnet', hdPath = `m/4501'/145'/0'/0'` }: { mnemonic: string, network?: 'mainnet' | 'testnet', hdPath?: string }): WatchtowerMultisigCoordinationServerAuthCredentials {
   try {
     const { hdPrivateKey } = deriveHdKeysFromMnemonic({ 
       mnemonic,
@@ -211,9 +240,10 @@ export function generateServerCredentialsFromMnemonic ({ mnemonic, network = 'ma
  * 
  * @see SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH
  */
-export function generateCosignerAuthPublicKeyFromXpub ({ xpub }) {
+export function generateCosignerAuthPublicKeyFromXpub ({ xpub }: { xpub: string }): string {
   try {
     const decodedHdPublicKey = decodeHdPublicKey(xpub)
+    if (typeof decodedHdPublicKey === 'string') throw new Error(decodedHdPublicKey)
     const { publicKey } = deriveHdPathRelative(decodedHdPublicKey.node, SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH) 
     return binToHex(publicKey)  
   } catch (error) {
@@ -243,7 +273,7 @@ export function generateCosignerAuthPublicKeyFromXpub ({ xpub }) {
  * @see generateCoordinationServerSignature
  * @see deriveCosignerAuthPrivateKey
  */
-export function generateCosignerCredentialsFromXprv ({ xprv }) {
+export function generateCosignerCredentialsFromXprv ({ xprv }: { xprv: string }): CosignerAuthCredentials {
   try {
     const { hdPublicKey: xpub } = deriveHdPublicKey(xprv)
     const privateKey = deriveCosignerAuthPrivateKey({ xprv })
@@ -278,7 +308,7 @@ export function generateCosignerCredentialsFromXprv ({ xprv }) {
  * @see generateCosignerCredentialsFromXprv
  * @see deriveHdKeysFromMnemonic
  */
-export function generateCosignerCredentialsFromMnemonic ({ mnemonic, network = 'mainnet', hdPath = `m/44'/145'/0'` }) {
+export function generateCosignerCredentialsFromMnemonic ({ mnemonic, network = 'mainnet', hdPath = `m/44'/145'/0'` }: { mnemonic: string, network?: 'mainnet' | 'testnet', hdPath?: string }): CosignerAuthCredentials {
   try {
     const { hdPrivateKey } = deriveHdKeysFromMnemonic({ 
       mnemonic,
@@ -309,9 +339,10 @@ export function generateCosignerCredentialsFromMnemonic ({ mnemonic, network = '
  * 
  * @see SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH
  */
-export function deriveCosignerAuthPrivateKey({ xprv }) {
+export function deriveCosignerAuthPrivateKey({ xprv }: { xprv: string }): Uint8Array {
   try {
     const decodedHdPrivateKey = decodeHdPrivateKey(xprv)
+    if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
     const { privateKey } = deriveHdPathRelative(decodedHdPrivateKey.node, SIGNER_AUTH_PUBLIC_KEY_RELATIVE_PATH)
     return privateKey  
   } catch (error) {

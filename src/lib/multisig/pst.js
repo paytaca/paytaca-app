@@ -298,7 +298,7 @@ import {
   deriveCosignerAuthPrivateKey, 
   generateCosignerCredentialsFromXprv, 
   generateCosignerAuthPublicKeyFromXpub 
-} from './coordination.js'
+} from './coordination'
 
 export const SIGNING_PROGRESS = {
   UNSIGNED: 'unsigned',

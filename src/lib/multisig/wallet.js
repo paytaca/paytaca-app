@@ -297,7 +297,7 @@ import { retryWithBackoff } from './utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { encryptECIES, generateAES256GCMKey } from './encryption'
 import { BsmsDescriptor, BsmsKeyRecord } from './bsms'
-import { generateCosignerCredentialsFromMnemonic, generateServerCredentialsFromMnemonic, generateCoordinatorServerIdentityFromMnemonic } from './coordination.js'
+import { generateCosignerCredentialsFromMnemonic, generateServerCredentialsFromMnemonic, generateCoordinatorServerIdentityFromMnemonic } from './coordination'
 import { deriveHdKeysFromMnemonic } from './utils'
 import {
   getLockingData,
