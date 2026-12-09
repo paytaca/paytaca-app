@@ -1,4 +1,4 @@
-const HTML_ESCAPE_MAP = {
+const HTML_ESCAPE_MAP: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
   '>': '&gt;',
@@ -13,16 +13,16 @@ const HTML_ESCAPE_MAP = {
  * @param {*} value
  * @returns {String}
  */
-export function escapeHtml(value) {
+export function escapeHtml(value: unknown): string {
   if (value == null) return ''
-  return String(value).replace(/[&<>"']/g, char => HTML_ESCAPE_MAP[char])
+  return String(value).replace(/[&<>"']/g, char => HTML_ESCAPE_MAP[char]!)
 }
 
-function utf8ToBase64 (value) {
+function utf8ToBase64 (value: string): string {
   const bytes = new TextEncoder().encode(value)
   let binary = ''
   for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i])
+    binary += String.fromCharCode(bytes[i]!)
   }
   return btoa(binary)
 }
@@ -37,7 +37,7 @@ function utf8ToBase64 (value) {
  * @param {*} icon - SVG markup, an http(s) URL or an image data URL
  * @returns {String} a URL for `src`, or '' for anything unrecognised
  */
-export function iconSrc (icon) {
+export function iconSrc (icon: unknown): string {
   if (icon == null) return ''
   const value = String(icon).trim()
   if (!value) return ''
@@ -51,7 +51,7 @@ export function iconSrc (icon) {
 
 const SAFE_HREF_PROTOCOLS = ['http:', 'https:', 'mailto:', 'tel:']
 
-export function safeHref (value, allowedProtocols = SAFE_HREF_PROTOCOLS) {
+export function safeHref (value: unknown, allowedProtocols: string[] = SAFE_HREF_PROTOCOLS): string {
   if (value == null) return ''
   const raw = String(value).trim()
   if (!raw) return ''
@@ -70,7 +70,7 @@ export function safeHref (value, allowedProtocols = SAFE_HREF_PROTOCOLS) {
   return parsed.href
 }
 
-export function hexToBytes(hex) {
+export function hexToBytes(hex: string): Uint8Array {
   const bytes = new Uint8Array(hex.length / 2)
   for (let i = 0; i < hex.length; i += 2) {
     bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16)
@@ -78,36 +78,36 @@ export function hexToBytes(hex) {
   return bytes
 }
 
-export function bytesToHex(bytes) {
+export function bytesToHex(bytes: ArrayLike<number> | null | undefined): string {
   if (bytes == null) return ''
   let hex = ''
   for (let i = 0; i < bytes.length; i++) {
-    hex += bytes[i].toString(16).padStart(2, '0')
+    hex += bytes[i]!.toString(16).padStart(2, '0')
   }
   return hex
 }
 
 // crypto.randomUUID is unavailable on some older WebViews; fall back to
 // getRandomValues and format the bytes as a UUID v4-shaped string.
-export function randomUUID() {
+export function randomUUID(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
   const hex = bytesToHex(bytes)
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-export function uint8ArrayToBase64(uint8Array) {
+export function uint8ArrayToBase64(uint8Array: Uint8Array): string {
   let binary = '';
   const len = uint8Array.byteLength;
   for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(uint8Array[i]);
+    binary += String.fromCharCode(uint8Array[i]!);
   }
   return btoa(binary);
 }
 
-export function base64ToUint8Array(base64) {
+export function base64ToUint8Array(base64: string): Uint8Array {
   const binary = atob(base64);
   const len = binary.length;
   const uint8Array = new Uint8Array(len);
