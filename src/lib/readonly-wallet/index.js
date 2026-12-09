@@ -149,6 +149,8 @@ export async function loadReadOnlyWallet (index, options = {}) {
 }
 
 const hashMigrationPromises = new Map()
+const hashMigrationFailures = new Map()
+const HASH_MIGRATION_RETRY_MS = 5 * 60 * 1000
 
 /**
  * Migrate legacy read-only wallet hashes to the xpub hash required by v2.
@@ -188,6 +190,12 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
     const currentHash = snapshots[network]?.bch?.walletHash
     if (!currentHash || currentHash === wallet.xpubWalletHashFor()) continue
 
+    const failureKey = `${index}:${network}:${currentHash}`
+    const failedAt = hashMigrationFailures.get(failureKey)
+    if (failedAt && Date.now() - failedAt < HASH_MIGRATION_RETRY_MS) {
+      continue
+    }
+
     const readOnlyNetwork = entry.readOnly?.networks?.[network] || {}
     const lastAddressIndex = Number.isInteger(snapshots[network]?.bch?.lastAddressIndex)
       ? snapshots[network].bch.lastAddressIndex
@@ -218,6 +226,7 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
       })
       if (discovery?.success !== true) {
         wallet.setWalletHash(network, currentHash)
+        hashMigrationFailures.set(failureKey, Date.now())
         console.warn(
           '[ReadOnlyWallet] Legacy wallet hash migration skipped:',
           network,
@@ -226,9 +235,11 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
         )
         continue
       }
+      hashMigrationFailures.delete(failureKey)
       migrated.push(network)
     } catch (error) {
       wallet.setWalletHash(network, currentHash)
+      hashMigrationFailures.set(failureKey, Date.now())
       console.warn(
         '[ReadOnlyWallet] Legacy wallet hash migration failed:',
         network,

@@ -2064,12 +2064,15 @@ export default {
       const mainnetWallet = new ReadOnlyWallet(walletConfig, { network: 'mainnet' })
       const chipnetWallet = new ReadOnlyWallet(walletConfig, { network: 'chipnet' })
 
-      // Discover and subscribe the initial address range for both networks.
-      // A fresh read-only hash has no wallet row yet, so index 0 is always
-      // subscribed when no history is found.
+      // Discover and subscribe the initial range on the active network only.
+      // The inactive network is initialized lazily when the user switches to
+      // it, avoiding a cross-network request while the user is on mainnet.
+      const activeNetwork = this.$store.getters['global/isChipnet']
+        ? 'chipnet'
+        : 'mainnet'
       const subscriptions = await Promise.allSettled([
-        mainnetWallet.bootstrapWallet('mainnet'),
-        chipnetWallet.bootstrapWallet('chipnet')
+        activeNetwork === 'mainnet' ? mainnetWallet.bootstrapWallet('mainnet') : null,
+        activeNetwork === 'chipnet' ? chipnetWallet.bootstrapWallet('chipnet') : null
       ])
       subscriptions.forEach((result, index) => {
         if (result.status === 'rejected') {
