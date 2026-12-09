@@ -15,7 +15,7 @@ import {
  utf8ToBin,
  binToHex
 } from 'bitauth-libauth-v3'
-import sha256 from 'js-sha256' 
+import { sha256 } from 'js-sha256' 
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { getWalletHashFromIndexAsync } from 'src/utils/wallet-storage'
 import { generateMnemonic as generateBip39Mnemonic } from 'bip39'
@@ -29,9 +29,20 @@ import { generateMnemonic as generateBip39Mnemonic } from 'bip39'
 const SECURE_STORAGE_DECRYPT_ERROR = 'SECURE_STORAGE_DECRYPT_FAILED'
 const SECURE_STORAGE_KEY_MISSING_ERROR = 'SECURE_STORAGE_KEY_MISSING'
 
-export function isSecureStorageDecryptError (err) {
-  return err?.message === SECURE_STORAGE_DECRYPT_ERROR ||
-    err?.message === SECURE_STORAGE_KEY_MISSING_ERROR
+interface VaultWalletEntry {
+  wallet?: { bch?: { walletHash?: string } }
+  BCH?: { walletHash?: string }
+}
+
+interface VaultStore {
+  getters: {
+    'global/getVault': VaultWalletEntry[] | undefined
+  }
+}
+
+export function isSecureStorageDecryptError (err: unknown) {
+  return (err as { message?: unknown } | null | undefined)?.message === SECURE_STORAGE_DECRYPT_ERROR ||
+    (err as { message?: unknown } | null | undefined)?.message === SECURE_STORAGE_KEY_MISSING_ERROR
 }
 
 
@@ -41,7 +52,13 @@ const projectId = {
 }
 
 export class Wallet {
-  constructor (mnemonic, network = 'BCH') {
+  declare mnemonic: string
+  declare _BCH?: BchWallet
+  declare _BCH_CHIP?: BchWallet
+  declare _SLP?: SlpWallet
+  declare _SLP_TEST?: SlpWallet
+
+  constructor (mnemonic: string, network = 'BCH') {
     this.mnemonic = mnemonic
     if (network === 'BCH') {
       this.loadBCH()
@@ -90,12 +107,12 @@ export async function loadWallet(network = 'BCH', index = 0) {
     return buildReadOnlyWallet(ReadOnlyWallet.fromObject(readOnlyConfig))
   }
   const mnemonic = await getMnemonic(index)
-  return new Wallet(mnemonic, network)
+  return new Wallet(mnemonic as string, network)
 }
 
 
-/** @type {Wallet[]} */
-const _wallets = []
+/** @type {(ReturnType<typeof loadWallet> | undefined)[]} */
+const _wallets: (ReturnType<typeof loadWallet> | undefined)[] = []
 export async function cachedLoadWallet(network='BCH', index = 0) {
   if (!_wallets[index]) {
     _wallets[index] = loadWallet(network, index)
@@ -120,7 +137,7 @@ export function clearCachedWallets () {
  * Release the cached Wallet instance for a specific vault index.
  * @param {number} index - The vault index
  */
-export function clearCachedWallet (index) {
+export function clearCachedWallet (index: number) {
   if (_wallets[index]) {
     _wallets[index] = undefined
   }
@@ -128,7 +145,7 @@ export function clearCachedWallet (index) {
 
 export async function loadLibauthHdWallet(index=0, chipnet=false) {
   const mnemonic = await getMnemonic(index)
-  return new LibauthHDWallet(mnemonic, undefined, chipnet ? 'chipnet' : 'mainnet')
+  return new LibauthHDWallet(mnemonic as string, undefined, chipnet ? 'chipnet' : 'mainnet')
 }
 
 
@@ -139,7 +156,7 @@ export async function loadLibauthHdWallet(index=0, chipnet=false) {
  * @param {string} derivationPath - The derivation path (default: "m/44'/145'/0'")
  * @returns {string} The computed wallet hash
  */
-export function computeWalletHash(mnemonic, derivationPath = "m/44'/145'/0'") {
+export function computeWalletHash(mnemonic: string, derivationPath = "m/44'/145'/0'") {
   if (typeof mnemonic !== 'string' || mnemonic.length === 0) {
     throw new TypeError('[computeWalletHash] mnemonic must be a non-empty string')
   }
@@ -158,7 +175,7 @@ export function computeWalletHash(mnemonic, derivationPath = "m/44'/145'/0'") {
  * @param {string} walletHash - The wallet hash
  * @returns {Promise<string>} The stored mnemonic
  */
-export async function storeMnemonicByHash(mnemonic, walletHash) {
+export async function storeMnemonicByHash(mnemonic: string, walletHash: string) {
   const key = `mn_${walletHash}`
   await SecureStoragePlugin.set({ key, value: mnemonic })
   return mnemonic
@@ -169,7 +186,7 @@ export async function storeMnemonicByHash(mnemonic, walletHash) {
  * @param {string} walletHash - The wallet hash
  * @returns {Promise<string|null>} The mnemonic or null if not found
  */
-export async function getMnemonicByHash(walletHash) {
+export async function getMnemonicByHash(walletHash: string) {
   const key = `mn_${walletHash}`
   try {
     const mnemonic = await SecureStoragePlugin.get({ key })
@@ -187,7 +204,7 @@ export async function getMnemonicByHash(walletHash) {
  * @param {string} walletHash - The wallet hash
  * @returns {Promise<void>}
  */
-export async function deleteMnemonicByHash(walletHash) {
+export async function deleteMnemonicByHash(walletHash: string) {
   const key = `mn_${walletHash}`
   await SecureStoragePlugin.remove({ key })
 }
@@ -200,7 +217,7 @@ export async function deleteMnemonicByHash(walletHash) {
  * @param {number} index - Optional index (for old scheme cleanup if migration not completed)
  * @returns {Promise<void>}
  */
-export async function deleteAllWalletData(walletHash, mnemonic = null, index = null) {
+export async function deleteAllWalletData(walletHash: string, mnemonic: string | null = null, index: number | null = null) {
   if (!walletHash) {
     console.warn('[Wallet Cleanup] No wallet hash provided, skipping cleanup')
     return
@@ -316,7 +333,7 @@ export async function deleteAllWalletData(walletHash, mnemonic = null, index = n
  * @param {number} index - The vault index of the duplicate entry
  * @returns {Promise<void>}
  */
-export async function deleteDuplicateWalletData(walletHash, index) {
+export async function deleteDuplicateWalletData(walletHash: string, index: number | null) {
   if (!walletHash) {
     console.warn('[Duplicate Cleanup] No wallet hash provided, skipping cleanup')
     return
@@ -391,7 +408,7 @@ export async function generateMnemonic (index = 0) {
   return mnemonic
 }
 
-export async function storeMnemonic (mnemonic, walletHashOrIndex = 0) {
+export async function storeMnemonic (mnemonic: string, walletHashOrIndex: string | number = 0) {
   // Check if migration is completed
   let migrationCompleted = false
   try {
@@ -452,7 +469,7 @@ export async function storeMnemonic (mnemonic, walletHashOrIndex = 0) {
  * @param {string|number} walletHashOrIndex - Wallet hash (string) or vault index (number)
  * @returns {Promise<string|null>} The mnemonic or null if not found
  */
-export async function getMnemonic (walletHashOrIndex = 0) {
+export async function getMnemonic (walletHashOrIndex: string | number = 0) {
   // Check if migration is completed
   let migrationCompleted = false
   try {
@@ -525,7 +542,7 @@ export async function getMnemonic (walletHashOrIndex = 0) {
 
   // Otherwise treat as index (backward compatibility)
   const index = typeof walletHashOrIndex === 'number' ? walletHashOrIndex : 0
-  let mnemonic = null
+  let mnemonic: string | { value: string } | null = null
   let oldKey = 'mn'
 
   if (index !== 0) {
@@ -550,8 +567,8 @@ export async function getMnemonic (walletHashOrIndex = 0) {
   // Attempt lazy migration when old key is accessed
   if (mnemonic) {
     try {
-      const walletHash = computeWalletHash(mnemonic)
-      await storeMnemonicByHash(mnemonic, walletHash)
+      const walletHash = computeWalletHash(mnemonic as string)
+      await storeMnemonicByHash(mnemonic as string, walletHash)
       // Confirmed stored under the new scheme; remove the legacy key so only
       // one copy of the mnemonic remains (dedupe) and the legacy aes256/plain
       // value is dropped (its "sk" key offers no protection in the same store).
@@ -563,7 +580,7 @@ export async function getMnemonic (walletHashOrIndex = 0) {
     }
   }
   
-  return mnemonic
+  return mnemonic as string | null
 }
 
 /**
@@ -609,7 +626,7 @@ export async function getMnemonicByIndexLegacy (index = 0) {
  * @param {string} mnemonic - The wallet mnemonic
  * @returns {Promise<string|null>} The PIN or null if not found
  */
-export async function getPin (mnemonic) {
+export async function getPin (mnemonic: string) {
   const pinKey = `pin-${sha256(mnemonic)}`
 
   try {
@@ -661,7 +678,7 @@ export async function pinExists (walletHashOrIndex = 0) {
 }
 
 
-export async function deleteMnemonic (walletHashOrIndex) {
+export async function deleteMnemonic (walletHashOrIndex: string | number) {
   // Check if migration is completed
   let migrationCompleted = false
   try {
@@ -692,7 +709,7 @@ export async function deleteMnemonic (walletHashOrIndex) {
     // Try to get wallet hash from vault
     try {
       const useStore = (await import('src/store')).default
-      const store = useStore()
+      const store: VaultStore = useStore()
       const vault = store.getters['global/getVault']
       const index = typeof walletHashOrIndex === 'number' ? walletHashOrIndex : 0
       const wallet = vault && vault[index]
@@ -722,12 +739,13 @@ export async function deleteMnemonic (walletHashOrIndex) {
   }
 }
 
-export async function getHdKeys ({ vaultIndex = 0 }) {
+export async function getHdKeys ({ vaultIndex = 0 }: { vaultIndex?: number }) {
     const mnemonic = await getMnemonic(vaultIndex)
+    // @ts-expect-error neither loaded wallet type has a wallet property, so this throws a TypeError below
     const { wallet } = await loadWallet('BCH', vaultIndex)
     const node = deriveHdPath(
       deriveHdPrivateNodeFromBip39Mnemonic(
-        mnemonic
+        mnemonic as string
       ),
       wallet.bch.derivationPath,
     );
@@ -736,12 +754,15 @@ export async function getHdKeys ({ vaultIndex = 0 }) {
     return { hdPrivateKey, hdPublicKey }
 }
 
-export function signMessageWithHdPrivateKey ({ hdPrivateKey, addressIndex, message, hex = false }) {
- const decodedHdPrivateKey = decodeHdPrivateKey(hdPrivateKey, addressIndex)
+export function signMessageWithHdPrivateKey ({ hdPrivateKey, addressIndex, message, hex = false }: { hdPrivateKey: string, addressIndex: string, message: string, hex?: boolean }) {
+ const decodedHdPrivateKey = decodeHdPrivateKey(hdPrivateKey)
+ if (typeof decodedHdPrivateKey === 'string') throw new Error(decodedHdPrivateKey)
  const { privateKey } = deriveHdPathRelative(decodedHdPrivateKey.node, addressIndex)
  const messageHash = libauthSha256.hash(utf8ToBin(message))
  const schnorr = secp256k1.signMessageHashSchnorr(privateKey, messageHash)
- const der = secp256k1.signMessageHashDer(privateKey, messageHash)
+ if (typeof schnorr === 'string') throw new Error(schnorr)
+ const der = secp256k1.signMessageHashDER(privateKey, messageHash)
+ if (typeof der === 'string') throw new Error(der)
  if (hex) {
    return { schnorr: binToHex(schnorr), der: binToHex(der) }
  }

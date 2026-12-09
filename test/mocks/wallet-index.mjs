@@ -1,5 +1,5 @@
 /**
- * Lightweight stand-in for `src/wallet/index.js`, used only by the wallet
+ * Lightweight stand-in for `src/wallet/index.ts`, used only by the wallet
  * storage guard smoke test.
  *
  * `src/wallet/mnemonic-migration.js` imports `computeWalletHash` and
