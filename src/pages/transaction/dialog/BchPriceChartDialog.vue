@@ -29,7 +29,39 @@
           @contextmenu.prevent
           @selectstart.prevent
         >
-        <div class="col">
+        <template v-if="landscape">
+          <div class="landscape-summary row items-center no-wrap">
+            <span class="text-weight-bold q-mr-sm">BCH</span>
+            <span class="landscape-price text-weight-bold">
+              {{ hasData ? parseFiatCurrency(currentPrice, currencySymbol) : '—' }}
+            </span>
+            <q-chip
+              v-if="hasData"
+              :color="priceIncreased ? 'green-1' : 'red-1'"
+              :text-color="priceIncreased ? 'green-8' : 'red-8'"
+              size="md"
+              class="text-weight-bold chart-change-chip q-ml-sm"
+            >
+              <q-icon
+                size="16px"
+                :name="priceIncreased ? 'mdi-trending-up' : 'mdi-trending-down'"
+                class="q-mr-xs"
+              />
+              {{ priceIncreased ? '+' : '' }}{{ changePercent }}%
+            </q-chip>
+          </div>
+          <q-space />
+          <q-btn-toggle
+            :model-value="selectedRange"
+            :options="rangeOptions"
+            class="range-toggle range-toggle--landscape q-mr-sm"
+            no-caps
+            unelevated
+            toggle-color="primary"
+            @update:model-value="changeRange"
+          />
+        </template>
+        <div v-else class="col">
           <div class="text-weight-bold" style="font-size: 17px;">Bitcoin Cash</div>
           <div class="text-caption" :class="darkMode ? 'text-grey-5' : 'text-grey-7'">
             {{ rangeDescription }}
@@ -61,6 +93,7 @@
           </q-tooltip>
         </q-btn>
         <q-btn
+          v-if="!landscape"
           flat
           round
           dense
@@ -76,7 +109,7 @@
       </q-card-section>
 
       <div class="dialog-body">
-        <div class="dialog-info">
+        <div v-if="!landscape" class="dialog-info">
           <q-card-section class="q-pt-sm q-pb-none">
             <div class="text-center">
               <div v-if="loading && !hasData" class="q-py-md">
@@ -130,7 +163,7 @@
           </q-card-section>
         </div>
 
-        <q-card-section class="dialog-chart q-pt-sm">
+        <q-card-section class="dialog-chart">
           <div v-if="error && !hasData" class="text-center q-py-lg">
             <q-icon name="cloud_off" size="2.4em" color="grey-5" class="q-mb-sm" />
             <div class="text-grey-6 q-mb-md" style="font-size: 12px;">
@@ -177,6 +210,7 @@
 
 <script>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { getCssVar } from 'quasar'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import { exportElementAsImage } from 'src/utils/image-export'
@@ -254,8 +288,7 @@ export default {
       return this.hasData ? Math.min(...this.points.map(point => point.price)) : 0
     },
     chartHeight () {
-      if (this.landscape) return '100%'
-      if (this.fullscreen) return 'max(220px, calc(100vh - 330px))'
+      if (this.landscape || this.fullscreen) return '100%'
       return '240px'
     },
     rotateCard () {
@@ -327,15 +360,31 @@ export default {
       const height = card.offsetHeight
 
       try {
+        // The card is a translucent glass surface; flatten it over the
+        // theme's dark color instead of a hardcoded blue-black.
+        const backgroundColor = this.darkMode
+          ? (getCssVar('dark') || '#1c2833')
+          : '#ffffff'
+
         const destination = await exportElementAsImage(card, {
           filename: `bch-price-chart-${Date.now()}`,
-          backgroundColor: this.darkMode ? '#1c2833' : '#ffffff',
+          backgroundColor,
           onclone: (clonedDoc) => {
             const cloned = clonedDoc.querySelector('.bch-price-chart-dialog')
             if (!cloned) return
             // Detach from the centered/rotated dialog shell so the capture
             // lands at the origin of the export frame, upright.
             cloned.classList.remove('bch-price-chart-dialog--rotated')
+            // The export is a flat image: safe-area insets would only add
+            // empty bands, and the glass blend has to become a solid surface.
+            cloned.style.padding = '0'
+            cloned.style.setProperty('--chart-inset-top', '0px')
+            cloned.style.setProperty('--chart-inset-right', '0px')
+            cloned.style.setProperty('--chart-inset-bottom', '0px')
+            cloned.style.setProperty('--chart-inset-left', '0px')
+            cloned.style.setProperty('background', backgroundColor, 'important')
+            cloned.style.backdropFilter = 'none'
+            cloned.style.setProperty('-webkit-backdrop-filter', 'none')
             cloned.style.position = 'absolute'
             cloned.style.top = '0'
             cloned.style.left = '0'
@@ -557,6 +606,31 @@ export default {
   flex-direction: column;
   min-height: 0;
 
+  /*
+   * Maximized dialogs span the whole viewport, including the notch, status
+   * bar and home-indicator areas. Resolve each inset the same way the rest
+   * of the native shell does.
+   */
+  --chart-inset-top: max(
+    env(safe-area-inset-top, 0px),
+    var(--safe-area-inset-top, 0px),
+    var(--q-safe-area-inset-top, 0px),
+    var(--pt-android-statusbar, 0px)
+  );
+  --chart-inset-right: max(
+    env(safe-area-inset-right, 0px),
+    var(--safe-area-inset-right, 0px)
+  );
+  --chart-inset-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--safe-area-inset-bottom, 0px),
+    var(--q-safe-area-inset-bottom, 0px)
+  );
+  --chart-inset-left: max(
+    env(safe-area-inset-left, 0px),
+    var(--safe-area-inset-left, 0px)
+  );
+
   .current-price {
     font-size: 30px;
     line-height: 1.2;
@@ -614,8 +688,8 @@ export default {
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    background: rgba(59, 123, 246, 0.03);
-    border: 1px solid rgba(59, 123, 246, 0.1);
+    background: rgba(0, 0, 0, 0.03);
+    border: 1px solid rgba(0, 0, 0, 0.08);
     border-radius: 12px;
 
     .dark & {
@@ -630,63 +704,114 @@ export default {
     position: relative;
   }
 
-  /* pt-card is translucent; a full-screen chart needs an opaque surface. */
+  /*
+   * Maximized dialogs ignore the device safe areas, and a hardcoded surface
+   * would overrule the user's theme. Keep pt-card's glass look but raise its
+   * opacity: the maximized card covers the page, so letting the page bleed
+   * through would ghost the home screen behind the chart.
+   */
   &.bch-price-chart-dialog--expanded {
-    &.dark {
-      background: #1c2833 !important;
+    box-sizing: border-box;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+
+    &.pt-card.dark {
+      /* Older iOS WebKit drops color-mix() and keeps the opaque theme tint. */
+      background: var(--q-dark) !important;
+      background: color-mix(in srgb, var(--q-dark) 93%, transparent) !important;
     }
 
-    &.light {
+    &.pt-card.light {
       background: #ffffff !important;
+      background: rgba(255, 255, 255, 0.93) !important;
+    }
+
+    padding-top: var(--chart-inset-top);
+    padding-right: var(--chart-inset-right);
+    padding-bottom: var(--chart-inset-bottom);
+    padding-left: var(--chart-inset-left);
+
+    /* Keep the price block readable on wide fullscreen windows. */
+    .dialog-info {
+      width: 100%;
+      max-width: 520px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .chart-wrapper {
+      flex: 1 1 auto;
+      height: 100%;
+      min-height: 0;
     }
   }
 
-  /* Landscape: side-by-side stats and a chart that fills the remainder. */
+  /*
+   * Landscape: one top bar (price, change, range) over a chart that fills
+   * the remainder, like a trading view. The info column is dropped.
+   */
   &.bch-price-chart-dialog--landscape {
     height: 100%;
     max-height: 100%;
     border-radius: 0;
 
-    .dialog-body {
-      flex-direction: row;
-      gap: 4px;
-      padding: 0 4px;
+    .dialog-header {
+      flex: 0 0 auto;
+      padding-top: 4px;
+      padding-bottom: 4px;
+      padding-left: 8px;
+      padding-right: 8px;
     }
 
-    .dialog-info {
-      flex: 0 0 190px;
-      width: 190px;
-      overflow-y: auto;
+    .landscape-summary {
+      min-width: 0;
+    }
 
-      .q-card__section {
-        padding-left: 4px;
-        padding-right: 4px;
+    .landscape-price {
+      font-size: 18px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .range-toggle--landscape {
+      flex: 0 0 auto;
+
+      :deep(.q-btn) {
+        padding: 4px 8px;
+        font-size: 11px;
+        min-height: 28px;
       }
+    }
+
+    .dialog-body {
+      flex-direction: column;
+      min-height: 0;
     }
 
     .dialog-chart {
       flex: 1 1 auto;
-      min-width: 0;
+      min-height: 0;
       padding-left: 4px;
       padding-right: 4px;
+      padding-top: 4px;
+    }
+
+    .chart-card {
+      flex: 1 1 auto;
+      min-height: 0;
     }
 
     .chart-meta {
       flex: 0 0 auto;
-    }
-
-    .current-price {
-      font-size: 24px;
-    }
-
-    .chart-stats .stat-value {
-      font-size: 13px;
     }
   }
 
   /*
    * iOS phones are locked to portrait and ignore orientation.lock(), so when
    * the viewport cannot rotate the card itself is rotated a quarter turn.
+   * A clockwise quarter turn swaps the screen insets into the card's own
+   * axes: screen top -> card left, screen right -> card bottom, screen
+   * bottom -> card right, screen left -> card top.
    */
   &.bch-price-chart-dialog--rotated {
     position: fixed;
@@ -699,6 +824,8 @@ export default {
     /* Margins keep the box centered before the quarter turn. */
     margin-left: -50vh !important;
     margin-top: -50vw !important;
+    padding: var(--chart-inset-left) var(--chart-inset-bottom)
+      var(--chart-inset-right) var(--chart-inset-top);
     transform: rotate(90deg);
     transform-origin: center center;
     border-radius: 0;
