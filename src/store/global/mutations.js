@@ -601,13 +601,17 @@ export function updateReadOnlyWalletConfig (state, { index, config }) {
   const entry = state.vault?.[index]
   if (!entry || !config) return
   const current = entry.readOnly || {}
+  const networks = { ...(current.networks || {}) }
+  for (const [network, state] of Object.entries(config.networks || {})) {
+    networks[network] = {
+      ...(current.networks?.[network] || {}),
+      ...(state || {})
+    }
+  }
   entry.readOnly = {
     ...current,
     ...config,
-    networks: {
-      ...(current.networks || {}),
-      ...(config.networks || {})
-    },
+    networks,
     settings: {
       ...(current.settings || {}),
       ...(config.settings || {})

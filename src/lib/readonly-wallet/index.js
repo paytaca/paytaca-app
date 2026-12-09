@@ -185,6 +185,12 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
   const activeNetwork = storeInstance.getters['global/isChipnet']
     ? 'chipnet'
     : 'mainnet'
+  const now = Date.now()
+  for (const [key, failedAt] of hashMigrationFailures) {
+    if (now - failedAt >= HASH_MIGRATION_RETRY_MS) {
+      hashMigrationFailures.delete(key)
+    }
+  }
 
   for (const network of [activeNetwork]) {
     const currentHash = snapshots[network]?.bch?.walletHash
@@ -252,8 +258,9 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
 
   if (!migrated.length) return wallet
 
-  const walletSnapshot = JSON.parse(JSON.stringify(entry.wallet || {}))
-  const chipnetSnapshot = JSON.parse(JSON.stringify(entry.chipnet || {}))
+  const latestEntry = storeInstance.getters['global/getVault']?.[index] || entry
+  const walletSnapshot = JSON.parse(JSON.stringify(latestEntry.wallet || {}))
+  const chipnetSnapshot = JSON.parse(JSON.stringify(latestEntry.chipnet || {}))
   for (const network of migrated) {
     const target = network === 'chipnet' ? chipnetSnapshot : walletSnapshot
     if (!target.bch) target.bch = {}
@@ -264,8 +271,8 @@ async function _migrateReadOnlyWalletHash (index, wallet) {
     index,
     walletSnapshot,
     chipnetSnapshot,
-    name: entry.name || '',
-    deleted: Boolean(entry.deleted)
+    name: latestEntry.name || '',
+    deleted: Boolean(latestEntry.deleted)
   })
   storeInstance.commit('global/updateReadOnlyWalletConfig', {
     index,

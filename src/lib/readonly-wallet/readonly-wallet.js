@@ -969,34 +969,7 @@ export default class ReadOnlyWallet {
   }
 
   async getTokenDetails (tokenId, network = this.network) {
-    // Callers sometimes pass the asset id (`ct/<category>`) rather than the
-    // bare token id. The Watchtower token route does not accept the prefix.
-    const rawId = String(tokenId || '')
-    const id = rawId.startsWith('ct/') ? rawId.slice(3).split('/')[0] : rawId.split('/')[0]
-    if (!id) return null
-
-    const api = this.watchtowerFor(network).BCH._api
-
-    // A 64-hex token id is normally a CashToken category. Try the local
-    // CashToken endpoint first, then fall back to the legacy token endpoint
-    // (which is the only one that knows SLP tokens).
-    if (/^[0-9a-f]{64}$/i.test(id)) {
-      try {
-        const { data } = await api.get(`cashtokens/fungible/${id}/`)
-        if (data) return { ...data, logo: data.logo || data.image_url || '' }
-      } catch (error) {
-        if (error?.response?.status !== 404) throw error
-      }
-    }
-
-    try {
-      const { data } = await api.get(`tokens/${id}/`)
-      if (!data || data.success === false || data.error) return null
-      return { ...data, logo: data.logo || data.image_url || '' }
-    } catch (error) {
-      if (error?.response?.status === 404) return null
-      throw error
-    }
+    return this.watchtowerFor(network).BCH._api.get(`tokens/${tokenId}/`).then(r => r?.data)
   }
 
   /**

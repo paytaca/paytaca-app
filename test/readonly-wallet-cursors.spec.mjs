@@ -140,6 +140,28 @@ describe('read-only cursor updates', () => {
     )
   })
 
+  it('returns null for mnemonic wallet entries', () => {
+    let called = false
+    const update = buildReadOnlyCursorUpdate({
+      entry: {
+        wallet: { bch: { lastAddressIndex: 3 } },
+        chipnet: { bch: { lastAddressIndex: 3 } }
+      },
+      network: 'mainnet',
+      discoveryResult: { highestReceivingIndex: 2, highestChangeIndex: 2 },
+      getAddressSetAt: () => {
+        called = true
+        return {
+          receiving: 'bitcoincash:receive',
+          change: 'bitcoincash:change'
+        }
+      }
+    })
+
+    assert.equal(update, null)
+    assert.equal(called, false)
+  })
+
   it('returns null when there is no vault entry', () => {
     assert.equal(buildReadOnlyCursorUpdate({
       entry: null,

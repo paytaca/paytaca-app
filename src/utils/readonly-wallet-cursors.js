@@ -18,7 +18,7 @@ export function buildReadOnlyCursorUpdate ({
   getAddressSetAt,
   networkState = null
 }) {
-  if (!entry || !discoveryResult) return null
+  if (!entry?.readOnly || !discoveryResult) return null
 
   const existing = {
     ...(entry.readOnly?.networks?.[network] || {}),
