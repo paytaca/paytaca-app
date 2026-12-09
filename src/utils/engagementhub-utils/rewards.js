@@ -8,7 +8,6 @@ import { REWARDS_URL } from 'src/utils/engagementhub-utils/api'
 
 export const PROMO_TOKEN_CATEGORY = process.env.PROMO_TOKEN_CATEGORY
 export const PROMO_TOKEN_DECIMALS = 2
-export const PROMO_CONTRACT_VERSION = 'v2'
 
 export const Promos = {
   USERREWARDS: 'ur',
@@ -424,3 +423,5 @@ export async function recordPointsRedemption (data) {
       return toRewardsApiError(error)
     })
 }
+
+export {LATEST_PROMO_CONTRACT_VERSION as PROMO_CONTRACT_VERSION} from 'src/utils/rewards-utils/contracts/version'
