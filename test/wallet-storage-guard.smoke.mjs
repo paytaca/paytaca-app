@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict'
 
 const { preflightSecureStorage, PREFLIGHT_STATUS } = await import('../src/wallet/secure-storage-migration.ts')
-const { migrateMnemonicsToWalletHash } = await import('../src/wallet/mnemonic-migration.js')
+const { migrateMnemonicsToWalletHash } = await import('../src/wallet/mnemonic-migration.ts')
 const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin')
 const { computeWalletHash } = await import('./mocks/wallet-index.mjs')
 

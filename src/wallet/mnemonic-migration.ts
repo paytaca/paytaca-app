@@ -6,6 +6,24 @@ import { aes256Decrypt } from '../utils/crypto'
 
 const MIGRATION_FLAG_KEY = 'mnemonic_migration_completed'
 
+interface MigrationOptions {
+  platform?: string
+  getVault?: (() => unknown[] | null | undefined) | undefined
+}
+
+interface VaultStore {
+  getters: {
+    'global/getVault': unknown[] | undefined
+  }
+}
+
+declare global {
+  interface Window {
+    forceMnemonicMigration?: typeof forceRemigration
+    checkMnemonicMigrationStatus?: typeof checkMigrationStatus
+  }
+}
+
 /**
  * Read a secure-storage entry while keeping "absent" distinct from
  * "present but unreadable".
@@ -16,7 +34,7 @@ const MIGRATION_FLAG_KEY = 'mnemonic_migration_completed'
  * not exist", "error"), which stay classified as absent/retry so Android and
  * iOS control flow is unchanged.
  */
-async function readSecureValue (key) {
+async function readSecureValue (key: string) {
   try {
     const result = await SecureStoragePlugin.get({ key })
     return { value: result?.value ?? null, fatal: false, error: null }
@@ -32,7 +50,7 @@ async function readSecureValue (key) {
  * Read the legacy index-keyed mnemonic (`mn`, `mn<index>`), including the
  * aes256-encrypted layout used before v0.9.1.
  */
-async function readLegacyMnemonicAt (index) {
+async function readLegacyMnemonicAt (index: number) {
   const oldKey = index === 0 ? 'mn' : `mn${index}`
 
   const secretKey = await readSecureValue('sk')
@@ -66,7 +84,7 @@ async function readLegacyMnemonicAt (index) {
  *   0.27.2 no-vault behaviour on native only
  * @returns {Promise<{status: string, migrated?: number}>}
  */
-export async function migrateMnemonicsToWalletHash (options = {}) {
+export async function migrateMnemonicsToWalletHash (options: MigrationOptions = {}) {
   const platform = options.platform || Capacitor.getPlatform()
   const getVault = options.getVault
 
@@ -210,10 +228,10 @@ export async function forceRemigration() {
   try {
     await SecureStoragePlugin.remove({ key: MIGRATION_FLAG_KEY })
     // Native keeps its no-vault short-circuit, so hand it the live vault.
-    let getVault
+    let getVault: (() => unknown[] | undefined) | undefined
     try {
       const { default: useStore } = await import('src/store')
-      const store = useStore()
+      const store: VaultStore = useStore()
       getVault = () => store.getters['global/getVault']
     } catch (err) {
       console.warn('[Mnemonic Migration] Could not read the vault:', err)

@@ -2,7 +2,7 @@
  * Lightweight stand-in for `src/wallet/index.ts`, used only by the wallet
  * storage guard smoke test.
  *
- * `src/wallet/mnemonic-migration.js` imports `computeWalletHash` and
+ * `src/wallet/mnemonic-migration.ts` imports `computeWalletHash` and
  * `isSecureStorageDecryptError` from `./index`, but the real module pulls in the
  * whole wallet/bch/store stack (Watchtower, Vuex, ...) which cannot boot under
  * plain Node. The migration logic under test does not depend on any of that.

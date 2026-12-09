@@ -6,7 +6,7 @@ const MOCKS = {
   'capacitor-secure-storage-plugin': new URL('./mocks/secure-storage.mjs', import.meta.url).href
 }
 
-// `mnemonic-migration.js` imports the wallet hash helper from `./index`, which
+// `mnemonic-migration.ts` imports the wallet hash helper from `./index`, which
 // drags in the full wallet/store stack. Redirect it to a pure stub so the
 // migration can be exercised under Node.
 const WALLET_INDEX_STUB = new URL('./mocks/wallet-index.mjs', import.meta.url).href
@@ -18,7 +18,7 @@ export async function resolve (specifier, context, nextResolve) {
   if (
     specifier === './index' &&
     context.parentURL &&
-    context.parentURL.endsWith('/src/wallet/mnemonic-migration.js')
+    context.parentURL.endsWith('/src/wallet/mnemonic-migration.ts')
   ) {
     return { url: WALLET_INDEX_STUB, shortCircuit: true }
   }
