@@ -1,7 +1,9 @@
 import Watchtower from 'watchtower-cash-js'
 import { hdNodeFromSeed, deriveHdNode, hdNodeToWif, hdNodeToSlpAddress, hdNodeToXPub, toSlpAddress } from 'src/utils/bch-keys'
 import { mnemonicToSeed } from 'bip39'
-const sha256 = require('js-sha256')
+import type { HdPrivateNodeValid } from 'bitauth-libauth-v3'
+import type { WatchtowerClient } from 'src/types/watchtower'
+const sha256: typeof import('js-sha256').sha256 = require('js-sha256')
 import axios from 'axios'
 import { getWatchtowerApiUrl, convertCashAddress } from './chipnet'
 import { discoverWalletAddresses } from './address-discovery'
@@ -10,9 +12,29 @@ import { withTimeout } from 'src/utils/async-utils'
 /** See BchWallet#getNewAddressSet — watchtower's subscribe has no timeout. */
 const SUBSCRIBE_TIMEOUT_MS = 20000
 
+interface SlpSendData {
+  sender: { walletHash: string, mnemonic: string, derivationPath: string }
+  recipients?: { address: string }[]
+  tokenId?: string
+  childTokenId?: string
+  recipient?: string
+  feeFunder: { walletHash: string, mnemonic: string, derivationPath: string }
+  changeAddresses: { bch: string, slp: string }
+  broadcast: boolean
+}
 
 export class SlpWallet {
-  constructor (projectId, mnemonic, path, isChipnet = false) {
+  declare isChipnet: boolean
+  declare mnemonic: string
+  declare derivationPath: string
+  declare watchtower: WatchtowerClient
+  declare projectId: string | undefined
+  declare walletHash: string
+  declare baseUrl: string
+  declare _masterHDNodeCache?: HdPrivateNodeValid | null
+  declare _masterHDNodeExpiry?: number
+
+  constructor (projectId: string | undefined, mnemonic: string, path: string, isChipnet = false) {
     this.isChipnet = isChipnet
     this.mnemonic = mnemonic
     this.derivationPath = path
@@ -30,7 +52,7 @@ export class SlpWallet {
   }
 
   async _getMasterHDNode () {
-    if (this._masterHDNodeCache && this._masterHDNodeExpiry > Date.now()) {
+    if (this._masterHDNodeCache && this._masterHDNodeExpiry! > Date.now()) {
       return this._masterHDNodeCache
     }
     this._masterHDNodeCache = null
@@ -59,7 +81,7 @@ export class SlpWallet {
    * @param {Boolean} opts.exclude_pos
    * @param {Number} opts.posid
    */
-   async getLastAddressIndex(opts) {
+   async getLastAddressIndex(opts?: { with_tx?: boolean, exclude_pos?: boolean, posid?: number }): Promise<number | undefined> {
     const _params = {
       with_tx: opts?.with_tx || false,
       exclude_pos: opts?.exclude_pos || false,
@@ -74,7 +96,7 @@ export class SlpWallet {
     }
   }
 
-  async getAddressSetAt(index) {
+  async getAddressSetAt(index: number) {
     const masterHDNode = await this._getMasterHDNode()
     const childNode = deriveHdNode(masterHDNode, this.derivationPath)
     const receivingAddressNode = deriveHdNode(childNode, '0/' + index)
@@ -95,7 +117,7 @@ export class SlpWallet {
     return addresses
   }
 
-  async getNewAddressSet (index) {
+  async getNewAddressSet (index: number) {
     const addresses = await this.getAddressSetAt(index)
     const data = {
       addresses,
@@ -119,8 +141,8 @@ export class SlpWallet {
    * @param {Object} opts
    * @param {Boolean} opts.background
    */
-   async scanUtxos(opts) {
-    const queryParams = {}
+   async scanUtxos(opts?: { background?: boolean }) {
+    const queryParams: { background?: boolean } = {}
     if (opts?.background) queryParams.background = true
 
     return this.watchtower.BCH._api.get(
@@ -135,8 +157,8 @@ export class SlpWallet {
    * @param {Number} opts.startIndex
    * @param {Number} opts.count
    */
-   async scanAddresses(opts) {
-    const response = { success: false, error: '' }
+   async scanAddresses(opts: { startIndex: number, count: number }) {
+    const response: { success: boolean, error: unknown, subscriptionResponses?: unknown } = { success: false, error: '' }
     if(!Number.isSafeInteger(opts?.startIndex)) {
       response.success = false
       response.error = 'Invalid start index'
@@ -187,28 +209,28 @@ export class SlpWallet {
    * @param {Function} [opts.onProgress] - Progress callback
    * @returns {Promise<Object>} Discovery result
    */
-  async discoverAddresses(opts = {}) {
+  async discoverAddresses(opts: Parameters<typeof discoverWalletAddresses>[1] = {}) {
     return discoverWalletAddresses({
-      getAddressSetAt: (index) => this.getAddressSetAt(index),
+      getAddressSetAt: (index: number) => this.getAddressSetAt(index),
       watchtower: this.watchtower,
       walletHash: this.walletHash,
-      projectId: this.projectId,
+      projectId: this.projectId as string,
     }, opts)
   }
 
-  async getPrivateKey (addressPath) {
+  async getPrivateKey (addressPath: string) {
     const masterHDNode = await this._getMasterHDNode()
-    const childNode = deriveHdNode(masterHDNode, this.derivationPath + '/' + String(addressPath))
+    const childNode = deriveHdNode(masterHDNode, this.derivationPath + '/' + String(addressPath)) as HdPrivateNodeValid
     return hdNodeToWif(childNode)
   }
 
-  async getBalance (tokenId) {
+  async getBalance (tokenId: string) {
     const walletHash = this.getWalletHash()
     const request = await this.watchtower.Wallet.getBalance({ walletHash, tokenId })
     return request
   }
 
-  async getTransactions (tokenId, page, recordType) {
+  async getTransactions (tokenId: string, page: number, recordType: string) {
     const walletHash = this.getWalletHash()
     const request = await this.watchtower.Wallet.getHistory({ walletHash, tokenId, page, recordType })
     return request
@@ -226,14 +248,14 @@ export class SlpWallet {
     return request
   }
 
-  async getSlpTokenDetails (tokenId) {
+  async getSlpTokenDetails (tokenId: string) {
     const url = `${this.baseUrl}/tokens/${tokenId}/`
     const request = await axios.get(url)
     return request.data
   }
 
-  async sendSlp (tokenId, tokenType, feeFunder, changeAddresses, recipients) {
-    let data = {
+  async sendSlp (tokenId: string, tokenType: number, feeFunder: SlpSendData['feeFunder'], changeAddresses: SlpSendData['changeAddresses'], recipients: { address: string }[]) {
+    let data: SlpSendData = {
       sender: {
         walletHash: this.walletHash,
         mnemonic: this.mnemonic,
@@ -245,8 +267,9 @@ export class SlpWallet {
       changeAddresses: changeAddresses,
       broadcast: true
     }
-    let result
+    let result: unknown
     if (tokenType === 1) {
+      // @ts-expect-error watchtower-cash-js 0.3 has no SLP client, so this throws a TypeError
       result = await this.watchtower.SLP.Type1.send(data)
     } else if (tokenType === 65) {
       // currently can only send to one recipient
@@ -256,10 +279,11 @@ export class SlpWallet {
         {
           childTokenId: tokenId,
           // get the address of the very first recipient
-          recipient: recipients[0].address
+          recipient: recipients[0]!.address
         },
         data
       )
+      // @ts-expect-error watchtower-cash-js 0.3 has no SLP client, so this throws a TypeError
       result = await this.watchtower.SLP.NFT1.Child.send(data)
     }
     return result
