@@ -510,7 +510,7 @@
 </template>
 
 <script>
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { pushNotificationsManager } from 'src/boot/push-notifications'
 import { getMnemonic, Wallet, Address } from 'src/wallet'
 import { getNetworkTimeDiff } from 'src/utils/time'
@@ -548,6 +548,7 @@ import * as sendPageUtils from 'src/utils/send-page-utils'
 import { parseRouteString, stringifyRoute } from 'src/router/utils'
 import { processMerchantOtcPoints } from 'src/utils/engagementhub-utils/rewards'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { fetchSwapMarkets } from 'src/wallet/cauldron/tokens'
 import { fetchFavorites } from 'src/utils/asset-settings'
 import { raiseNotifyError } from 'src/utils/notify-utils'
 
@@ -722,13 +723,17 @@ export default {
 
       calculatingCauldronTrade: false,
       poolTracker: new MultiCauldronPoolTracker({
+        enableGuanaco: () => !this.$store.getters['global/isChipnet'],
         reconnectionOpts: { enable: true, baseInterval: 3000, exponentialBackoff: 1.25, maxAttempts: 10 },
       }),
       /** @type {(import("@cashlab/cauldron").TradeResult | undefined)[]} */
       tradeResults: [],
+      approvedConversion: null,
+      preparedConversion: null,
       /** @type {(import("src/wallet/cauldron/send").TradePrepErrorCode | undefined)[]} */
       cauldronTradePrepErrors: [],
-      cauldronPayWithTokens: [],
+      swapMarkets: [],
+      chipnetPayWithTokens: [],
 
       /** @type {Wallet} */
       wallet: null,
@@ -768,6 +773,20 @@ export default {
   },
 
   computed: {
+    cauldronPayWithTokens () {
+      if (this.isChipnet) return this.chipnetPayWithTokens
+      const assets = new Map(this.$store.getters['assets/getAssets']
+        .filter(asset => asset?.balance > 0)
+        .map(asset => [asset.id, asset]))
+      return this.swapMarkets.flatMap(market => {
+        const asset = assets.get('ct/' + market.token_id)
+        if (!asset) return []
+        const registryDecimals = market.bcmr?.token?.decimals
+        if (asset.decimals != null && registryDecimals != null && Number(asset.decimals) !== registryDecimals) return []
+        const decimals = asset.decimals == null ? registryDecimals : Number(asset.decimals)
+        return Number.isInteger(decimals) && decimals >= 0 && decimals <= 100 ? [{ ...asset, decimals }] : []
+      })
+    },
     darkMode () {
       return this.$store.getters['darkmode/getStatus']
     },
@@ -1970,9 +1989,34 @@ export default {
     },
 
     // sending
+    conversionApprovalKey () {
+      return JSON.stringify([
+        this.$store.getters['global/getWalletIndex'], this.isChipnet, getWalletByNetwork(this.wallet, 'bch')?.walletHash,
+        this.asset?.id, this.asset?.decimals, this.bip21Expires,
+        this.recipients.map((recipient, index) => {
+          const extra = this.inputExtras[index]
+          const result = this.tradeResults[index]
+          return [recipient.recipientAddress, recipient.amount, recipient.cauldronAmount, extra?.setMax,
+            extra?.cauldron?.enable, extra?.cauldron?.token?.token_id, extra?.cauldron?.token?.bcmr?.token?.decimals,
+            result?.entries.map(entry => [Array.from(entry.pool.outpoint.txhash), entry.pool.outpoint.index,
+              String(entry.supply), String(entry.demand)])]
+        }),
+      ])
+    },
     async slideToSubmit (reset = () => {}) {
       const vm = this
 
+      if (vm.sending) return
+      vm.approvedConversion = null
+      if (vm.inputExtras.some(extra => extra.cauldron.enable)) {
+        const key = vm.conversionApprovalKey()
+        if (key !== vm.preparedConversion || vm.inputExtras.some((extra, i) => extra.cauldron.enable && !vm.tradeResults[i])) {
+          reset()
+          raiseNotifyError(vm.$t('InvalidTradeResult'))
+          return
+        }
+        vm.approvedConversion = key
+      }
       if (vm.bip21Expires) {
         const expires = parseInt(vm.bip21Expires)
         const now = Math.floor(Date.now() / 1000) + (vm.networkTimeDiff / 1000)
@@ -2041,6 +2085,15 @@ export default {
     async handleSubmit () {
       const vm = this
       const hasCauldronEnabled = vm.inputExtras.some(inputExtra => inputExtra.cauldron.enable);
+      if (vm.sending) return
+      const approval = vm.approvedConversion
+      vm.approvedConversion = null
+      const stillAuthorized = () => approval === vm.conversionApprovalKey() && vm.$route.name === 'transaction-send' &&
+        (!vm.bip21Expires || Number(vm.bip21Expires) > Date.now() / 1000 + vm.networkTimeDiff / 1000)
+      if ((approval || hasCauldronEnabled) && !stillAuthorized()) {
+        raiseNotifyError(vm.$t('InvalidTradeResult'))
+        return
+      }
       const toSendData = vm.recipients
 
       // check if total amount being sent is greater than current wallet amount
@@ -2078,10 +2131,10 @@ export default {
       // Placed here to include calculation `totalFiatAmountSent` and `totalAmountSend`, although;
       // this data will be lacking since there's potentially bch & one or more cashtokens actually sent
       if (hasCauldronEnabled) {
+        const cauldronBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
         try {
           vm.customKeyboardState = 'dismiss'
           vm.sending = true
-          const cauldronBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
           const broadcastResult = await sendPageUtils.withTimeout(
             executeSendWithCauldron({
               asset: vm.asset,
@@ -2089,9 +2142,11 @@ export default {
               inputExtras: vm.inputExtras,
               tradeResults: vm.tradeResults,
               bchWallet: getWalletByNetwork(vm.wallet, 'bch'),
+              walletIndex: vm.$store.getters['global/getWalletIndex'],
+              stillAuthorized,
             })
           );
-          vm.submitPromiseResponseHandler(broadcastResult, vm.walletType);
+          await vm.submitPromiseResponseHandler(broadcastResult, vm.walletType);
         } catch(error) {
           if (error?.message === 'Broadcast request timed out') {
             vm.handleBroadcastError(error, cauldronBalanceBefore)
@@ -2518,6 +2573,10 @@ export default {
     async loadCauldronPayWithTokens () {
       if (this.isNFT || this.assetId !== 'bch') return
       try {
+        if (!this.isChipnet) {
+          this.swapMarkets = await fetchSwapMarkets()
+          return
+        }
         const favorites = await fetchFavorites()
         if (!Array.isArray(favorites)) return
         const tokens = favorites
@@ -2538,7 +2597,7 @@ export default {
             }
           })
           .filter(Boolean)
-        this.cauldronPayWithTokens = tokens
+        this.chipnetPayWithTokens = tokens
       } catch (error) {
         console.warn('[Send] Failed to load favorite tokens for Cauldron:', error)
       }
@@ -2589,6 +2648,7 @@ export default {
       );
 
       this.tradeResults = tradeResults;
+      this.preparedConversion = this.conversionApprovalKey();
       this.cauldronTradePrepErrors = tradeErrors;
       this.calculatingCauldronTrade = !this.inputExtras.every((inputExtra, index) => {
         if (!inputExtra.cauldron.enable) return true;

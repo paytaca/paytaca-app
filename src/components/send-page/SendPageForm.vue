@@ -302,7 +302,7 @@
           <div class="row items-center no-wrap">
             <img
               v-if="selectedPayWithOption"
-              :src="payWithImageUrl(selectedPayWithOption)"
+              :key="selectedPayWithOption.value" :src="payWithImageUrl(selectedPayWithOption)" @error="retryMarketTokenIcon($event, selectedPayWithOption.value.replace('ct/', ''))" @load="$event.currentTarget.style.display = ''"
               class="pay-with-option-logo"
               alt=""
             />
@@ -312,7 +312,7 @@
         <template v-slot:option="scope">
           <q-item v-bind="scope.itemProps">
             <q-item-section avatar>
-              <img :src="payWithImageUrl(scope.opt)" class="pay-with-option-logo" alt="" />
+              <img :key="scope.opt.value" :src="payWithImageUrl(scope.opt)" @error="retryMarketTokenIcon($event, scope.opt.value.replace('ct/', ''))" @load="$event.currentTarget.style.display = ''" class="pay-with-option-logo" alt="" />
             </q-item-section>
             <q-item-section>
               <q-item-label>{{ scope.opt.label }}</q-item-label>
@@ -330,7 +330,7 @@
     <div class="cauldron-spend__main">
       <img
         v-if="selectedPayWithOption"
-        :src="payWithImageUrl(selectedPayWithOption)"
+        :key="selectedPayWithOption.value" :src="payWithImageUrl(selectedPayWithOption)" @error="retryMarketTokenIcon($event, selectedPayWithOption.value.replace('ct/', ''))" @load="$event.currentTarget.style.display = ''"
         class="cauldron-spend__logo"
         alt=""
       />
@@ -342,6 +342,7 @@
     </div>
     <div class="cauldron-spend__actions">
       <CauldronSendSummary
+        :asset="asset"
         v-if="tradeResults.some(Boolean)"
         :input-extras="[inputExtras]"
         :trade-results="tradeResults"
@@ -378,6 +379,7 @@
 
 <script>
 
+import { getTokenImage, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import DenominatorTextDropdown from 'src/components/DenominatorTextDropdown.vue'
 import ConfirmSetMax from 'src/pages/transaction/dialog/ConfirmSetMax.vue'
 import { convertTokenAmount, convertCashAddress } from 'src/wallet/chipnet'
@@ -828,16 +830,12 @@ export default {
       if (!id) return ''
       return String(id).replace('ct/', '').slice(0, 6).toUpperCase()
     },
+    retryMarketTokenIcon,
     payWithImageUrl (option) {
       if (!option) return ''
       if (option.value === 'bch') return 'bch-logo.png'
-      if (option.logo) {
-        if (option.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-          return option.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-        }
-        return option.logo
-      }
-      return this.$store.getters['global/getDefaultAssetLogo']?.(String(option.value)) || ''
+      return getTokenImage(option.logo, option.value.replace('ct/', '')) ||
+        this.$store.getters['global/getDefaultAssetLogo']?.(String(option.value)) || ''
     },
     buildCauldronToken (token) {
       return {
@@ -846,7 +844,7 @@ export default {
           name: token.name,
           token: {
             symbol: token.symbol,
-            decimals: token.decimals ?? 8
+            decimals: token.decimals
           }
         }
       }

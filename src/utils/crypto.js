@@ -1,4 +1,6 @@
-import crypto from 'crypto'
+import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { ctr } from '@noble/ciphers/aes.js'
 import {
   binToBase58,
   CashAddressType,
@@ -17,9 +19,23 @@ import {
 } from "@bitauth/libauth"
 
 export function sha256(data='', encoding='utf8') {
-  const _sha256 = crypto.createHash('sha256')
-  _sha256.update(Buffer.from(data, encoding))
-  return _sha256.digest().toString('hex')
+  return bytesToHex(sha256Hash(Buffer.from(data, encoding)))
+}
+
+export function aes256Decrypt(key, encrypted) {
+  if (typeof key !== 'string' || !key) {
+    throw new TypeError('Provided "key" must be a non-empty string')
+  }
+  if (typeof encrypted !== 'string' || !encrypted) {
+    throw new TypeError('Provided "encrypted" must be a non-empty string')
+  }
+  const input = Buffer.from(encrypted, 'base64')
+  if (input.length < 17) {
+    throw new TypeError('Provided "encrypted" must decrypt to a non-empty string or buffer')
+  }
+  const aesKey = sha256Hash(Buffer.from(key, 'utf8'))
+  const plaintext = ctr(aesKey, input.subarray(0, 16)).decrypt(input.subarray(16))
+  return Buffer.from(plaintext).toString('utf8')
 }
 
 /**
@@ -27,6 +43,35 @@ export function sha256(data='', encoding='utf8') {
  */
 export function getTxid(transaction) {
   return hashTransaction(hexToBin(transaction))
+}
+
+export async function broadcastDexTransaction(bchWallet, txHex) {
+  const txid = getTxid(txHex)
+  const unknown = () => new Error(`Broadcast status unknown. Check transaction ${txid} before retrying.`)
+  const api = bchWallet.watchtower.BCH._api
+  const alreadyKnown = message => /\btxn-already-in-mempool\b/i.test(String(message))
+  async function confirmKnownTransaction() {
+    const status = await api.get('transactions/' + txid + '/', { timeout: 10000 }).catch(() => null)
+    if (status?.data?.valid !== true || status.data.details?.txid !== txid) throw unknown()
+    return { data: { success: true, txid } }
+  }
+  let response
+  try {
+    response = await api.post('broadcast/', { transaction: txHex }, { timeout: 120000 })
+  } catch (error) {
+    const message = error.response?.data?.error || error.response?.data?.result || error.message
+    if (alreadyKnown(message)) return confirmKnownTransaction()
+    if (!error.response || error.response.status >= 500) throw unknown()
+    throw new Error(message)
+  }
+  const data = response?.data
+  if (data?.success === false || data?.error) {
+    const message = data.error || data.result || 'Transaction rejected'
+    if (alreadyKnown(message)) return confirmKnownTransaction()
+    throw new Error(message)
+  }
+  if ((data?.txid ?? data?.result) !== txid) throw unknown()
+  return { ...response, data: { ...data, success: true, txid } }
 }
 
 export function wifToPubkey(wif) {
@@ -110,4 +155,11 @@ export function toTokenAddress(address ='') {
     case (CashAddressType.p2sh):
       return encodeCashAddress(decodedAddress.prefix, CashAddressType.p2shWithTokens, payload)
   }
+}
+
+export function toNetworkAddress(address = '', chipnet = false) {
+  const decodedAddress = decodeCashAddress(address)
+  if (typeof decodedAddress == 'string') throw decodedAddress
+  const prefix = chipnet ? 'bchtest' : 'bitcoincash'
+  return encodeCashAddress(prefix, decodedAddress.type, decodedAddress.payload)
 }

@@ -1,10 +1,9 @@
-// Shared stand-ins for two app modules that several loaders need to import
-// under Node. `elite-loader.mjs` and `phase3-loader.mjs` both redirect these
-// specifiers, so they resolve to this one file: two different data-URL stubs
-// would make the loader order decide which shape a module sees.
+// Shared stand-ins for two app modules, `src/boot/i18n` and
+// `src/wallet/chipnet`, that `unit-loader.mjs` redirects here so the elite,
+// rewards and hub modules can be imported under Node.
 //
 // Only the exports reachable from the modules under test are provided, and
-// they stay inert — no loader's spec relies on their behaviour.
+// they stay inert — no spec relies on their behaviour.
 
 export const i18n = {
   global: { t: (key) => String(key) }

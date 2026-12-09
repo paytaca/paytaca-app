@@ -141,9 +141,9 @@ export function parseAttributeToBadge(attribute) {
     return {
       key,
       custom: true,
-      text: 'Cauldron DEX',
-      icon: icons.cauldron,
-      description: description || _description || 'Cauldron DEX Swap',
+      text: 'DEX',
+      icon: 'swap_horiz',
+      description: description || _description || 'DEX Swap',
     }
   } else if (TxAttribute.isMatch(key, TxAttribute.CauldronPool)) {
     const _description = formatCauldronPoolAttribute(value)
@@ -280,8 +280,8 @@ export function parseAttributeToDetails(attribute) {
     let description = formatCauldronSwapAttribute(value)
     return {
       key,
-      groupName: 'Cauldron DEX',
-      label: 'Cauldron DEX Swap',
+      groupName: 'DEX',
+      label: 'DEX Swap',
       tooltip: description,
       text: description,
     }

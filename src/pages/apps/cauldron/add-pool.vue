@@ -14,12 +14,14 @@
     <div class="q-pa-md text-bow" :class="getDarkModeClass(darkMode)">
       <CauldronHeaderMenu class="q-mb-md" />
       <!-- Success Display -->
-      <div v-if="completedPoolData.txid" class="q-mb-md">
+      <q-banner v-if="chipnet">{{ $t('DexMainnetOnly', {}, 'DEX is available on mainnet.') }}</q-banner>
+      <div v-else-if="completedPoolData.txid" class="q-mb-md">
         <q-card class="br-15 pt-card-2" :class="getDarkModeClass(darkMode)">
           <q-card-section class="text-center">
             <q-icon size="70px" name="check_circle" color="green-5" />
             <div class="text-h6 q-mt-md q-mb-sm">{{ $t('LiquidityAddedSuccessfully') }}</div>
             
+            <div>{{ completedPoolData.market === 'guanaco' ? 'Guanaco · ' + feeTiers.find(t => t.value === completedPoolData.tier)?.label : 'Cauldron' }}</div>
             <!-- Deposited Amounts -->
             <div class="q-mt-md q-mb-md">
               <div class="text-body1">
@@ -82,6 +84,16 @@
       <div v-else>
         <q-card class="br-15 pt-card-2 q-mb-md" :class="getDarkModeClass(darkMode)">
           <q-card-section>
+<div class="row items-start q-col-gutter-sm q-mb-md">
+        <div class="col">
+          <q-select v-model="dex" label="DEX" outlined dense emit-value map-options :disable="chipnet"
+            :options="[{ label: 'Guanaco', value: 'guanaco' }, { label: 'Cauldron', value: 'cauldron' }]" />
+        </div>
+        <div v-if="dex === 'guanaco'" class="col">
+          <q-select v-model="feeLevel" :label="$t('DexFeeTier')" outlined dense emit-value map-options
+            :options="feeTiers" :display-value="feeTiers.find(t => t.value === feeLevel)?.label || $t('All')" />
+        </div>
+      </div>
             <!-- Token Selector -->
             <div class="q-mb-md">
               <div class="text-caption text-grey q-mb-xs">{{ $t('SelectToken') }}</div>
@@ -97,10 +109,10 @@
               <div v-else class="row items-center q-pa-sm" style="border: 1px solid rgba(0,0,0,0.12); border-radius: 8px;">
                 <img
                   v-if="selectedToken?.bcmr?.uris?.icon"
-                  :src="getTokenImage(selectedToken.bcmr.uris.icon)"
+                  :src="getTokenImage(selectedToken.bcmr.uris.icon, selectedToken.token_id)"
                   height="30"
                   class="q-mr-sm"
-                  @error="onImgError"
+                  @error="onImgError($event, selectedToken.token_id)"
                 />
                 <div class="col">
                   <div class="text-weight-bold">{{ tokenSymbol || $t('Unknown') }}</div>
@@ -124,13 +136,16 @@
                 <q-space/>
                 <q-toggle
                   v-model="usePoolPricing"
+                  :disable="!poolPricing"
                   :label="$t('UsePoolPricing')"
                   @update:model-value="syncBchAmountFromTokenAmount"
                 />
               </div>
               <div class="text-h5" :class="usePoolPricing ? '' : 'text-grey'">
-                {{ parsedPoolPricing }} BCH / {{ tokenSymbol }}
+                <template v-if="poolPricing">{{ parsedPoolPricing }} BCH / {{ tokenSymbol }}</template>
+                <span v-else>—</span>
               </div>
+              <div v-if="referenceTierLabel" class="text-caption q-mt-xs">{{ $t('DexOtherTierPrice', { tier: referenceTierLabel }) }}</div>
               <q-slide-transition>
                 <q-banner v-if="!usePoolPricing" class="q-mt-sm q-mb-md rounded-borders shadow-2">
                   <template v-slot:avatar>
@@ -190,8 +205,8 @@
             <CustomInput
               ref="tokenInputRef"
               :no-keyboard="true"
-              v-model="tokenAmount"
-              @update:model-value="syncBchAmountFromTokenAmount"
+              :model-value="tokenAmount"
+              @update:model-value="onTokenAmountInput"
               @keyboard-state-change="onTokenKeyboardStateChange"
               :input-symbol="tokenSymbol"
               :label="$t('Token') + ' ' + $t('Amount')"
@@ -202,8 +217,8 @@
             <CustomInput
               ref="bchInputRef"
               :no-keyboard="true"
-              v-model="bchAmount"
-              @update:model-value="syncTokenAmountFromBch"
+              :model-value="bchAmount"
+              @update:model-value="onBchAmountInput"
               @keyboard-state-change="onBchKeyboardStateChange"
               input-symbol="BCH"
               :label="$t('BCHAmount')"
@@ -226,7 +241,7 @@
             </div>
           </q-card-section>
         </q-card>
-        <TokenSelectDialog v-model="showTokenSelectDialog" @select-token="onTokenSelect"/>
+        <TokenSelectDialog :swap-markets="dex === 'guanaco'" v-model="showTokenSelectDialog" @select-token="onTokenSelect"/>
       </div>
     </div>
 
@@ -250,18 +265,21 @@
   </q-pull-to-refresh>
 </template>
 <script>
+import { broadcastDexTransaction } from 'src/utils/crypto'
 // import { mockFetchTokensList } from 'src/wallet/cauldron/mock';
-import { fetchTokenLatestPrice, fetchTokensList } from "src/wallet/cauldron/tokens";
-import { watchtowerUtxosToSpendableCoins } from 'src/wallet/cauldron/utils';
+import { fetchGuanacoPools } from 'src/wallet/cauldron/api'
+import { resolveSwapMarket, fetchSwapMarkets, fetchTokenLatestPrice, fetchTokensList } from "src/wallet/cauldron/tokens";
+import { decimalToSwapUnits } from 'src/wallet/cauldron/transact'
+import { selectFundingUtxos, watchtowerUtxosToSpendableCoins } from 'src/wallet/cauldron/utils';
 import { createPoolTransaction, fetchWalletPools } from 'src/wallet/cauldron/wallet-pool';
-import { useCauldronValueFormatters } from "src/composables/cauldron/ui-helpers";
+import { usePoolMarket, useCauldronValueFormatters } from "src/composables/cauldron/ui-helpers";
 
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { getExplorerLink } from "src/utils/send-page-utils";
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useStore } from "vuex";
-import { ref, computed, defineComponent, onMounted, watch } from "vue";
+import { ref, computed, defineComponent, onMounted, onBeforeUnmount, watch } from "vue";
 import HeaderNav from 'src/components/header-nav';
 import CauldronHeaderMenu from "src/components/cauldron/CauldronHeaderMenu.vue";
 import TokenSelectDialog from "src/components/cauldron/TokenSelectDialog.vue";
@@ -276,7 +294,6 @@ export default defineComponent({
     HeaderNav,
     CauldronHeaderMenu,
     TokenSelectDialog,
-    SecurityCheckDialog,
     CustomInput,
     DragSlide,
     KeyboardSlidePanel,
@@ -286,12 +303,14 @@ export default defineComponent({
   },
   setup(props) {
     const { t: $t } = useI18n();
+    const { dex, feeLevel, feeTiers, chipnet } = usePoolMarket(true);
     const $q = useQuasar();
     const $store = useStore();
     const darkMode = computed(() => $store.getters['darkmode/getStatus']);
     
     // Wallet index for detecting wallet switches
     const walletIndex = computed(() => $store.getters['global/getWalletIndex']);
+    const walletIdentity = computed(() => $store.getters['global/getWalletHashByIndex'](walletIndex.value))
 
     /** @type {import('vue').Ref<import('src/wallet/cauldron/tokens').CauldronTokenData>} */
     const selectedToken = ref()
@@ -301,20 +320,20 @@ export default defineComponent({
       if (!selectedToken.value?.token_id) return
       const assetId = `ct/${selectedToken.value?.token_id}`;
       const asset = $store.getters['assets/getAsset'](assetId)
-      if (asset) return asset
+      if (asset?.[0]) return asset[0]
       return {
         id: assetId,
         symbol: selectedToken.value?.bcmr?.token?.symbol,
         name: selectedToken.value?.bcmr?.name,
         logo: selectedToken.value?.bcmr?.uris?.icon 
-          ? getTokenImage(selectedToken.value?.bcmr?.uris?.icon)
+          ? getTokenImage(selectedToken.value?.bcmr?.uris?.icon, selectedToken.value.token_id)
           : '',
       }
     })
 
     const bchAsset = computed(() => {
       const asset = $store.getters['assets/getAsset']('bch')
-      if (asset) return asset
+      if (asset?.[0]) return asset[0]
       return {
         id: 'bch',
         symbol: 'BCH',
@@ -329,22 +348,65 @@ export default defineComponent({
     //     .then(tokens => selectedToken.value = tokens[0])
     // })
 
-    watch(selectedToken, () => fetchPoolPrice())
+
     const poolPricing = ref(0)
+    const referenceTierLabel = ref('')
+    const reserveRatio = ref(null)
     const parsedPoolPricing = computed(() => {
       if (!poolPricing.value) return
       const decimals = 8 - tokenDecimals.value;
       return (poolPricing.value / 10 ** decimals).toFixed(8)
     })
     const usePoolPricing = ref(true)
+    let priceRequest = 0
     async function fetchPoolPrice() {
-      // poolPricing.value = 1924.6657649710726
-      if (!selectedToken.value?.token_id) {
-        poolPricing.value = 0
-        return
+      const request = ++priceRequest
+      const token = selectedToken.value?.token_id
+      const tier = feeLevel.value
+      poolPricing.value = 0
+      reserveRatio.value = null
+      referenceTierLabel.value = ''
+      usePoolPricing.value = false
+      if (!token || chipnet.value) return
+      let ratio
+      let otherTier = ''
+      try {
+        if (dex.value === 'guanaco') {
+          const available = await fetchGuanacoPools(token)
+          let pools = available.filter(pool => pool.feeLevel === tier)
+          if (!pools.length && available.length) {
+            const deepest = available.reduce((best, pool) => pool.output.amount > best.output.amount ? pool : best)
+            pools = available.filter(pool => pool.feeLevel === deepest.feeLevel)
+            otherTier = feeTiers.find(option => option.value === deepest.feeLevel).label
+          }
+          const sats = pools.reduce((sum, pool) => sum + pool.output.amount, 0n)
+          const units = pools.reduce((sum, pool) => sum + pool.output.token.amount, 0n)
+          if (sats > 0n && units > 0n) ratio = { sats, units }
+        } else {
+          const price = Number(await fetchTokenLatestPrice(token))
+          if (Number.isFinite(price) && price > 0) {
+            const [digits, exponent] = price.toExponential(15).split('e')
+            const shift = Number(exponent) - 15
+            ratio = {
+              sats: BigInt(digits.replace('.', '')) * 10n ** BigInt(Math.max(0, shift)),
+              units: 10n ** BigInt(Math.max(0, -shift))
+            }
+          }
+        }
+      } finally {
+        if (request === priceRequest) {
+          reserveRatio.value = ratio || null
+          poolPricing.value = ratio ? Number(ratio.sats) / Number(ratio.units) : 0
+          referenceTierLabel.value = otherTier
+          usePoolPricing.value = poolPricing.value > 0 && !otherTier
+        }
       }
-      poolPricing.value = await fetchTokenLatestPrice(selectedToken.value?.token_id)
     }
+    watch([dex, feeLevel], () => {
+      bchAmount.value = ''
+      tokenAmount.value = ''
+      fetchPoolPrice().catch(() => {})
+    })
 
     const selectedMarketCurrency  = computed(() => $store.getters['market/selectedCurrency']?.symbol)
     const bchPriceInFiat = computed(() => $store.getters['market/getAssetPrice']('bch', selectedMarketCurrency.value))
@@ -363,7 +425,10 @@ export default defineComponent({
       keyboardState.value = state
     }
 
-    const slideReady = computed(() => bchAmount.value && tokenAmount.value)
+    const submitting = ref(false)
+    let mounted = true
+    onBeforeUnmount(() => { mounted = false })
+    const slideReady = computed(() => !chipnet.value && !submitting.value && satoshis.value > 0n && tokenUnits.value > 0n)
     const panelVisible = computed(() => keyboardState.value === 'show' || slideReady.value)
     const bottomPadding = computed(() => panelVisible.value ? '320px' : '0px')
 
@@ -381,11 +446,13 @@ export default defineComponent({
       const prevTokenId = selectedToken.value?.token_id
       selectedToken.value = tokenData
       if (selectedToken.value?.token_id !== prevTokenId) {
+        tokenAmount.value = ''
+        bchAmount.value = ''
         selectedTokenBalance.value = 0n;
         poolPricing.value = 0
-        updateBalance();
+        updateBalance().catch(() => {});
       }
-      fetchPoolPrice().then(() => {
+      fetchPoolPrice().catch(() => {}).then(() => {
         if (tokenAmount.value) syncBchAmountFromTokenAmount()
         else if (bchAmount.value) syncTokenAmountFromBch()
       })
@@ -393,60 +460,53 @@ export default defineComponent({
 
     const tokenAmount = ref()
     const bchAmount = ref()
-    const tokenUnits = computed(() => {
-      if (!tokenAmount.value) return 0n
-      const tokenUnits = tokenAmount.value * 10 ** tokenDecimals.value
-      return BigInt(Math.floor(tokenUnits))
-    })
-    const satoshis = computed(() => {
-      if (!bchAmount.value) return 0n
-      return BigInt(Math.round(bchAmount.value * 10 ** 8))
-    })
+    const tokenUnits = computed(() => decimalToSwapUnits(tokenAmount.value, tokenDecimals.value))
+    const satoshis = computed(() => decimalToSwapUnits(bchAmount.value, 8))
 
     function setTokenAmountBalance() {
-      tokenAmount.value = Number(formatAmount(tokenBalance.value, tokenDecimals.value));
+      tokenAmount.value = displayUnits(tokenBalance.value, tokenDecimals.value);
       syncBchAmountFromTokenAmount();
     }
 
     function setBchAmountBalance() {
-      bchAmount.value = Number(formatAmount(satoshisBalance.value, 8));
+      bchAmount.value = displayUnits(satoshisBalance.value, 8);
       syncTokenAmountFromBch();
     }
 
-    const suppressSync = ref(false)
-    function syncTokenAmountFromBch() {
-      if (suppressSync.value) return
-      if (!poolPricing.value || !usePoolPricing.value) return
-      const MULT = 10_000_000_000n
-      const _poolPricing = BigInt(Math.round(poolPricing.value * Number(MULT)))
+    function displayUnits(units, decimals) {
+      const digits = units.toString().padStart(decimals + 1, '0')
+      if (!decimals) return digits
+      return (digits.slice(0, -decimals) + '.' + digits.slice(-decimals)).replace(/0+$/, '').replace(/\.$/, '')
+    }
 
-      suppressSync.value = true
-      tokenAmount.value = Number((satoshis.value * MULT) / _poolPricing) / 10 ** tokenDecimals.value
-      setTimeout(() => {
-        suppressSync.value = false
-      }, 100)
+    function onTokenAmountInput(value) {
+      if (value === tokenAmount.value) return
+      tokenAmount.value = value
+      syncBchAmountFromTokenAmount()
+    }
+
+    function onBchAmountInput(value) {
+      if (value === bchAmount.value) return
+      bchAmount.value = value
+      syncTokenAmountFromBch()
+    }
+
+    function syncTokenAmountFromBch() {
+      const ratio = reserveRatio.value
+      if (!ratio || !usePoolPricing.value) return
+      tokenAmount.value = displayUnits(satoshis.value * ratio.units / ratio.sats, tokenDecimals.value)
     }
 
     function syncBchAmountFromTokenAmount() {
-      if (suppressSync.value) return
-      if(!poolPricing.value || !usePoolPricing.value) return
-      const MULT = 10_000_000_000n
-      const _poolPricing = BigInt(Math.round(poolPricing.value * Number(MULT)))
-      const satoshis = (tokenUnits.value * _poolPricing) / MULT
-
-      suppressSync.value = true
-      bchAmount.value = Number(satoshis) / 10 ** 8
-      setTimeout(() => {
-        suppressSync.value = false
-      }, 100)
+      const ratio = reserveRatio.value
+      if (!ratio || !usePoolPricing.value) return
+      bchAmount.value = displayUnits(tokenUnits.value * ratio.sats / ratio.units, 8)
     }
 
     const tokenValueInBch = computed(() => {
-      if (!tokenUnits.value) return
-      const MULT = 10_000_000_000n
-      const _poolPricing = BigInt(Math.round(poolPricing.value * Number(MULT)))
-      const satoshis = (tokenUnits.value * _poolPricing) / MULT
-      return Number(satoshis) / 10 ** 8
+      const ratio = reserveRatio.value
+      if (!ratio) return
+      return Number(tokenUnits.value * ratio.sats / ratio.units) / 1e8
     })
     const tokenValueInFiat = computed(() => {
       if (!tokenValueInBch.value || !bchPriceInFiat.value) return
@@ -462,10 +522,17 @@ export default defineComponent({
       return bchValueInFiat.value + tokenValueInFiat.value
     })
 
+    let balanceRequest = 0
     async function updateBalance() {
+      const request = ++balanceRequest
+      const index = walletIndex.value
+      if (chipnet.value || !mounted) return
+      const identity = walletIdentity.value
+      const current = () => mounted && !chipnet.value && index === walletIndex.value && identity === walletIdentity.value && request === balanceRequest
       const { bchWallet } = await loadWalletForTrade();
+      if (!current()) return
       const bchBalanceFetch = bchWallet.getBalance().then(response => {
-        $store.commit('assets/updateAssetBalance', { id: 'bch', balance: response.balance })
+        if (current()) $store.commit('assets/updateAssetBalance', { id: 'bch', balance: response.balance, spendable: response.spendable })
       })
 
       const tokenId = selectedToken.value?.token_id
@@ -480,6 +547,7 @@ export default defineComponent({
         selectedTokenBalance.value = tokenBalance;
 
         tokenBalanceFetch = bchWallet.getBalance(tokenId).then(response => {
+          if (!current()) return
           $store.commit('assets/updateAssetBalance', { id: tokenAssetId, balance: response.balance })
           if (selectedToken.value?.token_id == tokenId) {
             selectedTokenBalance.value = BigInt(response.balance);
@@ -503,7 +571,7 @@ export default defineComponent({
     const satoshisBalance = computed(() => {
       const assets = $store.getters['assets/getAssets'];
       const bchAsset = assets?.find(asset => asset?.id === 'bch');
-      const balance = bchAsset?.spendable || bchAsset?.balance
+      const balance = bchAsset?.spendable ?? bchAsset?.balance
       const bchBalanceSats = BigInt(Math.floor(Number(balance || 0) * 10 ** 8));
       return bchBalanceSats;
     })
@@ -521,8 +589,19 @@ export default defineComponent({
     })
 
     function securityCheck(resetSwipe=() => {}) {
+      if (!slideReady.value || insufficientBalanceMessage.value) return resetSwipe()
+      const index = walletIndex.value
+      const identity = walletIdentity.value
+      const token = selectedToken.value
+      const units = tokenUnits.value
+      const sats = satoshis.value
+      const tier = feeLevel.value
+      const market = dex.value
+      const authorized = () => mounted && !chipnet.value && index === walletIndex.value && identity === walletIdentity.value &&
+        selectedToken.value === token && units === tokenUnits.value && sats === satoshis.value &&
+        tier === feeLevel.value && market === dex.value
       $q.dialog({ component: SecurityCheckDialog })
-        .onOk(() => addLiquidityPool())
+        .onOk(() => authorized() ? addLiquidityPool(authorized) : resetSwipe())
         .onCancel(() => resetSwipe?.())
     }
 
@@ -534,8 +613,7 @@ export default defineComponent({
     })
 
     // Watch for wallet switching - reset all local state when wallet changes
-    watch(walletIndex, (newIndex, oldIndex) => {
-      if (oldIndex === undefined) return; // Skip initial value
+    watch([walletIndex, walletIdentity, chipnet], () => {
       
       // Reset completed pool state
       completedPoolData.value = {
@@ -553,12 +631,16 @@ export default defineComponent({
       selectedTokenBalance.value = 0n;
       
       // Refresh balances for new wallet
-      updateBalance();
+      updateBalance().catch(() => {});
     });
 
-    async function addLiquidityPool() {
+    async function addLiquidityPool(authorized) {
+      if (submitting.value || !authorized()) return
+      submitting.value = true
       let dialog
       try {
+        const market = dex.value
+        const tier = feeLevel.value
         const _tokenData = selectedToken.value
         const _tokenUnits = tokenUnits.value
         const _satoshis = satoshis.value
@@ -574,39 +656,45 @@ export default defineComponent({
         })
         dialog.update({ message: $t('LoadingWallet') })
         const { bchWallet, libuathWallet } = await loadWalletForTrade()
+        if (!authorized() || !walletIdentity.value || bchWallet.walletHash !== walletIdentity.value) throw new Error('Active wallet changed')
 
         dialog.update({ message: $t('FetchingUtxos') })
         const bchUtxos = await bchWallet.getUtxos()
-        const tokenUtxos = await bchWallet.getUtxos({ category: selectedToken.value?.token_id });
+        const tokenUtxos = await bchWallet.getUtxos({ category: _tokenData.token_id });
 
-        const utxos = [...bchUtxos, ...tokenUtxos]
+        const utxos = selectFundingUtxos(bchUtxos, tokenUtxos, _tokenData.token_id)
         const spendableCoins = watchtowerUtxosToSpendableCoins({ utxos, wallet: libuathWallet })
 
         dialog.update({ message: $t('CheckingForExistingPools', 'Checking for existing pools') })
-        const addressSet = await bchWallet.getAddressSetAt(0);
+        const registered = await bchWallet.getNewAddressSet(0)
+        if (!registered?.addresses) throw new Error('Could not register the pool payout address with Watchtower.')
+        const addressSet = registered.addresses
         const _ownerAddress = addressSet.receiving
-        const walletPools = await fetchWalletPools(_ownerAddress, _tokenData.token_id)
+        const walletPools = market === 'cauldron' ? await fetchWalletPools(_ownerAddress, _tokenData.token_id) : []
         let existingPool = undefined
         if (walletPools.length) existingPool = walletPools[0]
 
         dialog.update({ message: $t('BuildingTransaction' )})
+        if (!authorized()) throw new Error('Deposit details changed. Review the deposit again.')
         const txHex = createPoolTransaction({
+          dex: market, feeLevel: tier,
           tokenId: _tokenData.token_id,
-          tokens: tokenUnits.value,
-          satoshis: satoshis.value,
+          tokens: _tokenUnits,
+          satoshis: _satoshis,
           ownerAddress: _ownerAddress,
           spendableCoins: spendableCoins,
           existingPool: existingPool,
         })
 
         dialog.update({ message: $t('BroadcastingTransaction') })
-        const broadcastResult = await bchWallet.watchtower.BCH.broadcastTransaction(txHex)
+        const broadcastResult = await broadcastDexTransaction(bchWallet, txHex)
         if (broadcastResult.data?.error) throw new Error(broadcastResult?.data?.error)
         // const broadcastResult = { data: {txid: 'text' } }
         // console.log(txHex)
 
         completedPoolData.value = {
           txid: broadcastResult?.data?.txid,
+          market, tier,
           tokenUnits: _tokenUnits,
           satoshis: _satoshis,
           tokenData: {
@@ -632,16 +720,17 @@ export default defineComponent({
         const data = {
           txid: broadcastResult?.data?.txid,
           wallet_hash: bchWallet.walletHash,
-          key: 'cauldron-pool',
+          key: market === 'guanaco' ? 'guanaco-pool' : 'cauldron-pool',
           value: JSON.stringify(attributeData),
         }
 
         bchWallet.watchtower.BCH._api.post("transactions/attributes/", data).catch(console.error)
         dialog.hide()
       } catch(error) {
-        console.error('Error adding liquidity:', error);
+
         dialog?.update?.({ title: $t('Error'), message: String(error) })
       } finally {
+        submitting.value = false
         dialog?.update?.({ persistent: false, progress: false, ok: true })
       }
     }
@@ -671,8 +760,11 @@ export default defineComponent({
     }
 
     onMounted(async () => {
-      if (!props.tokenId) return
-      selectedToken.value = (await fetchTokensList({ token_id: props.tokenId }))[0]
+      if (chipnet.value || !props.tokenId) return
+      const tokens = dex.value === 'guanaco' ? await fetchSwapMarkets() : await fetchTokensList({ token_id: props.tokenId })
+      const initial = tokens.find(token => token.token_id === props.tokenId)
+      const verified = initial && await resolveSwapMarket(initial)
+      if (mounted && !chipnet.value && verified) onTokenSelect(verified)
     })
 
     const {
@@ -690,10 +782,10 @@ export default defineComponent({
       tokenDecimals,
       selectedTokenAsAsset,
       bchAsset,
-      parsedPoolPricing,
+      poolPricing, parsedPoolPricing, referenceTierLabel,
       usePoolPricing,
       selectedMarketCurrency,
-      showTokenSelectDialog,
+      dex, feeLevel, feeTiers, chipnet, showTokenSelectDialog,
       onTokenSelect,
       getTokenImage,
 
@@ -701,6 +793,8 @@ export default defineComponent({
       bchAmount,
       setTokenAmountBalance,
       setBchAmountBalance,
+      onTokenAmountInput,
+      onBchAmountInput,
       syncBchAmountFromTokenAmount,
       syncTokenAmountFromBch,
       tokenValueInFiat,
@@ -722,7 +816,6 @@ export default defineComponent({
       routeAction,
 
       securityCheck,
-      addLiquidityPool,
       completedPoolData,
       explorerLink,
       formatAmount,

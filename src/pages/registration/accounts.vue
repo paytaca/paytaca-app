@@ -1867,7 +1867,11 @@ export default {
       // slow server must never hold up the restore. Each batch is bounded and
       // swallows its own errors, so nothing rejects in the background.
       for (let i = 0; i < walletInfo.length; i++) {
-        this.subscribeRestoreAddressRange(walletTypes[i].wallet, walletInfo[i].lastAddressIndex)
+        this.subscribeRestoreAddressRange(
+          walletTypes[i].wallet,
+          walletInfo[i].lastAddressIndex,
+          walletTypes[i].type
+        )
       }
 
       return {
@@ -1922,20 +1926,120 @@ export default {
      *
      * @param {Object} networkWallet
      * @param {number} lastAddressIndex
+     * @param {'bch'|'slp'} [walletType]
      */
-    async subscribeRestoreAddressRange (networkWallet, lastAddressIndex) {
+    async subscribeRestoreAddressRange (networkWallet, lastAddressIndex, walletType) {
       const batchSize = 50
+      const walletHash = networkWallet?.walletHash || 'unknown'
+      let subscribedAny = false
+      let scanFailed = false
       for (let start = 0; start <= lastAddressIndex; start += batchSize) {
         const count = Math.min(batchSize, lastAddressIndex - start + 1)
         try {
           const result = await networkWallet.scanAddresses({ startIndex: start, count })
+          const rawResponses = result?.subscriptionResponses
+          const responses = Array.isArray(rawResponses)
+            ? rawResponses
+            : (Array.isArray(rawResponses?.results) ? rawResponses.results : [])
+          const responseError =
+            responses.find(response => response?.error === 'address_already_owned')?.error ||
+            responses.find(response => response?.error)?.error
+          const subscriptionError =
+            responseError ||
+            result?.error?.response?.data?.error ||
+            result?.error?.message ||
+            result?.error ||
+            null
+
+          if (subscriptionError === 'address_already_owned') {
+            if (!this._addressAlreadyOwnedWarned) this._addressAlreadyOwnedWarned = new Set()
+            if (!this._addressAlreadyOwnedWarned.has(walletHash)) {
+              this._addressAlreadyOwnedWarned.add(walletHash)
+              if (!this._unmounted) {
+                this.$q.notify({
+                  type: 'warning',
+                  message: this.$t(
+                    'AddressAlreadyOwned',
+                    {},
+                    'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history may be incomplete until those addresses are released.'
+                  ),
+                  timeout: 10000
+                })
+              }
+            }
+          }
+
           if (!result?.success) {
-            console.warn('[Restore] Address subscription failed:', result?.error)
+            console.warn('[Restore] Address subscription failed:', subscriptionError)
+            scanFailed = true
+            break
+          }
+
+          if (responses.some(response => response?.success === true)) subscribedAny = true
+        } catch (error) {
+          console.warn('[Restore] Address subscription failed:', error)
+          scanFailed = true
+          break
+        }
+      }
+
+      // v1 address-scan only subscribes address sets up to the highest one with
+      // history. A brand-new wallet has none, so explicitly subscribe its
+      // current address to create the Watchtower wallet row. A partially failed
+      // scan also needs the fallback so higher addresses are not skipped.
+      if (!subscribedAny || scanFailed) {
+        try {
+          const created = await networkWallet.getNewAddressSet?.(lastAddressIndex)
+          if (!created) {
+            console.warn('[Restore] Address subscription failed: no wallet row created')
             return
+          }
+
+          // The initial scan can miss history beyond its window. Discover and
+          // subscribe it so creating the wallet row does not mask used addresses.
+          let discovery = null
+          try {
+            discovery = await networkWallet.discoverAddresses?.({ gapLimit: 20, maxScans: 500 })
+          } catch (discoveryError) {
+            console.warn('[Restore] Address discovery failed:', discoveryError)
+          }
+
+          if (discovery?.hitScanLimit === true && !this._unmounted) {
+            this.$q.notify({
+              type: 'warning',
+              message: this.$t(
+                'ExhaustiveScanIncomplete',
+                {
+                  scanned: discovery.scanned,
+                  total:
+                    (discovery.discoveredReceiving?.length || 0) +
+                    (discovery.discoveredChange?.length || 0)
+                },
+                'Address discovery reached its scan limit. Some addresses may still be unscanned.'
+              ),
+              timeout: 10000
+            })
+          }
+
+          const isActiveNetwork =
+            Boolean(networkWallet.isChipnet) ===
+            Boolean(this.$store.getters['global/isChipnet'])
+          const currentWalletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
+          if (
+            walletType === 'bch' &&
+            isActiveNetwork &&
+            currentWalletHash === walletHash &&
+            discovery?.success === true &&
+            discovery.highestReceivingIndex >= 0
+          ) {
+            try {
+              await this.$store.dispatch('global/loadWalletLastAddressIndex')
+            } catch (indexError) {
+              console.warn('[Restore] Failed to refresh last address index:', indexError)
+            }
           }
         } catch (error) {
           console.warn('[Restore] Address subscription failed:', error)
-          return
         }
       }
     },
@@ -2303,8 +2407,10 @@ export default {
             index: existingIndex,
             asset: emptyAssets
           })
-          this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         }
+        // Always point the active asset state at this wallet, even when the
+        // assets vault entry already existed.
+        this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         return
       }
       
@@ -2325,8 +2431,8 @@ export default {
           index: newWalletIndex,
           asset: emptyAssets
         })
-        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
       }
+      this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
     },
     choosePreferedSecurity () {
       this.checkFingerprintAuthEnabled()
@@ -2786,6 +2892,17 @@ export default {
         
         // Update current wallet to load the updated data
         this.$store.commit('global/updateCurrentWallet', existingIndex)
+
+        const existingAssetsVault = this.$store.getters['assets/getRemovedAssetIds']
+        if (!existingAssetsVault[existingIndex]) {
+          const emptyAssets = getAllAssets(initialAssetState())
+          emptyAssets.removedAssetIds = []
+          this.$store.commit('assets/updateVault', {
+            index: existingIndex,
+            asset: emptyAssets
+          })
+        }
+        this.$store.commit('assets/updatedCurrentAssets', existingIndex)
         return
       }
       
@@ -2808,7 +2925,6 @@ export default {
           index: newWalletIndex,
           asset: emptyAssets
         })
-        this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
       }
       
       // Update wallet index to the newly created wallet
@@ -2819,6 +2935,7 @@ export default {
       
       // Update walletIndex in component
       this.walletIndex = newWalletIndex
+      this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
     },
     async createWalletsInBackground () {
       // This runs in background - no UI updates needed
@@ -3241,6 +3358,7 @@ export default {
     }
   },
   beforeUnmount () {
+    this._unmounted = true
     // Drop the seed phrase and backup phrase references so they can be garbage collected
     this.mnemonic = ''
     this.seedPhraseBackup = null

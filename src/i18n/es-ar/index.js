@@ -2,6 +2,15 @@
 // UPDATE ON i18n/translate.js and follow steps there to apply changes
 
 export default {
+  DexTokenPrecisionUnavailable: 'No se pudieron verificar los decimales del token. Intenta de nuevo más tarde.',
+  DexOtherTierPrice: 'Todavía no hay un pool con la comisión elegida. Podés usar el precio de referencia de Guanaco al {tier}.',
+  DexMainnetOnly: 'El DEX está disponible en la red principal.',
+  BuyOnDex: 'Comprar en el DEX',
+  DexMarketsDescription: 'Intercambia tokens y administra tu liquidez en Guanaco y Cauldron',
+  DexFeeTier: 'Comisión del pool',
+  DexSingleLiquidity: 'Liquidez en BCH disponible · solo {dex}',
+  CombinedDexLiquidity: 'Liquidez en BCH · Guanaco + Cauldron',
+  SwapMarketUnavailable: 'Sin liquidez disponible para {categoryId}.',
   "(disabled)": "(deshabilitado)",
   ADS: "ANUNCIOS",
   AIAdmin: "Administrador de IA",
