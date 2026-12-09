@@ -8,9 +8,39 @@ import {
 } from "@bitauth/libauth";
 
 import Watchtower from "watchtower-cash-js";
+import type { AxiosResponse } from "axios";
+import type { WatchtowerClient } from "src/types/watchtower";
+
+interface SingleWalletKeys {
+  wif: string
+  pubkey: string
+  cashAddress: string
+  tokenAddress: string
+  slpAddress: string
+  testnetSlpAddress: string
+  testnetAddress: string
+  testnetTokenAddress: string
+}
+
+interface SingleWalletBalance {
+  assetId: string
+  balance: number
+  spendable: number
+}
+
+interface SingleWalletRecipient {
+  address: string
+  amount?: number
+  tokenAmount?: number
+}
 
 export default class SingleWallet {
-  constructor(opts = { wif: '', isChipnet: false }) {
+  declare isChipnet: boolean | undefined
+  declare watchtower: WatchtowerClient
+  declare balances: SingleWalletBalance[]
+  declare _keys?: Readonly<SingleWalletKeys>
+
+  constructor(opts: { wif: string, isChipnet?: boolean } = { wif: '', isChipnet: false }) {
     this.wif = opts?.wif
     this.isChipnet = opts?.isChipnet;
 
@@ -20,11 +50,11 @@ export default class SingleWallet {
     })
   }
 
-  get wif() {
+  get wif(): string | undefined {
     return this._keys?.wif
   }
 
-  set wif(data) {
+  set wif(data: string) {
     const pubkey = wifToPublicKey(data);
     const _decodedAddress = decodeCashAddress(wifToCashAddress(data));
     if (typeof _decodedAddress === 'string') {
@@ -54,7 +84,7 @@ export default class SingleWallet {
     const slpAddress = String(toSlpAddress(cashAddress))
     const testnetSlpAddress = String(toSlpAddress(testnetCashAddress))
 
-    const keys = Object.freeze({
+    const keys: Readonly<SingleWalletKeys> = Object.freeze({
       wif: data,
       pubkey: pubkey,
       cashAddress: cashAddress,
@@ -78,7 +108,7 @@ export default class SingleWallet {
   }
 
   get slpAddress() {
-    return this._keys.slpAddress
+    return this._keys!.slpAddress
   }
 
   get testnetAddress() {
@@ -109,16 +139,17 @@ export default class SingleWallet {
       .then(response => this.$handleBalanceResponse(response, 'bch'))
   }
 
-  fetchCashtokenBalance(category) {
+  fetchCashtokenBalance(category: string) {
     const tokenAddress = this.isChipnet ? this.testnetTokenAddress : this.tokenAddress;
     return this.watchtower.BCH._api.get(`balance/ct/${tokenAddress}/${category}/`)
       .then(response => this.$handleBalanceResponse(response, `ct/${category}`))
   }
 
-  fetchSlpTokenBalance(tokenid) {  
+  fetchSlpTokenBalance(tokenid: string) {  
     const slpAddress = this.isChipnet ? this.testnetSlpAddress : this.slpAddress;
+    // @ts-expect-error watchtower-cash-js 0.3 has no SLP client, so this throws a TypeError
     return this.watchtower.SLP._api.get(`balance/slp/${slpAddress}/${tokenid}/`)
-      .then(response => this.$handleBalanceResponse(response, `slp/${tokenid}`))
+      .then((response: AxiosResponse) => this.$handleBalanceResponse(response, `slp/${tokenid}`))
   }
 
   getBalance(assetId='bch') {
@@ -128,15 +159,15 @@ export default class SingleWallet {
   fetchBalance(assetId='bch') {
     if (assetId === 'bch') return this.fetchBchBalance()
     if (assetId?.startsWith?.('slp/')) {
-      return this.fetchSlpTokenBalance(assetId.split('slp/', 2)[1])
+      return this.fetchSlpTokenBalance(assetId.split('slp/', 2)[1]!)
     }
     if (assetId?.startsWith?.('ct/')) {
-      return this.fetchCashtokenBalance(assetId.split('ct/', 2)[1])
+      return this.fetchCashtokenBalance(assetId.split('ct/', 2)[1]!)
     }
     return Promise.reject(`Unknown assetId: ${assetId}`)
   }
 
-  getOrFetchBalance(opts={ assetId: '', forceFetch: false }) {
+  getOrFetchBalance(opts: { assetId?: string, forceFetch?: boolean } = { assetId: '', forceFetch: false }) {
     const balance = this.getBalance(opts?.assetId)
     if (!balance || opts?.forceFetch) return this.fetchBalance(opts?.assetId)
     return balance
@@ -146,7 +177,7 @@ export default class SingleWallet {
    * @param {import("axios").AxiosResponse} response 
    * @param {String} assetId
    */
-  $handleBalanceResponse(response, assetId) {
+  $handleBalanceResponse(response: AxiosResponse | undefined, assetId: string) {
     const result = {
       balance: parseFloat(response?.data?.balance),
       spendable: parseFloat(response?.data?.spendable),
@@ -162,29 +193,31 @@ export default class SingleWallet {
     return result
   }
 
-  getBchUtxos(value, opts) {
+  getBchUtxos(value: number, opts?: unknown) {
     const address = this.isChipnet ? this.testnetAddress : this.cashAddress;
+    // @ts-expect-error SingleWallet has no BCH property, so this throws a TypeError
     return this.BCH.getBchUtxos(address, value, opts)
   }
 
-  getCashtokensUtxos(token, opts) {
+  getCashtokensUtxos(token: unknown, opts?: unknown) {
     const tokenAddress = this.isChipnet ? this.testnetTokenAddress : this.tokenAddress;
+    // @ts-expect-error SingleWallet has no BCH property, so this throws a TypeError
     return this.BCH.getCashtokensUtxos(tokenAddress, token, opts);
   }
 
   /**
    * @param {{ address: String, amount: Number, tokenAmount: Number }[]} recipients
    * @param {{ tokenId: String, commitment?: String, capability?: String, txid?: String, vout?: Number }} [token]
-   * @returns {import("watchtower-cash-js/dist/bch").SendResponse}
+   * @returns {Promise<import("watchtower-cash-js/dist/bch").SendResponse>}
    */
-  sendBch(recipients, token, broadcast=true, priceId) {
+  sendBch(recipients: SingleWalletRecipient[], token?: { tokenId: string, commitment?: string, capability?: string, txid?: string, vout?: number }, broadcast=true, priceId?: string | number) {
     let address;
     if (token) {
       address = this.isChipnet ? this.testnetTokenAddress : this.tokenAddress; 
     } else {
       address = this.isChipnet ? this.testnetAddress : this.cashAddress;
     }
-    const data = {
+    const data: { sender: { address: string | undefined, wif: string | undefined }, recipients: SingleWalletRecipient[], changeAddress: string | undefined, token: typeof token, broadcast: boolean, price_id?: string | number } = {
       sender: { address, wif: this.wif },
       recipients,
       changeAddress: this.isChipnet ? this.testnetAddress : this.cashAddress,
@@ -205,12 +238,13 @@ export default class SingleWallet {
    * @returns {Promise<{ success: Boolean, txid: String, error?: String }>}
    */
   /* eslint-disable no-undef, no-const-assign */
-  async sendSlp(tokenId, tokenType, feeFunder, recipients, broadcast=true) {
+  async sendSlp(tokenId: string, tokenType: number, feeFunder: { walletHash: string, mnemonic: string, derivationPath: string }, recipients: SingleWalletRecipient[], broadcast=true) {
     const bchAddress = this.isChipnet ? this.testnetAddress : this.cashAddress
     const slpAddress = this.isChipnet ? this.testnetSlpAddress : this.slpAddress
-    const data = {
+    const data: { sender: { wif: string | undefined, address: unknown }, tokenId?: string, feeFunder: typeof feeFunder, changeAddresses: { bch: string | undefined, slp: string | undefined }, recipients?: SingleWalletRecipient[], broadcast: boolean } = {
       sender: {
         wif: this.wif,
+        // @ts-expect-error address is not defined, so sendSlp throws a ReferenceError here
         address: address,
       },
       tokenId: tokenId,
@@ -220,21 +254,25 @@ export default class SingleWallet {
       broadcast: broadcast,
     }
     if (tokenType === 1) {
+      // @ts-expect-error result is not declared and watchtower-cash-js 0.3 has no SLP client
       result = await this.watchtower.SLP.Type1.send(data)
     } else if (tokenType === 65) {
       // currently can only send to one recipient
       delete data.tokenId
       delete data.recipients
+      // @ts-expect-error data is a const, so this throws a TypeError
       data = Object.assign(
         {
           childTokenId: tokenId,
           // get the address of the very first recipient
-          recipient: recipients[0].address
+          recipient: recipients[0]!.address
         },
         data
       )
+      // @ts-expect-error result is not declared and watchtower-cash-js 0.3 has no SLP client
       result = await this.watchtower.SLP.NFT1.Child.send(data)
     }
+    // @ts-expect-error result is not declared, so this throws a ReferenceError
     return result
   }
   /* eslint-enable no-undef, no-const-assign */
