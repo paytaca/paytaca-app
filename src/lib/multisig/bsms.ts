@@ -1,7 +1,21 @@
 import { bigIntToCompactUint, binToHex, hash256, secp256k1, utf8ToBin } from "bitauth-libauth-v3"
 import { encryptAES256GCM, encryptECIES } from "./encryption";
 
+export interface BsmsDescriptorSigner {
+    masterFingerprint: string
+    xpub: string
+    path?: string
+}
+
 export class BsmsDescriptor {
+    declare version: string
+    declare m: number | undefined
+    declare signers: BsmsDescriptorSigner[]
+    declare scriptType: string
+    declare branchRange: string
+    declare pathRestrictions: string
+    declare firstAddress: string
+
     /**
      * Constructor for BsmsDescriptor
      * @param {Object} options
@@ -26,6 +40,14 @@ export class BsmsDescriptor {
         branchRange = '<0;1>/*',
         pathRestrictions = '/0/*,/1/*',
         firstAddress = ''
+    }: {
+        version?: string
+        m?: number
+        signers?: BsmsDescriptorSigner[]
+        scriptType?: string
+        branchRange?: string
+        pathRestrictions?: string
+        firstAddress?: string
     } = {}) {
         this.version = version;
         this.m = m;
@@ -36,7 +58,7 @@ export class BsmsDescriptor {
         this.firstAddress = firstAddress;
     }
 
-    async encrypt(secretKeyHex) {
+    async encrypt(secretKeyHex: string) {
         return await encryptAES256GCM(utf8ToBin(this.toString()), secretKeyHex)
     }
 
@@ -89,6 +111,14 @@ export class BsmsDescriptor {
 export const BitcoinSignedMessageLegacyPrefix = `\x18Bitcoin Signed Message:\n`;
 
 export class BsmsKeyRecord {
+    declare version: string
+    declare token: string
+    declare masterFingerprint: string
+    declare derivationPath: string
+    declare description: string
+    declare key: string | Uint8Array
+    declare sig?: string
+
     /**
     /**
      * Creates an instance of BsmsKeyRecord.
@@ -99,7 +129,15 @@ export class BsmsKeyRecord {
      * @param {string} params.derivationPath - The BIP32 derivation path for the key.
      * @param {string|Uint8Array} params.key - The public key (hex) or the XPub string.
      */
-    constructor({ version='1.0', token='00', description='',  masterFingerprint, derivationPath, key, sig }) {
+    constructor({ version='1.0', token='00', description='',  masterFingerprint, derivationPath, key, sig }: {
+        version?: string
+        token?: string
+        description?: string
+        masterFingerprint: string
+        derivationPath: string
+        key: string | Uint8Array
+        sig?: string
+    }) {
         this.version = version
         this.token = token 
         this.masterFingerprint = masterFingerprint
@@ -129,13 +167,13 @@ export class BsmsKeyRecord {
      * @param {Uint8Array} privateKey - The ECDSA private key as a Uint8Array.
      * @returns {string} The DER-encoded signature in hex format.
      */
-    sign(privateKey) {
+    sign(privateKey: Uint8Array): string {
 
         const prefixBin = utf8ToBin(BitcoinSignedMessageLegacyPrefix)
         const messageBin = utf8ToBin(this.preImage)
         // Adopting Electron Cash's message len encoding to accomodate longer messages, i.e. varsize int
         // Mainnet-js just uses the length as is
-        const messageLenBin = bigIntToCompactUint(messageBin.length) 
+        const messageLenBin = bigIntToCompactUint(BigInt(messageBin.length)) 
 
         const preImage = new Uint8Array([
             ...prefixBin,
@@ -146,7 +184,9 @@ export class BsmsKeyRecord {
         // Double Sha256
         const preImageHash = hash256(preImage)
         // Preserving expected legacy signing algorithm ECDSA 
-        this.sig = binToHex(secp256k1.signMessageHashDER(privateKey, preImageHash))
+        const signature = secp256k1.signMessageHashDER(privateKey, preImageHash)
+        if (typeof signature === 'string') throw new Error(signature)
+        this.sig = binToHex(signature)
         return this.sig
     }
 
@@ -156,7 +196,7 @@ export class BsmsKeyRecord {
      * @param {Uint8Array} recipientPublicKey - The recipient's raw public key (Uint8Array).
      * @returns {Promise<string>} Promise that resolves to the ECIES-encrypted message in hexadecimal format.
      */
-    async toEciesEncryptedString(recipientPublicKey) {
+    async toEciesEncryptedString(recipientPublicKey: Uint8Array): Promise<string> {
        return await encryptECIES(recipientPublicKey, utf8ToBin(this.toString()))
     }
 
