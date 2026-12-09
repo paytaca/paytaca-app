@@ -1,6 +1,6 @@
 import { numberToBinInt32LE, bigIntToBinUint64LE, base64ToBin, bigIntToCompactUint, binsAreEqual, binToBase64, binToBigIntUint64LE, binToBigIntUintLE, binToHex, binToNumberInt32LE, binToNumberUint32LE, binToUtf8, compactUintToBigInt, decodeHdPublicKey, decodeTransaction, decodeTransactionBch, encodeHdPublicKey, encodeHdPublicKeyPayload, encodeTokenPrefix, hexToBin, isBase64, isHex, numberToBinUint32LE, readBytes, readCompactUint, readRemainingBytes, readTokenPrefix, sortObjectKeys, utf8ToBin, hashTransaction, decodeTransactionCommon } from "bitauth-libauth-v3"
 import { bip32DecodeDerivationPath, bip32EncodeDerivationPath, decodeHdPublicKeyPayload, verifyTransactionInputSignature } from "./utils"
-import { MultisigTransactionBuilder } from "./transaction-builder.js"
+import { MultisigTransactionBuilder } from "./transaction-builder"
 export const PSBT_MAGIC = '70736274ff'
 
   // ---------- Global map ----------

@@ -5,9 +5,30 @@ import {
   binToHex, 
   getMinimumFee,
   generateTransaction,
-  encodeTransactionOutput} from 'bitauth-libauth-v3'
+  encodeTransactionOutput,
+  stringifyErrors,
+  type Input,
+  type Output,
+  type WalletTemplate} from 'bitauth-libauth-v3'
 import Big from 'big.js'
 import { getCompiler } from './template'
+import type { CashToken, TokenCapability, WatchtowerCommonUtxo } from './utxo'
+
+export interface Recipient {
+  address: string
+  amount: string
+  asset: 'bch' | string
+  decimals: number
+  commitment?: string
+  capability?: string
+  targetNftUtxo?: Pick<WatchtowerCommonUtxo, 'token'>
+}
+
+type OutputDraft = {
+  lockingBytecode: Uint8Array | string
+  valueSatoshis: bigint
+  token?: { amount?: bigint, category?: Uint8Array, nft?: { capability?: TokenCapability, commitment?: Uint8Array } }
+}
 
 /**
  * @typedef {object} Recipient
@@ -31,14 +52,14 @@ import { getCompiler } from './template'
  * @param { CommonUtxo } utxo
  * @returns { import("@bitauth/libauth").Output }
  */
-export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
-  const output = {
+export function commonUtxoToLibauthOutput (utxo: { satoshis: number | bigint | string, token?: CashToken | undefined }, lockingBytecode: Uint8Array | string): Output {
+  const output: OutputDraft = {
     lockingBytecode,
     valueSatoshis: BigInt(utxo.satoshis)
   }
 
   if (typeof (lockingBytecode) === 'string') {
-    output.lockingBytecode = hexToBin(output.lockingBytecode)
+    output.lockingBytecode = hexToBin(output.lockingBytecode as string)
   }
 
   if (utxo.token) {
@@ -46,11 +67,13 @@ export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
     output.token.amount = BigInt(utxo.token.amount)
     output.token.category = hexToBin(utxo.token.category)
     if (utxo.token.nft) {
+      // @ts-expect-error output.token.nft is never initialised here, so an NFT utxo throws a TypeError
       output.token.nft.capability = utxo.token.nft.capability
+      // @ts-expect-error output.token.nft is never initialised here, so an NFT utxo throws a TypeError
       output.token.nft.commitment = hexToBin(utxo.token.nft.commitment)
     }
   }
-  return output
+  return output as Output
 }
 
 /**
@@ -58,21 +81,23 @@ export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
  * @param {number} m - The number of signers that will be signing this output
  * @param {number} n - Max number of signers 
  */
-export function recipientsToLibauthTransactionOutputs(recipients, m, n) {
+export function recipientsToLibauthTransactionOutputs(recipients: Recipient[], m: number, n: number): OutputDraft[] {
   return recipients.map(r => {
 
-    let valueSatoshis = 0
+    let valueSatoshis: number | bigint = 0
 
     if (r.asset === 'bch') {
       valueSatoshis = BigInt(Big(r.amount).mul(1e8).toString()) 
     }
 
-    const output = {
-      lockingBytecode: cashAddressToLockingBytecode(r.address).bytecode,
+    const lockingBytecode = cashAddressToLockingBytecode(r.address)
+    if (typeof lockingBytecode === 'string') throw new Error(lockingBytecode)
+    const output: OutputDraft = {
+      lockingBytecode: lockingBytecode.bytecode,
       valueSatoshis: BigInt(valueSatoshis)
     }
 
-    let tokenAmount = 0
+    let tokenAmount: number | bigint = 0
 
     if (r.asset !== 'bch') {
       output.token = {
@@ -94,7 +119,7 @@ export function recipientsToLibauthTransactionOutputs(recipients, m, n) {
     }
 
     if (output.token) {
-      output.valueSatoshis = getMofNDustThreshold(m, n, output)
+      output.valueSatoshis = getMofNDustThreshold(m, n, output as Output)
     }
 
     return output
@@ -102,7 +127,7 @@ export function recipientsToLibauthTransactionOutputs(recipients, m, n) {
 }
 
 
-export function getMofNDustThreshold (m, n, output, dustRelayFeeSatPerKb = 1000) {
+export function getMofNDustThreshold (m: number, n: number, output: Output, dustRelayFeeSatPerKb = 1000): bigint {
   const pubkeyLen = 33
   const redeemScriptLen = 
       1                                 // OP_m
@@ -132,31 +157,32 @@ export function getMofNDustThreshold (m, n, output, dustRelayFeeSatPerKb = 1000)
  * @param {import('bitauth-libauth-v3').Output[]} outputs
  * @param {bigint} dustRelayFeeSatPerKb - default 1500 sat/kb
  */
-export function estimateFee (inputs, outputs, template, dustRelayFeeSatPerKb = 1500n) {
+export function estimateFee (inputs: (Input & { sourceOutput: Output })[], outputs: Output[], template: WalletTemplate, dustRelayFeeSatPerKb = 1500n): bigint {
     const compiler = getCompiler({ template })
     const sampleEntityId = Object.keys(template.entities)[0]
-    const sampleScriptId = template.entities[sampleEntityId].scripts.find((scriptId) => scriptId !== 'lock')
+    const sampleScriptId = template.entities[sampleEntityId!]!.scripts!.find((scriptId) => scriptId !== 'lock')
     const scenario = compiler.generateScenario({
       unlockingScriptId: sampleScriptId
     })
+    if (typeof scenario === 'string') throw new Error(scenario)
 
-    const unlockingBytecode = scenario.program.transaction.inputs[0].unlockingBytecode
+    const unlockingBytecode = scenario.program.transaction.inputs[0]!.unlockingBytecode
 
     
     const satoshiChange = {
-      lockingBytecode: inputs[0].sourceOutput.lockingBytecode,
+      lockingBytecode: inputs[0]!.sourceOutput.lockingBytecode,
       valueSatoshis: 1000n
     }
 
-    let tokenChange = null
+    let tokenChange: Output | null = null
 
     const sampleTokenInput = inputs?.find(i => i?.sourceOutput?.token)
 
     if (sampleTokenInput) { // assume token change if there's any token input
       tokenChange = {
-        lockingBytecode: inputs[0].sourceOutput.lockingBytecode,
+        lockingBytecode: inputs[0]!.sourceOutput.lockingBytecode,
         valueSatoshis: 1000n,
-        token: sampleTokenInput.sourceOutput.token
+        token: sampleTokenInput.sourceOutput.token!
       }
     }
 
@@ -173,6 +199,7 @@ export function estimateFee (inputs, outputs, template, dustRelayFeeSatPerKb = 1
     }
 
     const transactionForFeeEstimation = generateTransaction(scenario.program.transaction)
+    if (!transactionForFeeEstimation.success) throw new Error(stringifyErrors(transactionForFeeEstimation.errors.flatMap(error => error.errors)))
     const estimatedTransactionSize = encodeTransactionCommon(transactionForFeeEstimation.transaction).length
     const minimumFee = getMinimumFee(BigInt(estimatedTransactionSize), dustRelayFeeSatPerKb)
     return minimumFee
@@ -180,6 +207,10 @@ export function estimateFee (inputs, outputs, template, dustRelayFeeSatPerKb = 1
 
 
 export class MultisigTransactionBuilder {
+  declare inputs: Input[]
+  declare outputs: Output[]
+  declare locktime: number
+  declare version: number
 
   constructor() {
     this.inputs = []
@@ -188,12 +219,12 @@ export class MultisigTransactionBuilder {
     this.version = 2
   }
 
-  setVersion(version) {
+  setVersion(version: number) {
     this.version = version
     return this
   }
   
-  setLocktime (locktime) {
+  setLocktime (locktime?: number) {
     this.locktime = locktime || 0
     return this
   }
@@ -202,7 +233,7 @@ export class MultisigTransactionBuilder {
    * 
    * @param { import("@bitauth/libauth").Input[] } inputs
    */
-  addInputs(inputs) {
+  addInputs(inputs: Input[]) {
     this.inputs = this.inputs.concat(inputs.map(i => {
       if (!i.sequenceNumber) {
         i.sequenceNumber = parseInt('ffffffff', 16)
@@ -216,12 +247,12 @@ export class MultisigTransactionBuilder {
    * 
    * @param { import("@bitauth/libauth").Output[] } outputs
    */
-  addOutputs(outputs) {
+  addOutputs(outputs: Output[]) {
     this.outputs = this.outputs.concat(outputs)
     return this
   }
 
-  build() {
+  build(): string {
     return binToHex(
       encodeTransactionCommon({
         inputs: this.inputs,
