@@ -15,6 +15,7 @@
     "dev:bex": "quasar dev -m bex -T chrome",
     "build:bex": "quasar build -m bex -T chrome",
     "lint": "eslint -c ./eslint.config.js \"./src*/**/*.{js,cjs,mjs,vue}\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "postinstall": "patch-package && quasar prepare",
     "test": "cypress run",
     "test:unit": "mocha",
