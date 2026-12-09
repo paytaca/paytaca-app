@@ -80,7 +80,6 @@ export default [
       'vue/no-unused-vars': 'warn',
       'vue/no-reserved-keys': 'warn',
       'vue/no-mutating-props': 'warn',
-      'vue/no-side-effects-in-computed-properties': 'warn',
       'vue/require-toggle-inside-transition': 'warn',
 
       // allow debugger during development only

@@ -406,13 +406,18 @@ export default defineComponent({
     })
 
     const denominatedAmountInner = ref('');
-    const denominatedAmount = computed({
-      get() {
-        const computedValue = amount.value * denominationPerBchRate.value;
+    watch(
+      [() => amount.value * denominationPerBchRate.value, denominatedAmountInner],
+      ([computedValue]) => {
         const parsedInner = parseFloat(denominatedAmountInner.value);
         if (parsedInner !== computedValue) {
           denominatedAmountInner.value = computedValue;
         }
+      },
+      { immediate: true }
+    )
+    const denominatedAmount = computed({
+      get() {
         return denominatedAmountInner.value;
       },
       set(value) {
