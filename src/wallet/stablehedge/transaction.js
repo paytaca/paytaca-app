@@ -642,7 +642,7 @@ export async function sweepContractWithAuthToken(opts) {
     })
   }
 
-  for(const nftUtxo in nftUtxos) {
+  for(const nftUtxo of nftUtxos) {
     const cashscriptUtxo = watchtowerUtxoToCashscript(nftUtxo)
     txBuilder.inputs.push(cashscriptUtxo)
     txBuilder.outputs.push({
