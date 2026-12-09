@@ -734,6 +734,13 @@ export default {
           this.isHelpActive = true
         }
 
+        if (urData && !urData.contract_ct_address && this.urContract) {
+          await this.urContract.subscribeAddress()
+          await updateUserRewardsData(this.urId, {
+            contract_ct_address: this.urContract.contract.tokenAddress
+          })
+        }
+
         if (urData) {
           this.propagateData(urData)
         } else {

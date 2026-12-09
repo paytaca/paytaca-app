@@ -404,7 +404,6 @@ export default {
       this.isLoading = true
 
       this.rpId = Number(this.$route.params.id || -1)
-      const isNewRpUser = this.rpId === -1
 
       // fetch and load data
       let rpData = null
@@ -446,7 +445,7 @@ export default {
         const contractVersion = resolvePromoContractVersion(rpData)
         this.rpContractVersion = contractVersion
         this.rpContract = new PromoContract(userPubkey, PromosBytes.RP, contractVersion)
-        if (isNewRpUser && !rpData?.contract_ct_address) {
+        if (this.rpId > 0 && !rpData?.contract_ct_address) {
           await this.rpContract.subscribeAddress()
           await updateRfPromoData(this.rpId, {
             contract_ct_address: this.rpContract.contract.tokenAddress
