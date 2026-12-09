@@ -163,7 +163,7 @@
  */
 
 /// <reference path="./wallet.js" />
-/// <reference path="./network.js" />
+/// <reference path="./network.ts" />
 /// <reference path="./utxo.ts" />
 
 // ============================================================================
@@ -293,7 +293,7 @@ import {
 } from './utils'
 import { Psbt } from './psbt.js'
 import { MultisigTransactionBuilder } from './transaction-builder'
-import { WatchtowerCoordinationServer, WatchtowerNetworkProvider } from './network.js'
+import { WatchtowerCoordinationServer, WatchtowerNetworkProvider } from './network'
 import { 
   deriveCosignerAuthPrivateKey, 
   generateCosignerCredentialsFromXprv, 

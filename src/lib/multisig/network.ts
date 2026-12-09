@@ -57,6 +57,17 @@
 import axios from 'axios'
 import { CashAddressNetworkPrefix, decodeCashAddress } from "bitauth-libauth-v3";
 import { ElectrumNetworkProvider } from 'cashscript';
+import type { CosignerAuthCredentials, WatchtowerMultisigCoordinationServerAuthCredentials } from './coordination';
+
+export type { WatchtowerMultisigCoordinationServerAuthCredentials } from './coordination';
+
+export interface AuthCredentialsGenerator {
+    generateAuthCredentials(): Promise<WatchtowerMultisigCoordinationServerAuthCredentials | null>
+}
+
+export interface CosignerAuthCredentialsGenerator {
+    generateCosignerAuthCredentials(): Promise<CosignerAuthCredentials | null>
+}
 
 /**
  * Default timeout for network requests (30 seconds)
@@ -106,6 +117,8 @@ const BROADCAST_TIMEOUT = 60000;
 
 
 
+export type Network = 'mainnet' | 'testnet3' | 'testnet4' | 'chipnet' | 'mocknet' | 'regtest'
+
 /**
  * @type {{ [key in Network]: Network }}
  */
@@ -116,16 +129,18 @@ export const Network = {
   CHIPNET: 'chipnet',
   MOCKNET: 'mocknet',
   REGTEST: 'regtest',
-};
+} as const;
 
 /**
  * @typedef {'mainnet' | 'chipnet'} WatchtowerNetworkType
  */
 
+export type WatchtowerNetworkType = 'mainnet' | 'chipnet'
+
 /**
  * @type {{ mainnet: WatchtowerNetworkType, chipnet: WatchtowerNetworkType }}
  */
-export const WatchtowerNetwork = {
+export const WatchtowerNetwork: { mainnet: WatchtowerNetworkType, chipnet: WatchtowerNetworkType } = {
     mainnet: 'mainnet',
     chipnet: 'chipnet',
 }
@@ -133,12 +148,15 @@ export const WatchtowerNetwork = {
  * @implements { NetworkProvider }
  */
 export class WatchtowerNetworkProvider {
+    declare hostname: string
+    declare cashAddressNetworkPrefix: CashAddressNetworkPrefix
+    declare network: WatchtowerNetworkType
 
     /**
      * @param {Object} config
      * @param {WatchtowerNetworkType} config.network
      */
-    constructor(config) {
+    constructor(config?: { network?: WatchtowerNetworkType }) {
         this.hostname = process.env.WATCHTOWER_MAINNET || 'https://watchtower.cash'
         this.cashAddressNetworkPrefix = CashAddressNetworkPrefix.mainnet
         this.network = config?.network || WatchtowerNetwork.mainnet
@@ -148,8 +166,8 @@ export class WatchtowerNetworkProvider {
         }
     }
     
-    async getAddressUtxos(address, addressPath) {
-        const response =  await axios.get(
+    async getAddressUtxos(address: string, addressPath: string) {
+        const response =  await axios.get<Record<string, unknown>[]>(
             `${this.hostname}/api/multisig/wallets/utxos/${address}`,
             { timeout: DEFAULT_TIMEOUT }
         ) 
@@ -161,7 +179,7 @@ export class WatchtowerNetworkProvider {
         return response?.data || []
     }
 
-    async getWalletHashUtxos(walletHash, utxoType = 'bch', tokenFilter = 'ft') {
+    async getWalletHashUtxos(walletHash: string, utxoType = 'bch', tokenFilter = 'ft') {
         let url = `${this.hostname}/api/utxo/wallet/${walletHash}?is_cashtoken=${utxoType === 'cashtoken' ? 'true': 'false'}`
         if (utxoType === 'cashtoken' && tokenFilter === 'ft') {
             url += `&is_cashtoken_nft=false`
@@ -176,9 +194,9 @@ export class WatchtowerNetworkProvider {
     /**
      * @returns {Promise<{ success: boolean, txid: string }>}
      */
-    async broadcastTransaction(rawTxHex, maxRetries = 3) { 
+    async broadcastTransaction(rawTxHex: string, maxRetries = 3) { 
 
-        let lastError;
+        let lastError: unknown;
         
         for (let attempt = 0; attempt < maxRetries; attempt++) {
             try {
@@ -192,7 +210,7 @@ export class WatchtowerNetworkProvider {
                 lastError = error;
                 
                 // Don't retry on certain errors
-                if (error.response?.status === 400) {
+                if ((error as { response?: { status?: number } }).response?.status === 400) {
                     throw error; // Invalid transaction, don't retry
                 }
                 
@@ -208,12 +226,12 @@ export class WatchtowerNetworkProvider {
         throw lastError;
     }
 
-    async getRawTransaction(txid) {
+    async getRawTransaction(txid: string) {
         const provider = new ElectrumNetworkProvider(this.network)  
         return await provider.getRawTransaction(txid)
     }
 
-    async getWalletTransactionHistory ({ walletHash, type = 'all', all='false',  tokenCategory='', page = 1 }) {
+    async getWalletTransactionHistory ({ walletHash, type = 'all', all='false',  tokenCategory='', page = 1 }: { walletHash: string, type?: string, all?: string, tokenCategory?: string, page?: number }) {
         
         let url = `${this.hostname}/api/history/wallet/${walletHash}`
         
@@ -227,7 +245,7 @@ export class WatchtowerNetworkProvider {
       }
       
 
-    async subscribeWalletAddressIndex ({ walletHash, addresses, addressIndex, type = 'pair' }) {
+    async subscribeWalletAddressIndex ({ walletHash, addresses, addressIndex, type = 'pair' }: { walletHash: string, addresses: { receiving?: string, change?: string }, addressIndex: number, type?: 'pair' | 'deposit' | 'change' }) {
       
         if (type === 'deposit') {
             delete addresses.change 
@@ -257,12 +275,14 @@ export class WatchtowerNetworkProvider {
 }
 
 export class WatchtowerCoordinationServer {
+    declare network: WatchtowerNetworkType
+    declare hostname: string
 
     /**
      * @param {Object} config
      * @param {WatchtowerNetworkType} config.network
      */
-    constructor(config) {
+    constructor(config: { network?: WatchtowerNetworkType }) {
         this.network = config.network || WatchtowerNetwork.mainnet
         switch (this.network) {
             case WatchtowerNetwork.chipnet:
@@ -278,12 +298,12 @@ export class WatchtowerCoordinationServer {
      * @param {import('./wallet').MultisigWallet} wallet
      * @return {Promise<import('./wallet').MultisigWallet>}
      */
-    async createWallet(wallet) {
+    async createWallet(wallet: AuthCredentialsGenerator) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/`,
             wallet, 
             { 
-                headers: await wallet.generateAuthCredentials(),
+                headers: await wallet.generateAuthCredentials() as WatchtowerMultisigCoordinationServerAuthCredentials,
                 timeout: DEFAULT_TIMEOUT
             }
         )
@@ -294,49 +314,49 @@ export class WatchtowerCoordinationServer {
      * @param {import('./wallet').MultisigWallet} wallet
      * @return {Promise<import('./wallet').MultisigWallet>} 
      */
-    async uploadWallet({ wallet, authCredentialsGenerator }) {
+    async uploadWallet({ wallet, authCredentialsGenerator }: { wallet: unknown, authCredentialsGenerator?: AuthCredentialsGenerator | null }) {
         if (!authCredentialsGenerator) return null
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/`,
             wallet, 
             { 
-                headers: await authCredentialsGenerator.generateAuthCredentials(),
+                headers: await authCredentialsGenerator.generateAuthCredentials() as WatchtowerMultisigCoordinationServerAuthCredentials,
                 timeout: DEFAULT_TIMEOUT
             }
         )
         return response.data   
     } 
 
-    async updateWalletLastIssuedDepositAddressIndex(wallet, lastIssuedDepositAddressIndex, network) {
+    async updateWalletLastIssuedDepositAddressIndex(wallet: AuthCredentialsGenerator & { walletHash: string }, lastIssuedDepositAddressIndex: number, network?: string) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/${wallet.walletHash}/last-issued-deposit-address-index`,
             { network: network || this.network, lastIssuedDepositAddressIndex }, 
             { 
-                headers: await wallet.generateAuthCredentials(),
+                headers: await wallet.generateAuthCredentials() as WatchtowerMultisigCoordinationServerAuthCredentials,
                 timeout: DEFAULT_TIMEOUT
             }
         )
         return response.data
     }
 
-    async updateWalletLastUsedDepositAddressIndex(wallet, lastUsedDepositAddressIndex, network) {
+    async updateWalletLastUsedDepositAddressIndex(wallet: AuthCredentialsGenerator & { walletHash: string }, lastUsedDepositAddressIndex: number, network?: string) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/${wallet.walletHash}/last-used-deposit-address-index`,
             { network: network || this.network, lastUsedDepositAddressIndex }, 
             { 
-                headers: await wallet.generateAuthCredentials(),
+                headers: await wallet.generateAuthCredentials() as WatchtowerMultisigCoordinationServerAuthCredentials,
                 timeout: DEFAULT_TIMEOUT
             }
         )
         return response.data
     }
 
-    async updateWalletLastUsedChangeAddressIndex(wallet, lastUsedChangeAddressIndex, network) {
+    async updateWalletLastUsedChangeAddressIndex(wallet: AuthCredentialsGenerator & { walletHash: string }, lastUsedChangeAddressIndex: number, network?: string) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/${wallet.walletHash}/last-used-change-address-index`,
             { network: network || this.network, lastUsedChangeAddressIndex }, 
             { 
-                headers: await wallet.generateAuthCredentials(),
+                headers: await wallet.generateAuthCredentials() as WatchtowerMultisigCoordinationServerAuthCredentials,
                 timeout: DEFAULT_TIMEOUT
             }
         )
@@ -345,7 +365,7 @@ export class WatchtowerCoordinationServer {
 
     // --
 
-    async createServerIdentity({ serverIdentity, authCredentialsGenerator }) {
+    async createServerIdentity({ serverIdentity, authCredentialsGenerator }: { serverIdentity: unknown, authCredentialsGenerator: AuthCredentialsGenerator }) {
         const authCredentials = await authCredentialsGenerator.generateAuthCredentials()
         
         if (!authCredentials) return null
@@ -360,7 +380,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getServerIdentity({ publicKey, authCredentialsGenerator }) {
+    async getServerIdentity({ publicKey, authCredentialsGenerator }: { publicKey: string, authCredentialsGenerator: AuthCredentialsGenerator }) {
         const authCredentials = await authCredentialsGenerator.generateAuthCredentials()
         const response = await axios.get(
             `${this.hostname}/api/multisig/coordinator/server-identities/${publicKey}/`,
@@ -372,7 +392,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getWallet({ identifier }) {
+    async getWallet({ identifier }: { identifier: string | number }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/wallets/${identifier}/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -380,7 +400,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getSignerWallets({ publicKey }) {        
+    async getSignerWallets({ publicKey }: { publicKey: string }) {        
         const response = await axios.get(
             `${this.hostname}/api/multisig/signers/${publicKey}/wallets/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -389,7 +409,7 @@ export class WatchtowerCoordinationServer {
     }
 
 
-    async getSignerWalletsByMasterFingerprint({ masterFingerprint }) {
+    async getSignerWalletsByMasterFingerprint({ masterFingerprint }: { masterFingerprint: string }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/signers/${masterFingerprint}/wallets/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -406,7 +426,7 @@ export class WatchtowerCoordinationServer {
      * @param {Proposal} params.proposal - The proposal to upload.
      * @param {*} params.authCredentialsGenerator
      */
-    async uploadProposal({ payload, authCosignerAuthCredentials, authCredentials }) {
+    async uploadProposal({ payload, authCosignerAuthCredentials, authCredentials }: { payload: { wallet?: string | number, [key: string]: unknown }, authCosignerAuthCredentials?: CosignerAuthCredentials | null, authCredentials?: WatchtowerMultisigCoordinationServerAuthCredentials | null }) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/proposals/?wallet_id=${payload.wallet}`,
             payload, 
@@ -428,7 +448,7 @@ export class WatchtowerCoordinationServer {
      * @param {*} [params.authCosignerCredentials] - Cosigner auth credentials 
      * @param {*} [params.authCredentialsGenerator] - 
      */
-    async deleteProposal({ id, walletId, authCosignerCredentials, authCredentialsGenerator }) {
+    async deleteProposal({ id, walletId, authCosignerCredentials, authCredentialsGenerator }: { id: string | number, walletId: string | number, authCosignerCredentials?: CosignerAuthCredentials | null, authCredentialsGenerator?: CosignerAuthCredentialsGenerator | null }) {
         let credentials = authCosignerCredentials
         if (!authCosignerCredentials && authCredentialsGenerator) {
             credentials = await authCredentialsGenerator.generateCosignerAuthCredentials()    
@@ -443,7 +463,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getProposalStatus({ unsignedTransactionHash, queryFilter }) {
+    async getProposalStatus({ unsignedTransactionHash, queryFilter }: { unsignedTransactionHash: string, queryFilter?: { includeDeleted?: boolean } }) {
         let url = `${this.hostname}/api/multisig/proposals/${unsignedTransactionHash}/status/`
 
         if (queryFilter?.includeDeleted) {
@@ -453,7 +473,7 @@ export class WatchtowerCoordinationServer {
         return response?.data
     }
 
-    async getProposalByUnsignedTransactionHash(unsignedTransactionHash) {
+    async getProposalByUnsignedTransactionHash(unsignedTransactionHash: string) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/proposals/${unsignedTransactionHash}/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -461,7 +481,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getProposalCoordinator({ unsignedTransactionHash }) {
+    async getProposalCoordinator({ unsignedTransactionHash }: { unsignedTransactionHash: string }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/proposals/${unsignedTransactionHash}/coordinator/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -477,7 +497,7 @@ export class WatchtowerCoordinationServer {
      * @param {string} params.proposalUnsignedTransactionHash - The unsigned transaction hash for the proposal.
      * @returns {Promise<import('./pst.js').DecodedSignerSignatureData[]>} Array of decoded signature data relevant to the provided master fingerprint.
      */
-    async getSignerSignatures({ masterFingerprint, proposalUnsignedTransactionHash }) {
+    async getSignerSignatures({ masterFingerprint, proposalUnsignedTransactionHash }: { masterFingerprint: string, proposalUnsignedTransactionHash: string }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/proposals/${proposalUnsignedTransactionHash}/signatures/${masterFingerprint}/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -485,7 +505,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getSignatures({ proposalUnsignedTransactionHash }) {
+    async getSignatures({ proposalUnsignedTransactionHash }: { proposalUnsignedTransactionHash: string }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/proposals/${proposalUnsignedTransactionHash}/signatures/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -493,7 +513,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getPsbts({ proposalUnsignedTransactionHash }) {
+    async getPsbts({ proposalUnsignedTransactionHash }: { proposalUnsignedTransactionHash: string }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/proposals/${proposalUnsignedTransactionHash}/psbts/`,
             { timeout: DEFAULT_TIMEOUT }
@@ -511,7 +531,7 @@ export class WatchtowerCoordinationServer {
      * @param {string} params.authCredentialsGenerator - Object or class instance that knows how to generate cosigner credential for this particular proposal.
      * @returns {Promise<Object>} Response data from the signature submission.
      */
-    async submitPsbt({ content, standard = 'psbt', encoding = 'base64', proposalUnsignedTransactionHash, walletId, authCosignerAuthCredentials }) {
+    async submitPsbt({ content, standard = 'psbt', encoding = 'base64', proposalUnsignedTransactionHash, walletId, authCosignerAuthCredentials }: { content: string, standard?: string, encoding?: string, proposalUnsignedTransactionHash: string, walletId: string | number, authCosignerAuthCredentials?: CosignerAuthCredentials | null }) {
         // const authCosignerAuthCredentials = await authCredentialsGenerator.generateCosignerAuthCredentials()
         const response = await axios.post(
             `${this.hostname}/api/multisig/proposals/${proposalUnsignedTransactionHash}/psbts/?wallet_id=${walletId}`,
@@ -537,7 +557,7 @@ export class WatchtowerCoordinationServer {
       *   unsignedTransactionHex: string 
       * }>>} Array of proposals associated with the given wallet.
       */
-    async getWalletProposals(walletIdentifier, status='pending') {
+    async getWalletProposals(walletIdentifier: string | number, status='pending') {
         const response = await axios.get(
             `${this.hostname}/api/multisig/wallets/${walletIdentifier}/proposals/?status=${status}`,
             { timeout: DEFAULT_TIMEOUT }
@@ -545,7 +565,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async uploadWalletWcSession({ walletIdentifier, payload, authCosignerAuthCredentials }) {
+    async uploadWalletWcSession({ walletIdentifier, payload, authCosignerAuthCredentials }: { walletIdentifier: string | number, payload: unknown, authCosignerAuthCredentials?: CosignerAuthCredentials | null }) {
         const response = await axios.post(
             `${this.hostname}/api/multisig/wallets/${walletIdentifier}/walletconnect/sessions/`,
             payload,
@@ -557,7 +577,7 @@ export class WatchtowerCoordinationServer {
         return response.data
     }
 
-    async getWalletWcSessions({ walletIdentifier }) {
+    async getWalletWcSessions({ walletIdentifier }: { walletIdentifier: string | number }) {
         const response = await axios.get(
             `${this.hostname}/api/multisig/wallets/${walletIdentifier}/walletconnect/sessions/`,
             { timeout: DEFAULT_TIMEOUT }

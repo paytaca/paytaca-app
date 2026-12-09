@@ -1579,7 +1579,7 @@ export class MultisigWallet {
  * @async
  * @function generateAuthCredentials
   * @param {string} [xpub] - Optional extended public key (xpub) to identify which signer to use.
-  * @returns {Promise<import('./network.js').WatchtowerMultisigCoordinationServerAuthCredentials|null>} 
+  * @returns {Promise<import('./network').WatchtowerMultisigCoordinationServerAuthCredentials|null>} 
   * Resolves with authentication credentials including the signed message and xpub used.
   */
  // ----- 5.10 Coordination Server Methods -----
