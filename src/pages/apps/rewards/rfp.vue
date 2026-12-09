@@ -306,6 +306,7 @@
 import { formatDateLocaleRelative } from 'src/utils/time'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getAddress0_0PublicKey } from 'src/utils/memo-key-utils'
+import { resolvePromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 import {
   Promos,
   PromosBytes,
@@ -313,7 +314,6 @@ import {
   createRfPromoData,
   updateRfPromoData,
   getRpMaxRedeemable,
-  PROMO_CONTRACT_VERSION,
 } from 'src/utils/engagementhub-utils/rewards'
 
 import HeaderNav from 'src/components/header-nav.vue'
@@ -443,7 +443,7 @@ export default {
       try {
         const walletIndex = this.$store.getters['global/getWalletIndex']
         const userPubkey = await getAddress0_0PublicKey(walletIndex)
-        const contractVersion = rpData?.contract_version ?? PROMO_CONTRACT_VERSION
+        const contractVersion = resolvePromoContractVersion(rpData)
         this.rpContractVersion = contractVersion
         this.rpContract = new PromoContract(userPubkey, PromosBytes.RP, contractVersion)
         if (isNewRpUser) {

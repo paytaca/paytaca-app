@@ -617,6 +617,7 @@ import { LIFT_TOKEN_CATEGORY, LIFT_TOKEN_DECIMALS } from 'src/utils/subscription
 import { formatWithLocale, parseFiatCurrencyWrapper } from 'src/utils/denomination-utils'
 import { isRateFallback } from 'src/utils/engagementhub-utils/display-rates'
 import { formatCapReset } from 'src/utils/time'
+import { resolvePromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 import { getLookupKey, mintLookupKey, LookupKeyExistsError } from 'src/wallet/lookup-key'
 import {
   PromosBytes,
@@ -627,8 +628,7 @@ import {
   Promos,
   updateUserRewardsData,
   updateRfPromoData,
-  createUserRewardsData,
-  PROMO_CONTRACT_VERSION
+  createUserRewardsData
 } from 'src/utils/engagementhub-utils/rewards'
 import {
   getEliteRequirements,
@@ -969,7 +969,8 @@ export default {
         const urData = await createUserRewardsData()
         if (!urData) throw new Error('Failed to create user rewards data')
         // generate user rewards promo contract
-        const contract = new PromoContract(this.user0thPubkey, PromosBytes.UR, PROMO_CONTRACT_VERSION)
+        const contractVersion = resolvePromoContractVersion(urData)
+        const contract = new PromoContract(this.user0thPubkey, PromosBytes.UR, contractVersion)
         await contract.subscribeAddress()
         updateUserRewardsData(urData.id, {
           contract_ct_address: contract.contract.tokenAddress
@@ -1089,7 +1090,7 @@ export default {
               const promoId = upData[type]?.pk ?? null
               if (promoId) {
                 const targetPromo = PromosBytes[type.toUpperCase()]
-                const contractVersion = upData[type]?.contract_version ?? PROMO_CONTRACT_VERSION
+                const contractVersion = resolvePromoContractVersion(upData[type])
                 const contract = new PromoContract(this.user0thPubkey, targetPromo, contractVersion)
                 const promoBalance = await contract.getTokenBalance()
                 this.totalPoints += promoBalance
