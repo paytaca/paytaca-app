@@ -13,25 +13,73 @@ import {
   assertSuccess,
   decodeTransaction,
 } from 'bitauth-libauth-v3'
+import type { HdPrivateNodeValid, Output } from 'bitauth-libauth-v3'
+import type { WalletAdapter, WalletConnectionManager as WalletConnectionManagerClass } from '@wizardconnect/wallet'
 import { getMnemonic } from 'src/wallet/index'
 import { signBchTransaction } from 'src/wallet/bch-sign'
 
-const seedCache = new Map()
-const relayKeyCache = new Map()
+export interface WizardConnectHdNodes {
+  hdMaster: HdPrivateNodeValid
+  hdMain: HdPrivateNodeValid
+  hdChange: HdPrivateNodeValid
+  hdDefi: HdPrivateNodeValid
+  derivation: string
+}
 
-const PATH_NAME_TO_CHILD = { receive: 0, change: 1, defi: 7 }
+type WireBytes = string | Uint8Array
 
-let _manager = null
-let _hdNodes = null
+interface WireNft {
+  capability?: 'none' | 'mutable' | 'minting'
+  commitment?: WireBytes
+}
+
+interface WireToken {
+  category: WireBytes
+  amount: string | number | bigint
+  nft?: WireNft | null
+}
+
+interface WireContract {
+  abiFunction?: { name?: unknown, inputs?: Array<{ type?: string } | null | undefined> } | null
+  redeemScript?: WireBytes
+  artifact?: { contractName?: string } | null
+}
+
+interface WireSourceOutput {
+  outpointTransactionHash: WireBytes
+  outpointIndex: number
+  sequenceNumber: number
+  valueSatoshis: string | number | bigint
+  lockingBytecode: WireBytes
+  unlockingBytecode?: WireBytes
+  token?: WireToken | null
+  contract?: WireContract | null
+}
+
+export interface WizardConnectSignRequest {
+  transaction: {
+    transaction: string
+    sourceOutputs: WireSourceOutput[]
+  }
+  inputPaths?: [number, string, number][] | null
+}
+
+const seedCache = new Map<string, Uint8Array>()
+const relayKeyCache = new Map<string, Uint8Array>()
+
+const PATH_NAME_TO_CHILD: Record<string, number> = { receive: 0, change: 1, defi: 7 }
+
+let _manager: WalletConnectionManagerClass | null = null
+let _hdNodes: WizardConnectHdNodes | null = null
 let _walletIndex = 0
 let _isChipnet = false
-let _walletHash = null
+let _walletHash: string | null = null
 
 function getPrefix() {
   return _isChipnet ? 'bchtest' : 'bitcoincash'
 }
 
-export async function ensureHdNodes() {
+export async function ensureHdNodes(): Promise<WizardConnectHdNodes> {
   if (_hdNodes) return _hdNodes
 
   const mnemonic = await getMnemonic(_walletIndex).catch(() => null)
@@ -44,7 +92,7 @@ export async function ensureHdNodes() {
   const seed = seedCache.get(seedKey)
 
   const derivation = "m/44'/145'/0'"
-  const hdMaster = deriveHdPrivateNodeFromSeed(seed)
+  const hdMaster = deriveHdPrivateNodeFromSeed(seed!)
   const hdMain = deriveHdPath(hdMaster, `${derivation}/0`)
   const hdChange = deriveHdPath(hdMaster, `${derivation}/1`)
   const hdDefi = deriveHdPath(hdMaster, `${derivation}/7`)
@@ -53,13 +101,13 @@ export async function ensureHdNodes() {
   return _hdNodes
 }
 
-function getHdChainForIndex(nodes, childIndex) {
+function getHdChainForIndex(nodes: WizardConnectHdNodes, childIndex: number) {
   if (childIndex === 1) return nodes.hdChange
   if (childIndex === 7) return nodes.hdDefi
   return nodes.hdMain
 }
 
-function createAdapter(nodes) {
+function createAdapter(nodes: WizardConnectHdNodes): WalletAdapter {
   return {
     walletName: 'Paytaca',
     walletIcon: 'https://www.paytaca.com/favicon.png',
@@ -72,7 +120,7 @@ function createAdapter(nodes) {
         const uriBytes = new TextEncoder().encode(uri)
         relayKeyCache.set(cacheKey, hmacSha256(relaySecret, uriBytes))
       }
-      return relayKeyCache.get(cacheKey)
+      return relayKeyCache.get(cacheKey)!
     },
 
     getPublicKey(path, index) {
@@ -99,11 +147,11 @@ function createAdapter(nodes) {
 }
 
 /** @type {typeof import('@wizardconnect/wallet').WalletConnectionManager} */
-let WalletConnectionManager;
+let WalletConnectionManager: typeof WalletConnectionManagerClass | undefined;
 /**
  * @returns {Promise<import('@wizardconnect/wallet').WalletConnectionManager>}
  */
-export async function getManager() {
+export async function getManager(): Promise<WalletConnectionManagerClass> {
   if (_manager) return _manager
 
   // Lazy load WalletConnectionManager since it's not supported in ios 16.3 and older
@@ -118,7 +166,7 @@ export async function getManager() {
   return _manager
 }
 
-export function setWalletConfig(walletIndex, isChipnet, walletHash = null) {
+export function setWalletConfig(walletIndex: number, isChipnet: boolean, walletHash: string | null = null) {
   const walletChanged = _walletHash !== null && _walletHash !== walletHash && walletHash !== null
   
   _walletIndex = walletIndex
@@ -155,12 +203,12 @@ export function reset() {
   relayKeyCache.clear()
 }
 
-export async function connect(uri) {
+export async function connect(uri: string) {
   const manager = await getManager()
   return manager.connect(uri)
 }
 
-export function disconnect(connectionId) {
+export function disconnect(connectionId: string) {
   if (!_manager) return
   _manager.disconnect(connectionId)
 }
@@ -175,12 +223,12 @@ export function disconnectAll() {
   relayKeyCache.clear()
 }
 
-export async function sendSignResponse(connectionId, sequence, signedTxHex) {
+export async function sendSignResponse(connectionId: string, sequence: number, signedTxHex: string) {
   const manager = await getManager()
   await manager.sendSignResponse(connectionId, sequence, signedTxHex)
 }
 
-export async function sendSignError(connectionId, sequence, errorMessage) {
+export async function sendSignError(connectionId: string, sequence: number, errorMessage: string) {
   const manager = await getManager()
   await manager.sendSignError(connectionId, sequence, errorMessage)
 }
@@ -197,7 +245,7 @@ export async function sendSignError(connectionId, sequence, errorMessage) {
  * Zero-length placeholder unlockingBytecode is dropped — downstream compiler
  * logic treats an absent property as a placeholder.
  */
-function hydrateSourceOutput(so) {
+function hydrateSourceOutput(so: WireSourceOutput) {
   const hasUnlocking =
     so.unlockingBytecode !== undefined &&
     so.unlockingBytecode !== '' &&
@@ -208,21 +256,21 @@ function hydrateSourceOutput(so) {
     sequenceNumber: so.sequenceNumber,
     valueSatoshis: toBigInt(so.valueSatoshis),
     lockingBytecode: toUint8Array(so.lockingBytecode),
-    ...(hasUnlocking && { unlockingBytecode: toUint8Array(so.unlockingBytecode) }),
+    ...(hasUnlocking && { unlockingBytecode: toUint8Array(so.unlockingBytecode!) }),
     ...(so.token && { token: hydrateToken(so.token) }),
-    ...(so.contract && { contract: hydrateContract(so.contract) }),
+    ...(so.contract && { contract: hydrateContract(so.contract)! }),
   }
 }
 
-function hydrateToken(token) {
+function hydrateToken(token: WireToken) {
   return {
     category: toUint8Array(token.category),
     amount: toBigInt(token.amount),
-    ...(token.nft && { nft: hydrateNft(token.nft) }),
+    ...(token.nft && { nft: hydrateNft(token.nft) as NonNullable<NonNullable<Output['token']>['nft']> }),
   }
 }
 
-function hydrateNft(nft) {
+function hydrateNft(nft: WireNft) {
   return {
     ...(nft.capability !== undefined && { capability: nft.capability }),
     ...(nft.commitment !== undefined && { commitment: toUint8Array(nft.commitment) }),
@@ -245,7 +293,7 @@ function hydrateNft(nft) {
  * redeemScript: hex string or Uint8Array (extended JSON `<Uint8Array: 0x...>` also accepted).
  * artifact: plain object is passed through as-is.
  */
-function hydrateContract(contract) {
+function hydrateContract(contract: WireContract | null | undefined) {
   if (!contract) return undefined
   if (typeof contract !== 'object' || Array.isArray(contract)) {
     throw new Error(`hydrateContract: expected plain object, got ${Array.isArray(contract) ? 'array' : typeof contract}`)
@@ -272,7 +320,7 @@ function hydrateContract(contract) {
  * Sign a transaction request from a dApp.
  * Uses inputPaths from the request to derive exactly the keys needed for each input.
  */
-export async function signRequest(request) {
+export async function signRequest(request: WizardConnectSignRequest) {
   const nodes = await ensureHdNodes()
   const txHex = request.transaction.transaction
   const transaction = decodeTransaction(hexToBin(txHex))
@@ -287,7 +335,7 @@ export async function signRequest(request) {
   }
 
   // Derive keys directly from inputPaths — no address scanning needed
-  const inputKeyMap = new Map()
+  const inputKeyMap = new Map<number, { privateKey: Uint8Array, publicKey: Uint8Array }>()
   for (const [inputIndex, pathName, addressIndex] of request.inputPaths) {
     const childIndex = PATH_NAME_TO_CHILD[pathName]
     if (childIndex === undefined) {
@@ -299,7 +347,7 @@ export async function signRequest(request) {
     inputKeyMap.set(inputIndex, { privateKey: child.privateKey, publicKey: pubKey })
   }
 
-  function resolveKey(_lockingBytecode, inputIndex) {
+  function resolveKey(_lockingBytecode: Uint8Array, inputIndex: number) {
     return inputKeyMap.get(inputIndex) || null
   }
 
