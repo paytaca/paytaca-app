@@ -75,6 +75,15 @@ export class ReadOnlyBchWallet {
     return this._wallet.getLastAddressIndex(opts, this.network)
   }
 
+  /**
+   * Current in-memory address cursor state for this network. Discovery updates
+   * this before callers persist it into the vault.
+   * @returns {Object}
+   */
+  getNetworkState () {
+    return this._wallet.networks?.[this.network] || {}
+  }
+
   scanUtxos (opts = {}) {
     const queryParams = {}
     if (opts?.background) queryParams.background = true

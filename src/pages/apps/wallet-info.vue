@@ -461,7 +461,8 @@ export default {
               entry,
               network,
               discoveryResult,
-              getAddressSetAt: (index) => bchWallet.getAddressSetAt(index)
+              getAddressSetAt: (index) => bchWallet.getAddressSetAt(index),
+              networkState: bchWallet.getNetworkState?.()
             })
 
             if (cursorUpdate) {

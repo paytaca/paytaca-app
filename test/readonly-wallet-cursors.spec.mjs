@@ -66,6 +66,40 @@ describe('read-only cursor updates', () => {
     )
   })
 
+  it('uses the scanned wallet network state over stale vault state', () => {
+    const entry = makeEntry()
+    entry.readOnly.networks.mainnet = {}
+
+    const update = buildReadOnlyCursorUpdate({
+      entry,
+      network: 'mainnet',
+      discoveryResult: {
+        highestReceivingIndex: 1,
+        highestChangeIndex: 1
+      },
+      getAddressSetAt: addressSetAt,
+      networkState: {
+        lastUsedDepositAddressIndex: 2,
+        lastUsedChangeAddressIndex: 5,
+        lastIssuedDepositAddressIndex: 2
+      }
+    })
+
+    assert.equal(update.walletSnapshot.bch.lastAddressIndex, 2)
+    assert.equal(
+      update.walletSnapshot.bch.lastChangeAddress,
+      'bitcoincash:change-6'
+    )
+    assert.deepEqual(
+      update.indexValues.map(({ kind, value }) => [kind, value]),
+      [
+        ['lastUsedDepositAddressIndex', 2],
+        ['lastUsedChangeAddressIndex', 5],
+        ['lastIssuedDepositAddressIndex', 2]
+      ]
+    )
+  })
+
   it('does not regress an already advanced wallet cursor', () => {
     const update = buildReadOnlyCursorUpdate({
       entry: makeEntry({ lastAddressIndex: 6 }),

@@ -8,17 +8,22 @@
  * @param {'mainnet'|'chipnet'} opts.network
  * @param {Object} opts.discoveryResult - Result from discoverAddressRange()
  * @param {(index: number) => {receiving: string, change: string}} opts.getAddressSetAt
+ * @param {Object} [opts.networkState] - In-memory ReadOnlyWallet network cursors updated by discovery
  * @returns {Object|null}
  */
 export function buildReadOnlyCursorUpdate ({
   entry,
   network,
   discoveryResult,
-  getAddressSetAt
+  getAddressSetAt,
+  networkState = null
 }) {
   if (!entry || !discoveryResult) return null
 
-  const existing = entry.readOnly?.networks?.[network] || {}
+  const existing = {
+    ...(entry.readOnly?.networks?.[network] || {}),
+    ...(networkState || {})
+  }
   const indexValues = [
     {
       kind: 'lastUsedDepositAddressIndex',
