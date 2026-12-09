@@ -164,7 +164,7 @@ module.exports = defineConfig((ctx) => {
         //       dev server in capacitor will not apply this plugin
         if (cfg?.output?.path?.endsWith('src-capacitor/www')) {
           cfg?.module?.rules?.push?.({
-            test: /\.(?:js|mjs|cjs|vue)$/,
+            test: /\.(?:js|mjs|cjs|ts|vue)$/,
             enforce: 'post',
             exclude: /node_modules/,
             use: {
