@@ -1102,23 +1102,19 @@ export default {
                 if (!storedAddress) {
                   // register promo contract address
                   await contract.subscribeAddress()
-                  let updated
                   switch (type) {
                     case Promos.USERREWARDS:
-                      updated = await updateUserRewardsData(
+                      await updateUserRewardsData(
                         promoId, { contract_ct_address: derivedAddress }
                       )
                       break
                     case Promos.RFPROMO:
-                      updated = await updateRfPromoData(
+                      await updateRfPromoData(
                         promoId, { contract_ct_address: derivedAddress }
                       )
                       break
                     default:
                       break
-                  }
-                  if (updated === null) {
-                    console.warn(`[rewards] failed to register ${type} contract address`)
                   }
                 } else if (storedAddress !== derivedAddress) {
                   console.warn(
