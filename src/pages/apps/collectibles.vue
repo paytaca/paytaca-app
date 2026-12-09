@@ -271,7 +271,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 import { getBcmrBackend, CashNonFungibleToken, convertIpfsUrl } from 'src/wallet/cashtokens'
 import axios from 'axios'
 

@@ -95,7 +95,7 @@ async function withRetry (fn, { retries = 2, delayMs = 400 } = {}) {
 }
 
 export async function getWalletTokenAddress (use0thAddressIndex=false) {
-  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils.js')
+  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils')
   const addressIndex = use0thAddressIndex ? 0 : Store.getters['global/getLastAddressIndex']('bch')
   const validAddressIndex = typeof addressIndex === 'number' && addressIndex >= 0 ? addressIndex : 0
   const bchAddress = await generateReceivingAddress({

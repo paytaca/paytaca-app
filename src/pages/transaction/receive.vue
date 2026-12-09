@@ -332,7 +332,7 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType,
   findUnusedAddressIndex
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 import {
   backend as posBackend,
   parsePosDeviceData,

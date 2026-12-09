@@ -222,7 +222,7 @@ import { useKeyboardTooltip } from 'src/composables/useKeyboardTooltip'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 // import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
 // import { ConsensusCommon, vmNumberToBigInt } from '@bitauth/libauth'
 

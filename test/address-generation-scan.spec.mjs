@@ -14,7 +14,7 @@ import { register } from 'node:module'
 
 register(new URL('./address-scan-loader.mjs', import.meta.url))
 
-const { findUnusedAddressIndex } = await import('../src/utils/address-generation-utils.js')
+const { findUnusedAddressIndex } = await import('../src/utils/address-generation-utils.ts')
 
 const DERIVATION_PATH = "m/44'/145'/0'"
 const MNEMONIC = 'abandon ability able'

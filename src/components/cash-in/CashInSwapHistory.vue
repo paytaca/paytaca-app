@@ -124,7 +124,7 @@ import { getMnemonic, Wallet } from 'src/wallet'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 export default {
   name: 'CashInSwapHistory',

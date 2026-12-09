@@ -9,10 +9,11 @@
 import { hdNodeFromSeed, deriveHdNode, hdNodeToCashAddress, slpToCashAddress } from 'src/utils/bch-keys'
 import { mnemonicToSeed } from 'bip39'
 import Watchtower from 'src/lib/watchtower'
-import sha256 from 'js-sha256'
+import { sha256 } from 'js-sha256'
 import axios from 'axios'
 import { convertCashAddress } from 'src/wallet/chipnet'
 import { getMnemonic } from 'src/wallet'
+import type { WatchtowerSubscribeData, WatchtowerSubscribeResult } from 'src/types/watchtower'
 
 
 const projectId = {
@@ -26,7 +27,76 @@ const ADDRESS_DISCOVERY_TIMEOUT_MS = 15000
 const ADDRESS_DISCOVERY_RETRIES = 2
 const ADDRESS_DISCOVERY_RETRY_DELAY_MS = 500
 
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+type AddressChain = 'receiving' | 'change'
+type AddressNetwork = 'mainnet' | 'chipnet'
+
+interface AddressSet {
+  receiving: string
+  change: string
+}
+
+type AddressSetResult =
+  | { success: true, addresses: AddressSet }
+  | { success: false, error: string }
+
+interface AddressSetOptions {
+  walletIndex?: number
+  derivationPath: string
+  addressIndex: number
+  isChipnet?: boolean
+}
+
+interface AddressSetSubscriber {
+  subscribe (data: WatchtowerSubscribeData): Promise<(WatchtowerSubscribeResult & { message?: string }) | null | undefined>
+}
+
+interface AddressCandidate {
+  address: string
+  addressIndex: number
+}
+
+interface ReadOnlyAddressSource {
+  walletHashFor (network: AddressNetwork): string
+  getAddressAt (path: string, network: AddressNetwork): string
+}
+
+interface DeriveAddressBatchOptions {
+  mnemonic?: string | null
+  readOnlyWallet?: ReadOnlyAddressSource | null
+  derivationPath: string
+  chain?: AddressChain
+  startIndex?: number
+  count?: number
+  isChipnet?: boolean
+}
+
+interface AddressHistoryOptions {
+  isChipnet: boolean
+  chain: AddressChain
+  walletHash: string
+}
+
+interface FallbackToLastAddressIndexOptions {
+  mnemonic: string | null
+  readOnlyWallet: ReadOnlyAddressSource | null
+  derivationPath: string
+  chain: AddressChain
+  isChipnet: boolean
+  walletHash: string
+  minIndex: number
+}
+
+interface FindUnusedAddressIndexOptions {
+  chain?: AddressChain
+  startIndex?: number
+  walletIndex?: number
+  derivationPath?: string
+  isChipnet?: boolean
+  maxAttempts?: number
+  maxBatches?: number
+}
 
 /**
  * Computes wallet hash the same way BchWallet does
@@ -34,7 +104,7 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
  * @param {string} derivationPath 
  * @returns {string}
  */
-function computeWalletHash(mnemonic, derivationPath) {
+function computeWalletHash(mnemonic: string, derivationPath: string) {
   const mnemonicHash = sha256(mnemonic)
   const derivationPathHash = sha256(derivationPath)
   const walletHash = sha256(mnemonicHash + derivationPathHash)
@@ -61,7 +131,7 @@ async function loadReadOnlyWalletForIndex(walletIndex = 0) {
  * @param {Object} opts
  * @returns {Promise<{addressSet: {receiving: string, change: string}, walletHash: string}|null>}
  */
-async function resolveReadOnlyAddressSet({ walletIndex, addressIndex, isChipnet }) {
+async function resolveReadOnlyAddressSet({ walletIndex, addressIndex, isChipnet }: { walletIndex: number, addressIndex: number, isChipnet: boolean }) {
   const wallet = await loadReadOnlyWalletForIndex(walletIndex)
   if (!wallet) return null
 
@@ -82,7 +152,7 @@ async function resolveReadOnlyAddressSet({ walletIndex, addressIndex, isChipnet 
  * @param {boolean} opts.isChipnet - Whether to generate chipnet address
  * @returns {Promise<{success: boolean, addresses?: {receiving: string, change: string}, error?: string}>}
  */
-export async function generateAddressSetFromMnemonic(opts) {
+export async function generateAddressSetFromMnemonic(opts: AddressSetOptions): Promise<AddressSetResult> {
   const { walletIndex = 0, derivationPath, addressIndex, isChipnet = false } = opts
 
   if (!derivationPath) {
@@ -108,7 +178,7 @@ export async function generateAddressSetFromMnemonic(opts) {
       const walletHash = readOnly.walletHash
       const projId = isChipnet ? projectId.chipnet : projectId.mainnet
 
-      const watchtower = new Watchtower(isChipnet)
+      const watchtower: AddressSetSubscriber = new Watchtower(isChipnet)
       const subscriptionData = {
         addresses: addressSet,
         projectId: projId,
@@ -123,7 +193,7 @@ export async function generateAddressSetFromMnemonic(opts) {
         console.error('[generateAddressSetFromMnemonic] Watchtower subscribe threw an error:', error)
         return {
           success: false,
-          error: `Watchtower subscription error: ${error.message || 'Unknown error'}`
+          error: `Watchtower subscription error: ${(error as { message?: string }).message || 'Unknown error'}`
         }
       }
 
@@ -177,7 +247,7 @@ export async function generateAddressSetFromMnemonic(opts) {
     const walletHash = computeWalletHash(mnemonic, derivationPath)
     const projId = isChipnet ? projectId.chipnet : projectId.mainnet
 
-    const watchtower = new Watchtower(isChipnet)
+    const watchtower: AddressSetSubscriber = new Watchtower(isChipnet)
     const subscriptionData = {
       addresses: addressSet,
       projectId: projId,
@@ -192,7 +262,7 @@ export async function generateAddressSetFromMnemonic(opts) {
       console.error('[generateAddressSetFromMnemonic] Watchtower subscribe threw an error:', error)
       return {
         success: false,
-        error: `Watchtower subscription error: ${error.message || 'Unknown error'}`
+        error: `Watchtower subscription error: ${(error as { message?: string }).message || 'Unknown error'}`
       }
     }
 
@@ -212,7 +282,7 @@ export async function generateAddressSetFromMnemonic(opts) {
     console.error('Error generating and subscribing address set:', error)
     return {
       success: false,
-      error: error.message || 'Failed to generate address set'
+      error: (error as { message?: string }).message || 'Failed to generate address set'
     }
   }
 }
@@ -222,7 +292,7 @@ export async function generateAddressSetFromMnemonic(opts) {
  * @param {Object} opts - Same as generateAddressSetFromMnemonic
  * @returns {Promise<{success: boolean, addresses?: {receiving: string, change: string}, error?: string}>}
  */
-export async function generateAddressSetWithoutSubscription(opts) {
+export async function generateAddressSetWithoutSubscription(opts: AddressSetOptions): Promise<AddressSetResult> {
   const { walletIndex = 0, derivationPath, addressIndex, isChipnet = false } = opts
 
   if (!derivationPath) {
@@ -286,7 +356,7 @@ export async function generateAddressSetWithoutSubscription(opts) {
     console.error('Error generating address set:', error)
     return { 
       success: false, 
-      error: error.message || 'Failed to generate address set' 
+      error: (error as { message?: string }).message || 'Failed to generate address set' 
     }
   }
 }
@@ -296,7 +366,7 @@ export async function generateAddressSetWithoutSubscription(opts) {
  * @param {Object} opts - Same as generateAddressSetFromMnemonic
  * @returns {Promise<string|null>} Returns address if successful, null if subscription failed
  */
-export async function generateReceivingAddress(opts) {
+export async function generateReceivingAddress(opts: AddressSetOptions) {
   const result = await generateAddressSetFromMnemonic(opts)
   if (!result.success) {
     console.error('Failed to generate receiving address:', result.error)
@@ -310,7 +380,7 @@ export async function generateReceivingAddress(opts) {
  * @param {Object} opts - Same as generateAddressSetFromMnemonic
  * @returns {Promise<string|null>} Returns address if successful, null if subscription failed
  */
-export async function generateChangeAddress(opts) {
+export async function generateChangeAddress(opts: AddressSetOptions) {
   const result = await generateAddressSetFromMnemonic(opts)
   if (!result.success) {
     console.error('Failed to generate change address:', result.error)
@@ -328,7 +398,7 @@ export async function generateChangeAddress(opts) {
  * @param {boolean} isChipnet
  * @returns {string}
  */
-function toWatchtowerAddress(address, isChipnet) {
+function toWatchtowerAddress(address: string, isChipnet: boolean) {
   const networkPrefix = isChipnet ? 'bchtest' : 'bitcoincash'
   let cashAddress = String(address || '').trim()
 
@@ -339,7 +409,7 @@ function toWatchtowerAddress(address, isChipnet) {
   if (cashAddress.startsWith('simpleledger:') ||
       cashAddress.startsWith('bitcoincash:') ||
       cashAddress.startsWith('bchtest:')) {
-    cashAddress = cashAddress.split(':')[1]
+    cashAddress = cashAddress.split(':')[1]!
   }
 
   return `${networkPrefix}:${cashAddress}`
@@ -358,7 +428,7 @@ function toWatchtowerAddress(address, isChipnet) {
  * @param {boolean} opts.isChipnet
  * @returns {Promise<Array<{address: string, addressIndex: number}>>}
  */
-async function deriveAddressBatch(opts) {
+async function deriveAddressBatch(opts: DeriveAddressBatchOptions) {
   const { mnemonic, readOnlyWallet, derivationPath, chain = 'receiving', startIndex = 0, count = 1, isChipnet = false } = opts
 
   const chainPath = chain === 'change' ? '1' : '0'
@@ -366,7 +436,7 @@ async function deriveAddressBatch(opts) {
   // Read-only (xpub) wallets derive straight from the xpub
   if (readOnlyWallet) {
     const network = isChipnet ? 'chipnet' : 'mainnet'
-    const addresses = []
+    const addresses: AddressCandidate[] = []
     for (let i = 0; i < count; i++) {
       const addressIndex = startIndex + i
       addresses.push({
@@ -385,7 +455,7 @@ async function deriveAddressBatch(opts) {
   const masterHDNode = hdNodeFromSeed(seedBuffer)
   const childNode = deriveHdNode(masterHDNode, derivationPath)
 
-  const addresses = []
+  const addresses: AddressCandidate[] = []
   for (let i = 0; i < count; i++) {
     const addressIndex = startIndex + i
     let address = hdNodeToCashAddress(deriveHdNode(childNode, `${chainPath}/${addressIndex}`))
@@ -429,7 +499,7 @@ async function deriveAddressBatch(opts) {
  * @param {string} opts.walletHash
  * @returns {Promise<Map<number, boolean>>} addressIndex -> has history
  */
-async function checkAddressHistory(candidates, opts = {}) {
+async function checkAddressHistory(candidates: AddressCandidate[], opts: Partial<AddressHistoryOptions> = {}) {
   const { isChipnet = false, chain = 'receiving', walletHash } = opts
 
   if (!candidates.length) return new Map()
@@ -437,9 +507,9 @@ async function checkAddressHistory(candidates, opts = {}) {
 
   // A partial response means the backend could not check some addresses. Ask
   // again for only those entries before letting the caller fail the scan.
-  const historyByIndex = new Map()
+  const historyByIndex: Map<number, boolean> = new Map()
   let pending = candidates
-  let lastError = null
+  let lastError: unknown = null
 
   for (let attempt = 0; attempt <= ADDRESS_DISCOVERY_RETRIES; attempt++) {
     if (attempt > 0) await sleep(ADDRESS_DISCOVERY_RETRY_DELAY_MS * attempt)
@@ -471,7 +541,7 @@ async function checkAddressHistory(candidates, opts = {}) {
  * @param {string} opts.walletHash
  * @returns {Promise<Map<number, boolean>>} addressIndex -> has history
  */
-async function requestAddressHistory(candidates, { isChipnet, chain, walletHash }) {
+async function requestAddressHistory(candidates: AddressCandidate[], { isChipnet, chain, walletHash }: AddressHistoryOptions) {
   const baseUrl = isChipnet ? 'https://chipnet.watchtower.cash' : 'https://watchtower.cash'
   const addressSets = candidates.map(({ addressIndex, address }) => ({
     address_index: addressIndex,
@@ -492,7 +562,7 @@ async function requestAddressHistory(candidates, { isChipnet, chain, walletHash 
     throw new Error('Invalid response while verifying address freshness')
   }
 
-  const historyByIndex = new Map()
+  const historyByIndex: Map<number, boolean> = new Map()
   for (const result of results) {
     const detail = result?.[chain]
     if (typeof detail?.has_history === 'boolean') {
@@ -509,7 +579,7 @@ async function requestAddressHistory(candidates, { isChipnet, chain, walletHash 
  * @param {boolean} isChipnet
  * @returns {Promise<number>}
  */
-async function fetchLastAddressIndex(walletHash, isChipnet) {
+async function fetchLastAddressIndex(walletHash: string, isChipnet: boolean): Promise<number> {
   const baseUrl = isChipnet ? 'https://chipnet.watchtower.cash' : 'https://watchtower.cash'
   const response = await axios.get(
     `${baseUrl}/api/last-address-index/wallet/${walletHash}/`,
@@ -548,7 +618,7 @@ async function fetchLastAddressIndex(walletHash, isChipnet) {
  * @param {number} opts.minIndex - Never go below the index being verified
  * @returns {Promise<{address: string, addressIndex: number}>}
  */
-async function fallbackToLastAddressIndex(opts) {
+async function fallbackToLastAddressIndex(opts: FallbackToLastAddressIndexOptions) {
   const { mnemonic, readOnlyWallet, derivationPath, chain, isChipnet, walletHash, minIndex } = opts
   const lastIndex = await fetchLastAddressIndex(walletHash, isChipnet)
   const addressIndex = Math.max(lastIndex + 1, minIndex, 1)
@@ -565,9 +635,9 @@ async function fallbackToLastAddressIndex(opts) {
 
   console.warn(
     '[AddressScan] freshness unverifiable on chipnet, falling back to last-address-index + 1',
-    { chain, addressIndex, address: candidate.address }
+    { chain, addressIndex, address: candidate!.address }
   )
-  return { address: candidate.address, addressIndex }
+  return { address: candidate!.address, addressIndex }
 }
 
 /**
@@ -595,7 +665,7 @@ async function fallbackToLastAddressIndex(opts) {
  * @param {number} [opts.maxBatches]
  * @returns {Promise<{address: string, addressIndex: number}>}
  */
-export async function findUnusedAddressIndex(opts = {}) {
+export async function findUnusedAddressIndex(opts: FindUnusedAddressIndexOptions = {}) {
   const {
     chain = 'receiving',
     startIndex = 0,
@@ -620,7 +690,7 @@ export async function findUnusedAddressIndex(opts = {}) {
   if (!readOnlyWallet && !mnemonic) throw new Error('Mnemonic not found')
   const walletHash = readOnlyWallet
     ? readOnlyWallet.walletHashFor(isChipnet ? 'chipnet' : 'mainnet')
-    : computeWalletHash(mnemonic, derivationPath)
+    : computeWalletHash(mnemonic!, derivationPath)
 
   for (let batch = 0; batch < batchesLimit; batch++) {
     const candidates = await deriveAddressBatch({
@@ -633,7 +703,7 @@ export async function findUnusedAddressIndex(opts = {}) {
       isChipnet
     })
 
-    let historyByIndex
+    let historyByIndex: Map<number, boolean>
     try {
       historyByIndex = await checkAddressHistory(candidates, { isChipnet, chain, walletHash })
     } catch (error) {
@@ -683,7 +753,7 @@ export async function findUnusedAddressIndex(opts = {}) {
       }
     }
 
-    scanIndex = candidates[candidates.length - 1].addressIndex + 1
+    scanIndex = candidates[candidates.length - 1]!.addressIndex + 1
   }
 
   throw new Error(`No unused ${chain} address found within scan limit`)
@@ -694,8 +764,8 @@ export async function findUnusedAddressIndex(opts = {}) {
  * @param {string} walletType - 'bch' or 'slp'
  * @returns {string}
  */
-export function getDerivationPathForWalletType(walletType) {
-  const derivationPaths = {
+export function getDerivationPathForWalletType(walletType: string) {
+  const derivationPaths: { bch: string, slp: string, [walletType: string]: string | undefined } = {
     bch: "m/44'/145'/0'",
     slp: "m/44'/245'/0'"
   }
