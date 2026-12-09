@@ -9,6 +9,8 @@
 // depend on hook order; where a stub must only apply to some importers, it is
 // listed in SCOPED_STUBS with those importers.
 
+import { existsSync } from 'node:fs'
+
 const ROOT = new URL('../', import.meta.url)
 const SRC = new URL('src/', ROOT).href
 
@@ -101,6 +103,10 @@ const SCOPED_STUBS = {
   }
 }
 
+const withExtension = (specifier, base) => (
+  existsSync(new URL(`${specifier}.ts`, base)) ? `${specifier}.ts` : `${specifier}.js`
+)
+
 export async function resolve (specifier, context, nextResolve) {
   const parentURL = context.parentURL || ''
   const scoped = Object.hasOwn(SCOPED_STUBS, specifier) && SCOPED_STUBS[specifier]
@@ -111,14 +117,22 @@ export async function resolve (specifier, context, nextResolve) {
     return { url: STUBS[specifier], shortCircuit: true }
   }
   if (specifier.startsWith('src/')) {
-    return nextResolve(new URL(specifier + '.js', ROOT).href, context)
+    return nextResolve(new URL(withExtension(specifier, ROOT), ROOT).href, context)
   }
   if (
     specifier.startsWith('.') &&
     !specifier.endsWith('.js') &&
+    !specifier.endsWith('.ts') &&
     parentURL.startsWith(SRC)
   ) {
-    return nextResolve(`${specifier}.js`, context)
+    return nextResolve(withExtension(specifier, parentURL), context)
   }
   return nextResolve(specifier, context)
+}
+
+export async function load (url, context, nextLoad) {
+  if (url.startsWith(SRC) && url.endsWith('.ts')) {
+    return nextLoad(url, { ...context, format: 'module-typescript' })
+  }
+  return nextLoad(url, context)
 }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 
 const MOCKS = {
@@ -27,13 +28,15 @@ export async function resolve (specifier, context, nextResolve) {
   if (
     specifier.startsWith('.') &&
     !specifier.endsWith('.js') &&
+    !specifier.endsWith('.ts') &&
     context.parentURL &&
     (
       context.parentURL.includes('/capacitor-secure-storage-plugin/dist/esm/') ||
       context.parentURL.includes('/src/')
     )
   ) {
-    return nextResolve(`${specifier}.js`, context)
+    const ts = `${specifier}.ts`
+    return nextResolve(existsSync(new URL(ts, context.parentURL)) ? ts : `${specifier}.js`, context)
   }
   return nextResolve(specifier, context)
 }
@@ -52,6 +55,9 @@ export async function load (url, context, nextLoad) {
   if (url.endsWith('.js') && ESM_PATHS.some(p => url.startsWith(p))) {
     const source = await readFile(new URL(url), 'utf8')
     return { format: 'module', source, shortCircuit: true }
+  }
+  if (url.endsWith('.ts') && ESM_PATHS.some(p => url.startsWith(p))) {
+    return nextLoad(url, { ...context, format: 'module-typescript' })
   }
   return nextLoad(url, context)
 }

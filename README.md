@@ -107,8 +107,8 @@ Paytaca is a non-custodial Bitcoin Cash (BCH) wallet that gives users exclusive 
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
-- npm 8.3 or higher
+- Node.js (v22.18 or higher)
+- npm 10.9 or higher
 
 ### Setup
 
