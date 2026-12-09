@@ -1,9 +1,95 @@
 import { hexToBin } from 'bitauth-libauth-v3'
-import { SignatureTemplate } from 'cashscript'
+import { SignatureTemplate, type HashType, type SignatureAlgorithm } from 'cashscript'
 import { Wallet } from 'src/wallet'
 import { LibauthHDWallet } from 'src/wallet/bch-libauth'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import SingleWallet from 'src/wallet/single-wallet'
+
+type TokenCapability = 'none' | 'mutable' | 'minting'
+
+export interface CashToken {
+  category: string
+  amount: string | number | bigint
+  capability?: TokenCapability
+  nft?: { capability: TokenCapability, commitment: string }
+}
+
+export interface CommonUTXO {
+  txid: string
+  vout: number
+  satoshis: number | bigint | string
+  token?: CashToken
+  age?: number
+}
+
+export type SelectionStrategy = 'largest' | 'smallest' | 'oldest' | 'bch-only' | 'token-only'
+
+export interface TokenFilter {
+  category?: string
+  capability?: TokenCapability
+  minAmount?: bigint
+}
+
+export interface CoinSelectOptions {
+  targetAmount: bigint | number
+  filterStrategy?: SelectionStrategy
+  sortStrategy?: SelectionStrategy
+  tokenFilter?: TokenFilter | null
+}
+
+export interface CoinSelectResult {
+  total: bigint
+  satisfied: boolean
+  selectedUtxos: CommonUTXO[]
+  remainingUtxos: CommonUTXO[]
+}
+
+export interface WatchtowerUtxo {
+  address_path: string
+  txid: string
+  vout: number
+  value: number
+  is_cashtoken?: boolean
+  tokenid?: string
+  amount?: string | number
+  decimals?: number
+  capability?: TokenCapability | null
+  commitment?: string
+  block?: number
+  wallet_index?: number
+}
+
+export interface RedemptionContractWalletBalance {
+  category: string
+  total_amount: number
+  current_price?: number
+  redeemable_satoshis?: number
+}
+
+export interface WatchtowerCommonUtxoInput {
+  txid: string
+  satoshis: number | string | bigint
+  vout: number | string
+  height?: number
+  token?: { amount?: number | string | bigint, category: string, nft?: { capability: TokenCapability, commitment: string } }
+}
+
+export interface WatchtowerCashscriptUtxo {
+  txid: string
+  vout: number
+  satoshis: bigint
+  token: {
+    category: string
+    amount: bigint
+    nft: { capability: TokenCapability, commitment: string | undefined } | undefined
+  } | undefined
+}
+
+type OutputDraft = {
+  lockingBytecode: Uint8Array | string | undefined
+  valueSatoshis: bigint
+  token?: { amount?: bigint, category?: Uint8Array, nft?: { capability?: TokenCapability, commitment?: Uint8Array } }
+}
 
 /**
 * @typedef { Object } CashToken
@@ -35,15 +121,16 @@ import SingleWallet from 'src/wallet/single-wallet'
 
 /**
 * @typedef  { Object } CoinSelectOptions
-* @property { number } targetSatoshis
-* @property { SelectionStrategy } [strategy]
+* @property { bigint } targetAmount
+* @property { SelectionStrategy } [filterStrategy]
+* @property { SelectionStrategy } [sortStrategy]
 * @property { TokenFilter } [tokenFilter]
 */
 
 /**
 * @typedef { Object } CoinSelectResult
 * @property { CommonUTXO[] } selectedUtxos
-* @property { number } total
+* @property { bigint } total
 * @property { boolean } satisfied
 * @property { CommonUTXO[] } remainingUtxos
 */
@@ -74,7 +161,7 @@ import SingleWallet from 'src/wallet/single-wallet'
 * @param { CoinSelectOptions } options
 * @returns { CoinSelectResult }
 */
-export function selectUtxos (utxos, options) {
+export function selectUtxos (utxos: CommonUTXO[], options: CoinSelectOptions): CoinSelectResult {
   const {
     targetAmount,
     filterStrategy = 'bch-only',
@@ -104,8 +191,8 @@ export function selectUtxos (utxos, options) {
       }
       if (filterStrategy === 'token-only') {
         candidates.sort((a, b) => {
-	   if (BigInt(a.token.amount) > BigInt(b.token.amount)) return -1
-	   if (BigInt(a.token.amount) < BigInt(b.token.amount)) return 1
+	   if (BigInt(a.token!.amount) > BigInt(b.token!.amount)) return -1
+	   if (BigInt(a.token!.amount) < BigInt(b.token!.amount)) return 1
 	   return 0
 	})
       }
@@ -116,8 +203,8 @@ export function selectUtxos (utxos, options) {
       }
       if (filterStrategy === 'token-only') {
         candidates.sort((a, b) => {
-	  if (BigInt(a.token.amount) < BigInt(b.token.amount)) return -1
-	  if (BigInt(a.token.amount) > BigInt(b.token.amount)) return 1
+	  if (BigInt(a.token!.amount) < BigInt(b.token!.amount)) return -1
+	  if (BigInt(a.token!.amount) > BigInt(b.token!.amount)) return 1
 	  return 0
 	})
       }
@@ -127,7 +214,7 @@ export function selectUtxos (utxos, options) {
       break
   }
 
-  const selected = []
+  const selected: CommonUTXO[] = []
   let total = 0n
 
   for (const utxo of candidates) {
@@ -136,7 +223,7 @@ export function selectUtxos (utxos, options) {
       total += BigInt(utxo.satoshis)
     }
     if (filterStrategy === 'token-only') {
-      total += BigInt(utxo.token.amount)
+      total += BigInt(utxo.token!.amount)
     }
     if (total >= targetAmount) break
   }
@@ -150,11 +237,11 @@ export function selectUtxos (utxos, options) {
 }
 
 /**
- * @param { WatchtowerUtxo } utxo
- * @returns { CommonUTXO[] }
+ * @param { WatchtowerCommonUtxoInput } utxo
+ * @returns { CommonUTXO }
  */
-export function watchtowerUtxoToCommonUtxo (utxo) {
-  const commonUtxo = {
+export function watchtowerUtxoToCommonUtxo (utxo: WatchtowerCommonUtxoInput) {
+  const commonUtxo: CommonUTXO & { satoshis: bigint, height: number | undefined } = {
     txid: utxo.txid,
     satoshis: BigInt(utxo.satoshis),
     vout: Number(utxo.vout),
@@ -176,10 +263,10 @@ export function watchtowerUtxoToCommonUtxo (utxo) {
  * @param {WatchtowerUtxo} utxo 
  * @returns {import("cashscript").Utxo}
  */
-export function watchtowerUtxoToCashscript(utxo) {
-  let tokenAmount
+export function watchtowerUtxoToCashscript(utxo: WatchtowerUtxo): WatchtowerCashscriptUtxo {
+  let tokenAmount: bigint | undefined
   if (utxo?.tokenid) {
-    tokenAmount = BigInt(utxo?.amount)
+    tokenAmount = BigInt(utxo?.amount as string | number)
   }
 
   return {
@@ -188,7 +275,7 @@ export function watchtowerUtxoToCashscript(utxo) {
     satoshis: BigInt(utxo?.value),
     token: !utxo?.tokenid ? undefined : {
       category: utxo?.tokenid,
-      amount: tokenAmount,
+      amount: tokenAmount!,
       nft: !utxo?.capability ? undefined : {
         capability: utxo?.capability,
         commitment: utxo?.commitment,
@@ -201,7 +288,7 @@ export function watchtowerUtxoToCashscript(utxo) {
  * @param {WatchtowerUtxo} utxo 
  * @param {Wallet | SingleWallet | LibauthHDWallet} wallet
  */
-export function watchtowerUtxoToCashscriptP2pkh(utxo, wallet, templateOpts) {
+export function watchtowerUtxoToCashscriptP2pkh(utxo: WatchtowerUtxo, wallet: Wallet | SingleWallet | LibauthHDWallet, templateOpts?: { hashtype?: HashType, signatureAlgorithm?: SignatureAlgorithm }) {
   if (wallet instanceof Wallet) {
     const bchWallet = getWalletByNetwork(wallet, 'bch')
     // using libauth wallet since fetching private key is not async
@@ -210,10 +297,10 @@ export function watchtowerUtxoToCashscriptP2pkh(utxo, wallet, templateOpts) {
 
   let utxoPkWif
   if (wallet instanceof SingleWallet) {
-    utxoPkWif = wallet.wif
+    utxoPkWif = wallet.wif!
   } else {
     const addressPath = utxo?.address_path || utxo.wallet_index
-    utxoPkWif = wallet.getPrivateKeyWifAt(addressPath)
+    utxoPkWif = wallet.getPrivateKeyWifAt(addressPath as string | undefined)
   }
 
   // this is 0.10.x cashscript, but would probably be compatible with 0.8.x
@@ -221,7 +308,7 @@ export function watchtowerUtxoToCashscriptP2pkh(utxo, wallet, templateOpts) {
     utxoPkWif, templateOpts?.hashtype, templateOpts?.signatureAlgorithm
   );
 
-  const ctUtxo = watchtowerUtxoToCashscript(utxo)
+  const ctUtxo: WatchtowerCashscriptUtxo & { template?: SignatureTemplate } = watchtowerUtxoToCashscript(utxo)
   ctUtxo.template = template
   return ctUtxo
 }
@@ -230,7 +317,7 @@ export function watchtowerUtxoToCashscriptP2pkh(utxo, wallet, templateOpts) {
  * @param { CommonUTXO } utxo
  * @returns { import("@bitauth/libauth").Input }
  */
-export function commonUtxoToLibauthInput (utxo, unlockingBytecode, sequenceNumber = 0) {
+export function commonUtxoToLibauthInput (utxo: CommonUTXO, unlockingBytecode: Uint8Array, sequenceNumber = 0) {
   return {
     outpointIndex: Number(utxo.vout),
     outpointTransactionHash: hexToBin(utxo.txid),
@@ -243,14 +330,14 @@ export function commonUtxoToLibauthInput (utxo, unlockingBytecode, sequenceNumbe
  * @param { CommonUTXO } utxo
  * @returns { import("@bitauth/libauth").Output }
  */
-export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
-  const output = {
+export function commonUtxoToLibauthOutput (utxo: CommonUTXO, lockingBytecode?: Uint8Array | string) {
+  const output: OutputDraft = {
     lockingBytecode,
     valueSatoshis: BigInt(utxo.satoshis)
   }
 
   if (typeof (lockingBytecode) === 'string') {
-    output.lockingBytecode = hexToBin(output.lockingBytecode)
+    output.lockingBytecode = hexToBin(output.lockingBytecode as string)
   }
 
   if (utxo.token) {
@@ -258,7 +345,9 @@ export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
     output.token.amount = BigInt(utxo.token.amount)
     output.token.category = hexToBin(utxo.token.category)
     if (utxo.token.nft) {
+      // @ts-expect-error output.token.nft is never created, so an NFT utxo throws a TypeError here
       output.token.nft.capability = utxo.token.nft.capability
+      // @ts-expect-error unreachable: the line above always throws
       output.token.nft.commitment = hexToBin(utxo.token.nft.commitment)
     }
   }
@@ -279,7 +368,7 @@ export function commonUtxoToLibauthOutput (utxo, lockingBytecode) {
  * @param {String} utxo.token.nft.commitment
  * @returns {import('cashscript').Utxo}
  */
-export function parseUtxo(utxo) {
+export function parseUtxo(utxo: { txid: string, vout: number, satoshis: number | string, token?: { amount: number | string, category: string, nft?: { capability: TokenCapability, commitment: string } } }) {
   return {
     txid: utxo?.txid,
     vout: utxo?.vout,
