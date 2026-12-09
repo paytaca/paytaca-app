@@ -57,7 +57,7 @@ export async function getAddress0_0PublicKey(walletIndex = 0) {
  * @param {string[]} walletHashes - Array of wallet hashes to get pubkeys for
  * @returns {Promise<string[]>} - Array of 66-char hex compressed public keys
  */
-export async function getRecipientPubkeysFromWalletHashes(walletHashes) {
+export async function getRecipientPubkeysFromWalletHashes(walletHashes: string[]): Promise<string[]> {
   if (!Array.isArray(walletHashes) || walletHashes.length === 0) {
     return []
   }
@@ -65,7 +65,7 @@ export async function getRecipientPubkeysFromWalletHashes(walletHashes) {
   // For now, we need to find wallet indices from hashes
   // This might need to be enhanced based on how wallet hashes map to indices
   // For P2P chat, the wallet hashes should correspond to the sender and receiver
-  const pubkeys = []
+  const pubkeys: string[] = []
   
   // Note: This function might need wallet hash to index mapping
   // For now, we'll handle this in the calling code where we have more context
@@ -78,7 +78,7 @@ export async function getRecipientPubkeysFromWalletHashes(walletHashes) {
  * @param {string} walletHash - Wallet hash
  * @returns {Promise<{privkey: string, pubkey: string}>}
  */
-export async function getEncryptionKeypairFromWalletHash(walletHash) {
+export async function getEncryptionKeypairFromWalletHash(walletHash: string) {
   // For now, assume current wallet - this might need enhancement
   // to map wallet hashes to indices
   const walletIndex = 0 // TODO: Map wallet hash to index
@@ -90,7 +90,7 @@ export async function getEncryptionKeypairFromWalletHash(walletHash) {
  * @param {string} privkey - 64-char hex private key
  * @returns {string} - 66-char hex compressed public key
  */
-function privToPub(priv) {
+function privToPub(priv: string) {
   const privBytes = hexToBytes(priv)
   const pub = secp256k1.getPublicKey(privBytes)
   const pubHex = bytesToHex(pub)
@@ -102,7 +102,7 @@ function privToPub(priv) {
  * @param {string} data - Data to hash (hex string or UTF-8 string)
  * @returns {string} - 64-char hex hash
  */
-function sha256(data) {
+function sha256(data: string) {
   // If data is hex string, convert to buffer
   const bytes = /^[0-9a-f]{64}$/i.test(data) ? Buffer.from(data, 'hex') : Buffer.from(data, 'utf8')
   return bytesToHex(sha256Hash(bytes))
