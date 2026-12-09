@@ -26,6 +26,20 @@ const DB_STORE = 'keys'
 const DB_KEY_ID = 'aes-gcm-256'
 const DECRYPT_ERROR = 'SECURE_STORAGE_DECRYPT_FAILED'
 
+interface LegacyEntry {
+  key: string
+  raw: string | null
+}
+
+interface PreflightResult {
+  status: string
+  platform: string
+  total: number
+  encrypted: number
+  plaintext: number
+  unreadable: Array<{ key: string, reason: string }>
+}
+
 // On web/BEX the patched plugin keeps using localStorage (`cap_sec_*`) as the
 // live secure storage backend, so the legacy->native migration must not run
 // there and its data must not be treated as disposable.
@@ -38,7 +52,7 @@ export function isWebPlatform (platform = Capacitor.getPlatform()) {
 }
 
 function listLegacyEntries () {
-  const entries = []
+  const entries: LegacyEntry[] = []
   for (let i = 0; i < localStorage.length; i++) {
     const full = localStorage.key(i)
     if (!full || !full.startsWith(LEGACY_PREFIX)) continue
@@ -47,7 +61,7 @@ function listLegacyEntries () {
   return entries
 }
 
-function base64ToBytes (base64) {
+function base64ToBytes (base64: string) {
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
@@ -55,7 +69,7 @@ function base64ToBytes (base64) {
 }
 
 function openKeysDb () {
-  return new Promise((resolve, reject) => {
+  return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1)
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(DB_STORE)) {
@@ -67,8 +81,8 @@ function openKeysDb () {
   })
 }
 
-function idbGet (db, id) {
-  return new Promise((resolve, reject) => {
+function idbGet (db: IDBDatabase, id: string) {
+  return new Promise<CryptoKey | undefined>((resolve, reject) => {
     const request = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(id)
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -82,7 +96,7 @@ async function loadLegacyAesKey () {
   return key || null
 }
 
-async function decryptLegacyValue (raw, aesKey) {
+async function decryptLegacyValue (raw: string, aesKey: CryptoKey | null) {
   if (!raw.startsWith(ENC_PREFIX)) return atob(raw) // pre-encryption base64 value
   if (!aesKey) throw new Error(SECURE_STORAGE_KEY_MISSING)
   const bytes = base64ToBytes(raw.slice(ENC_PREFIX.length))
@@ -100,7 +114,7 @@ async function decryptLegacyValue (raw, aesKey) {
 // verified in the native keystore they remain a trivially-decodable,
 // XSS-readable copy of mnemonics. Scrub them. Encrypted legacy copies are kept
 // for downgrade safety.
-function scrubPlaintextLegacyEntries (entries) {
+function scrubPlaintextLegacyEntries (entries: LegacyEntry[]) {
   let scrubbed = 0
   for (const { key, raw } of entries) {
     if (!raw || raw.startsWith(ENC_PREFIX)) continue
@@ -114,7 +128,7 @@ function scrubPlaintextLegacyEntries (entries) {
   return scrubbed
 }
 
-async function nativeGet (key) {
+async function nativeGet (key: string) {
   try {
     const result = await SecureStoragePlugin.get({ key })
     return result && result.value !== undefined ? result.value : null
@@ -160,14 +174,14 @@ export const PREFLIGHT_STATUS = {
  * @param {string} platform - Override for tests
  * @returns {Promise<{status: string, platform: string, total: number, encrypted: number, plaintext: number, unreadable: Array<{key: string, reason: string}>}>}
  */
-export async function preflightSecureStorage (platform = Capacitor.getPlatform()) {
+export async function preflightSecureStorage (platform = Capacitor.getPlatform()): Promise<PreflightResult> {
   if (!isWebPlatform(platform)) {
     return { status: PREFLIGHT_STATUS.SKIPPED, platform, total: 0, encrypted: 0, plaintext: 0, unreadable: [] }
   }
 
   const entries = listLegacyEntries()
   const encryptedEntries = entries.filter(({ raw }) => raw && raw.startsWith(ENC_PREFIX))
-  const result = {
+  const result: PreflightResult = {
     status: PREFLIGHT_STATUS.OK,
     platform,
     total: entries.length,
@@ -178,7 +192,7 @@ export async function preflightSecureStorage (platform = Capacitor.getPlatform()
 
   if (encryptedEntries.length === 0) return result
 
-  let aesKey = null
+  let aesKey: CryptoKey | null = null
   if (await legacyAesKeyExists()) {
     try {
       aesKey = await loadLegacyAesKey()
@@ -189,9 +203,9 @@ export async function preflightSecureStorage (platform = Capacitor.getPlatform()
 
   for (const { key, raw } of encryptedEntries) {
     try {
-      await decryptLegacyValue(raw, aesKey)
+      await decryptLegacyValue(raw!, aesKey)
     } catch (err) {
-      result.unreadable.push({ key, reason: err?.message || 'unknown' })
+      result.unreadable.push({ key, reason: (err as { message?: string } | null | undefined)?.message || 'unknown' })
     }
   }
 
@@ -215,7 +229,7 @@ export async function migrateSecureStorageToNative () {
       return { migrated: 0, skipped: 0, failed: 0, reason: 'no-legacy-data' }
     }
 
-    let aesKey = null
+    let aesKey: CryptoKey | null = null
     try {
       aesKey = await loadLegacyAesKey()
     } catch (err) {
@@ -235,7 +249,7 @@ export async function migrateSecureStorageToNative () {
         continue
       }
 
-      let plaintext
+      let plaintext: string
       try {
         plaintext = await decryptLegacyValue(raw, aesKey)
       } catch (err) {
