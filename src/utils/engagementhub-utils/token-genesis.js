@@ -1,6 +1,6 @@
 import { binToHex } from '@bitauth/libauth'
 import { ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from 'cashscript'
-import { pubkeyToAddress, toTokenAddress } from '../crypto.js'
+import { pubkeyToAddress, toTokenAddress } from '../crypto'
 
 const FEE_PER_BYTE = 1n
 // outpoint, sequence and an unlocking script of a 65-byte Schnorr signature and a 33-byte public key

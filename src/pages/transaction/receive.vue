@@ -341,7 +341,7 @@ import {
   nextPosPaymentIndex,
   fetchLastPosPaymentIndex
 } from 'src/wallet/pos'
-import { toTokenAddress } from 'src/utils/crypto.js'
+import { toTokenAddress } from 'src/utils/crypto'
 
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
 

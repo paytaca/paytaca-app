@@ -15,14 +15,28 @@ import {
   encodeBase58Address,
   hashTransaction,
   decodePrivateKeyWif,
-  secp256k1
+  secp256k1,
+  type CashAddressNetworkPrefix,
 } from "@bitauth/libauth"
+import type { AxiosInstance } from 'axios'
 
-export function sha256(data='', encoding='utf8') {
-  return bytesToHex(sha256Hash(Buffer.from(data, encoding)))
+interface DexBroadcastWallet {
+  watchtower: { BCH: { _api: AxiosInstance } }
 }
 
-export function aes256Decrypt(key, encrypted) {
+interface BroadcastError {
+  message?: string
+  response?: { status: number, data?: { error?: string, result?: string } }
+}
+
+type Base58EncodableType = Parameters<typeof encodeBase58Address>[0]
+type NetworkPrefix = `${CashAddressNetworkPrefix}`
+
+export function sha256(data: string | Uint8Array = '', encoding: BufferEncoding = 'utf8') {
+  return bytesToHex(sha256Hash(Buffer.from(data as string, encoding)))
+}
+
+export function aes256Decrypt(key: string, encrypted: string) {
   if (typeof key !== 'string' || !key) {
     throw new TypeError('Provided "key" must be a non-empty string')
   }
@@ -41,15 +55,15 @@ export function aes256Decrypt(key, encrypted) {
 /**
  * @param {String} transaction 
  */
-export function getTxid(transaction) {
+export function getTxid(transaction: string) {
   return hashTransaction(hexToBin(transaction))
 }
 
-export async function broadcastDexTransaction(bchWallet, txHex) {
+export async function broadcastDexTransaction(bchWallet: DexBroadcastWallet, txHex: string) {
   const txid = getTxid(txHex)
   const unknown = () => new Error(`Broadcast status unknown. Check transaction ${txid} before retrying.`)
   const api = bchWallet.watchtower.BCH._api
-  const alreadyKnown = message => /\btxn-already-in-mempool\b/i.test(String(message))
+  const alreadyKnown = (message: unknown) => /\btxn-already-in-mempool\b/i.test(String(message))
   async function confirmKnownTransaction() {
     const status = await api.get('transactions/' + txid + '/', { timeout: 10000 }).catch(() => null)
     if (status?.data?.valid !== true || status.data.details?.txid !== txid) throw unknown()
@@ -58,7 +72,8 @@ export async function broadcastDexTransaction(bchWallet, txHex) {
   let response
   try {
     response = await api.post('broadcast/', { transaction: txHex }, { timeout: 120000 })
-  } catch (error) {
+  } catch (caught) {
+    const error = caught as BroadcastError
     const message = error.response?.data?.error || error.response?.data?.result || error.message
     if (alreadyKnown(message)) return confirmKnownTransaction()
     if (!error.response || error.response.status >= 500) throw unknown()
@@ -74,8 +89,9 @@ export async function broadcastDexTransaction(bchWallet, txHex) {
   return { ...response, data: { ...data, success: true, txid } }
 }
 
-export function wifToPubkey(wif) {
+export function wifToPubkey(wif: string) {
   const privkey = decodePrivateKeyWif(wif)
+  if (typeof privkey === 'string') throw new Error(privkey)
   const compressed = secp256k1.derivePublicKeyCompressed(privkey.privateKey)
   if (typeof compressed !== 'string') return binToHex(compressed)
   const uncompressed = secp256k1.derivePublicKeyUncompressed(privkey.privateKey)
@@ -95,7 +111,7 @@ export function toLegacyAddress(address='') {
 
   const legacyAddress = lockingBytecodeToBase58Address(lockingBytecode.bytecode)
   if (typeof legacyAddress !== 'string') {
-    return encodeBase58Address(legacyAddress.type, legacyAddress.payload)
+    return encodeBase58Address(legacyAddress.type as unknown as Base58EncodableType, legacyAddress.payload)
   }
   return legacyAddress
 }
@@ -129,14 +145,15 @@ export function pkHashToLegacyAddress(pkhash='') {
   return legacyAddress;
 }
 
-export function pubkeyToAddress(pubkey, chipnet=false) {
+export function pubkeyToAddress(pubkey: string, chipnet=false) {
   const pkhash = pubkeyToPkHash(pubkey)
   return pkhashToCashAddress(pkhash, chipnet)
 }
 
-export function pkhashToCashAddress(pkhash, chipnet=false) {
+export function pkhashToCashAddress(pkhash: string, chipnet=false) {
   const legacyAddress = pkHashToLegacyAddress(pkhash)
   const decodedLegacyAddress = decodeBase58Address(legacyAddress)
+  if (typeof decodedLegacyAddress === 'string') throw new Error(decodedLegacyAddress)
   const prefix = chipnet ? 'bchtest' : 'bitcoincash'
   return encodeCashAddress(prefix, 'p2pkh', decodedLegacyAddress.payload)
 }
@@ -151,9 +168,9 @@ export function toTokenAddress(address ='') {
     case (CashAddressType.p2shWithTokens):
       return address
     case (CashAddressType.p2pkh):
-      return encodeCashAddress(decodedAddress.prefix, CashAddressType.p2pkhWithTokens, payload)
+      return encodeCashAddress(decodedAddress.prefix as NetworkPrefix, CashAddressType.p2pkhWithTokens, payload)
     case (CashAddressType.p2sh):
-      return encodeCashAddress(decodedAddress.prefix, CashAddressType.p2shWithTokens, payload)
+      return encodeCashAddress(decodedAddress.prefix as NetworkPrefix, CashAddressType.p2shWithTokens, payload)
   }
 }
 
