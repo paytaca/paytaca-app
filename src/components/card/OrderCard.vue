@@ -125,7 +125,7 @@
 
       <div class="full-width" style="max-width: 400px;">
         <div
-          v-for="(step, index) in steps"
+          v-for="step in steps"
           :key="step.key"
           class="row items-center q-mb-sm q-py-sm q-px-md br-10"
           :class="step.status === 'done' ? ($q.dark.isActive ? 'bg-positive-dark' : 'bg-positive-light') : step.status === 'active' ? ($q.dark.isActive ? 'bg-primary-dark' : 'bg-primary-light') : ''"

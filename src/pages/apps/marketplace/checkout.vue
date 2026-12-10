@@ -86,13 +86,13 @@
               :options="deliveryOptions"
               @update:modelValue="() => findRider({ displayDialog: true })"
             >
-              <template v-slot:store_pickup="ctx">
+              <template v-slot:store_pickup>
                 <div>
                   <q-icon name="storefront" size="md"/>
                   <div class="text-caption">Store pickup</div>
                 </div>
               </template>
-              <template v-slot:local_delivery="ctx">
+              <template v-slot:local_delivery>
                 <div>
                   <q-icon name="delivery_dining" size="md"/>
                   <div class="text-caption">Local Delivery</div>

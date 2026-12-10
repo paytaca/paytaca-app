@@ -92,7 +92,7 @@
         <!-- Profile view grouped by currency -->
         <div v-if="type === 'Profile' && groupedPaymentMethods.length > 0">
           <q-card
-            v-for="(group, gi) in groupedPaymentMethods"
+            v-for="group in groupedPaymentMethods"
             :key="group.currency"
             class="q-mb-md group-card"
             flat

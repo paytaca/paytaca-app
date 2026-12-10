@@ -76,7 +76,7 @@
 							:transition-duration="600"
 							class="asset-list-transition"
 			       		>
-			      	    <template #item="{element: asset, index}"> 
+			      	    <template #item="{element: asset}"> 
 			      	    	<q-slide-item ref="slideRefs" @right="onSwipeRight(asset, $event)" right-color="grey" class="q-my-sm">
 			      	    		<template v-slot:right>
 			      	    			<div class="row items-center q-px-md">

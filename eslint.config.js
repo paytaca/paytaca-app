@@ -79,7 +79,7 @@ export default [
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'error',
-      'vue/no-unused-vars': 'warn',
+      'vue/no-unused-vars': 'error',
       'vue/no-reserved-keys': 'warn',
       'vue/no-undef-components': ['error', {
         ignorePatterns: [
