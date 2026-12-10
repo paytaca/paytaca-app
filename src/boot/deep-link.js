@@ -37,8 +37,7 @@ export default boot(({ router, /* store */ }) => {
       router.push({
         name: 'app-wallet-connect',
         query: {
-          uri: String(url),
-          openCallRequest: true
+          uri: String(url)
         }
       })
     } else if(extractWifFromUrl(String(url))) {
