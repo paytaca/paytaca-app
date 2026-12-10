@@ -58,8 +58,8 @@ const props = defineProps({
 const seedPhrase = computed(() => props.mnemonic.trim().split(' '))
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
-let shuffledSeedphrase = ref([])
-let rearrangedSeedphrase = ref([])
+const shuffledSeedphrase = ref([])
+const rearrangedSeedphrase = ref([])
 
 function reset () {
   shuffledSeedphrase.value = props.mnemonic.trim().split(' ')

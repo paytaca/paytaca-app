@@ -120,8 +120,8 @@ export default {
         })
     },
     async verifyTransaction (tx, orderId) {
-      let action = tx.action.toLowerCase()
-      let url = `/ramp-p2p/order/${orderId}/verify-${action}/`
+      const action = tx.action.toLowerCase()
+      const url = `/ramp-p2p/order/${orderId}/verify-${action}/`
       const body = { txid: tx?.txid }
       console.log('url', url)
       console.log('body', body)

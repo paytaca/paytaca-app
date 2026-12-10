@@ -453,7 +453,7 @@ export default {
             
             // Check if asset already exists in store
             const existingAssets = vm.$store.getters['assets/getAssets']
-            let asset = existingAssets.find(a => a?.id === assetId)
+            const asset = existingAssets.find(a => a?.id === assetId)
             
             if (asset && asset.logo && asset.symbol && asset.decimals !== undefined) {
               // Use existing asset from store

@@ -97,7 +97,7 @@ class TapToPay {
             tokenAddress = toTokenAddress(this.getContract().address)
         }
 
-        let params = {
+        const params = {
             is_cashtoken_nft: true
         }
 

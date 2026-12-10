@@ -78,6 +78,7 @@ export default [
       'array-callback-return': ['error', { allowImplicit: true }],
       'no-useless-catch': 'error',
       'no-var': 'error',
+      'prefer-const': ['error', { destructuring: 'all' }],
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
@@ -135,6 +136,19 @@ export default [
     ],
     rules: {
       'no-var': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/components/ramp/fiat/dialogs/FilterSelectionDialog.vue',
+      'src/pages/apps/exchange/peer_to_peer/order-form.vue',
+      'src/services/card/contract/tap-to-pay.js',
+      'src/wallet/cauldron/transact.js',
+      'src/wallet/payment-uri.js',
+    ],
+    rules: {
+      'prefer-const': ['warn', { destructuring: 'all' }]
     }
   },
 

@@ -358,7 +358,7 @@ function deleteMerchant(merchantData) {
     })
     .catch(error => {
       if (error?.response?.status === 403) reLogin()
-      let errorMsg = error?.response?.data?.detail ||
+      const errorMsg = error?.response?.data?.detail ||
         error?.response?.data?.[0]
 
       dialog.update({

@@ -284,7 +284,7 @@ function getTokenDisplayAmount(token) {
   const asset = allAssets.value.find(a => a.id === assetId)
   
   let displayAmount = token.amount
-  let symbol = asset ? asset.symbol : truncateCategory(token.category)
+  const symbol = asset ? asset.symbol : truncateCategory(token.category)
   
   if (asset && asset.decimals !== undefined) {
     displayAmount = (Number(token.amount) / (10 ** asset.decimals)).toLocaleString(undefined, {

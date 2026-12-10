@@ -33,7 +33,7 @@ function loadGlyphPlugin() {
     },
   
     createIcon: function () {
-      let div = document.createElement('div'),
+      const div = document.createElement('div'),
         options = this.options;
   
       if (options.glyph) {
@@ -46,8 +46,8 @@ function loadGlyphPlugin() {
   
     _createGlyph: function() {
       let glyphClass,
-          textContent,
-          options = this.options;
+          textContent;
+      const options = this.options;
   
       if (!options.prefix) {
         glyphClass = '';
@@ -61,7 +61,7 @@ function loadGlyphPlugin() {
         glyphClass = options.prefix + "-" + options.glyph;
       }
   
-      let span = L.DomUtil.create('span', options.prefix + ' ' + glyphClass);
+      const span = L.DomUtil.create('span', options.prefix + ' ' + glyphClass);
       span.style.fontSize = options.glyphSize;
       span.style.color = options.glyphColor;
       span.style.width = options.iconSize[0] + 'px';
@@ -84,16 +84,16 @@ function loadGlyphPlugin() {
         return L.Icon.prototype._setIconStyles.call(this, div, name);
       }
   
-      let options = this.options,
-          size = L.point(options['iconSize']),
-          anchor = L.point(options.iconAnchor);
+      const options = this.options,
+          size = L.point(options['iconSize']);
+      let anchor = L.point(options.iconAnchor);
   
       if (!anchor && size) {
         anchor = size.divideBy(2, true);
       }
   
       div.className = 'leaflet-marker-icon leaflet-glyph-icon ' + name;
-      let src = this._getIconUrl('icon');
+      const src = this._getIconUrl('icon');
       if (src) {
         div.style.backgroundImage = "url('" + src + "')";
       }

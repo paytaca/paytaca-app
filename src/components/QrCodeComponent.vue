@@ -33,7 +33,7 @@
 </template>
 
 <script>
-let QRCode = require("qrcode-svg")
+const QRCode = require("qrcode-svg")
 
 export default {
   props: {

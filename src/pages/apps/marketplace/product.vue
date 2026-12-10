@@ -543,7 +543,7 @@ async function rateProduct() {
   })
 }
 
-let stockUpdateInterval = ref()
+const stockUpdateInterval = ref()
 function startStockAutoUpdate() {
   clearInterval(stockUpdateInterval.value)
   stockUpdateInterval.value = setInterval(() => {

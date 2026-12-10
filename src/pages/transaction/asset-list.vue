@@ -461,7 +461,7 @@ export default {
     			}))
     			
     		// Combine all assets and save to backend
-    		let allFavoritesData = [...favoritesWithOrder, ...nonFavoritesData]
+    		const allFavoritesData = [...favoritesWithOrder, ...nonFavoritesData]
     		
 		// Preserve hidden favorites that aren't in the current view
 		// Assign them sequential orders after visible favorites to avoid conflicts

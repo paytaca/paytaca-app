@@ -1811,7 +1811,7 @@ export default {
         return ''
       }
 
-      let balance = Number(asset.balance || 0)
+      const balance = Number(asset.balance || 0)
       const computedBalance = balance * Number(assetPrice)
       this.computeWalletYield()
 

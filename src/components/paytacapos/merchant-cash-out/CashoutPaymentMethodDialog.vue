@@ -407,7 +407,7 @@ export default {
         payment_type_id: vm.paymentMethod?.payment_type.id,
       }
 
-      let value = []
+      const value = []
       for (const field in this.paymentMethod?.fields) {
         if (this.paymentMethod?.fields[field].value) {
           value.push({

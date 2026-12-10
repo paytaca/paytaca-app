@@ -761,7 +761,7 @@ export default {
 			console.error('[Eload] Failed to load wallet:', e)
 		}
 
-		let result = await eloadServiceAPI.fetchService()
+		const result = await eloadServiceAPI.fetchService()
 
 		if (result.success) {			
 			vm.services = result.data
@@ -1349,13 +1349,13 @@ export default {
 			}
 
 			this.loading = true
-			let data = {
+			const data = {
 				service,
 				limit: 10,
 				page: 1
 			}
 
-			let result = await eloadServiceAPI.fetchServiceGroup(data)			
+			const result = await eloadServiceAPI.fetchServiceGroup(data)			
 			if (result.success) {				
 				this.serviceGroups = result.data.service_group
 				this.paginationSettings.serviceGroup.totalPages = result.data.total_pages
@@ -1378,13 +1378,13 @@ export default {
 			}			
 			const setting = vm.paginationSettings.category
 			
-			let data = {
+			const data = {
 				serviceGroup: this.filters.serviceGroup,
 				limit: setting.limit,
 				page: setting.page
 			}
 
-			let result = await eloadServiceAPI.fetchCategory(data)
+			const result = await eloadServiceAPI.fetchCategory(data)
 
 			if (result.success) {
 				const incomingCategories = Array.isArray(result?.data?.category) ? result.data.category : []
@@ -1440,7 +1440,7 @@ export default {
 
 			const setting = vm.paginationSettings.promo
 
-			let data = {
+			const data = {
 				limit: setting.limit,
 				page: setting.page,
 				service: vm.filters.service.name,
@@ -1451,7 +1451,7 @@ export default {
 				data.category = vm.filters.category.name
 			}
 
-			let result = await eloadServiceAPI.fetchPromo(data)
+			const result = await eloadServiceAPI.fetchPromo(data)
 
 			if (result.success) {
 				if (overwrite) {

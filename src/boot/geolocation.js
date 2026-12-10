@@ -143,7 +143,7 @@ class GeolocationManager {
       .then((...args) => this.onPositionUpdate(...args))
       .catch(error => {
         this.updateGeolocationPermission()
-        let errorMsg = error?.message
+        const errorMsg = error?.message
         if (errorMsg === 'location disabled') {
           error.message = 'Location service disabled'
           this.permission.value.error = error.message

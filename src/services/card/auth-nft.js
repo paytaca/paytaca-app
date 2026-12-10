@@ -365,7 +365,7 @@ function encodeCommitment({ authorized, merchant, spendLimitSats }) {
     const spendLimitBuf = Buffer.alloc(8);
     spendLimitBuf.writeBigInt64LE(BigInt(spendLimitSats)); // 8 bytes
 
-    let commitmentData = [authorizedBuf, spendLimitBuf]
+    const commitmentData = [authorizedBuf, spendLimitBuf]
 
     // merchant hash
     if (merchant) {

@@ -287,17 +287,17 @@ export default {
 
         if (this.customList) {          
           // check for unsaved assets
-          let assetIDs = this.assets.map(asset => asset.id)
-          let unsavedAsset = assetIDs.filter(asset => !this.customListIDs[this.network].includes(asset))                  
+          const assetIDs = this.assets.map(asset => asset.id)
+          const unsavedAsset = assetIDs.filter(asset => !this.customListIDs[this.network].includes(asset))                  
         
           // save unsaved Assets           
           if (unsavedAsset.length > 0) {            
             await assetSettings.authToken()
             
-            let tempList = this.customListIDs            
-            let tempFav = this.favResult
+            const tempList = this.customListIDs            
+            const tempFav = this.favResult
 
-            let unsavedAssetFavFormat = unsavedAsset.map(asset => ({ id: asset, favorite: 0}))
+            const unsavedAssetFavFormat = unsavedAsset.map(asset => ({ id: asset, favorite: 0}))
             
             await tempList[this.network].push(...unsavedAsset)
             await tempFav.push(...unsavedAssetFavFormat)
@@ -393,7 +393,7 @@ export default {
       this.$router.push({ name: 'asset-list' })
     },
     async getCustomAssetList () {
-      let temp = []
+      const temp = []
       if (!this.customListIDs || !this.customListIDs[this.network]) {
         return
       }
@@ -408,7 +408,7 @@ export default {
       this.customList = temp
     },
     async getFavorites() {
-      let temp = await assetSettings.fetchFavorites()
+      const temp = await assetSettings.fetchFavorites()
       this.favResult = temp
       
       try { // temporary error handling to resolve temp being null

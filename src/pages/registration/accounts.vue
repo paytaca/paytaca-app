@@ -2739,7 +2739,7 @@ export default {
       // Find first matching supported language
       let selectedLangCode = 'en-us' // default fallback
       const supportedLanguageCodes = Object.keys(supportedLangsI18n)
-      for (let languageCode of languageCodes) {
+      for (const languageCode of languageCodes) {
         // Try exact match first
         if (supportedLanguageCodes.includes(languageCode)) {
           selectedLangCode = languageCode

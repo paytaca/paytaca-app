@@ -2011,7 +2011,7 @@ export default {
         }
         
         // Get asset IDs from custom list for the current network
-        let assetIds = customList[selectedNetwork] || []
+        const assetIds = customList[selectedNetwork] || []
         
         // Ensure the token is in the custom list (add to beginning if not present)
         if (!assetIds.includes(this.tokenAssetId)) {

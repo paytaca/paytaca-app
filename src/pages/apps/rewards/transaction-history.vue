@@ -312,7 +312,7 @@ export default {
     
     applyFilters() {
       // Filter by type
-      let filtered = this.filterTransactionsByType(this.allTransactions, this.activeTab)
+      const filtered = this.filterTransactionsByType(this.allTransactions, this.activeTab)
       
       // Sort by date
       filtered.sort((a, b) => {

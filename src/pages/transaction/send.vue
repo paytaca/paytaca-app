@@ -2699,7 +2699,7 @@ export default {
       const isSubscribed = this.poolTracker.isSubscribed(tokenId);
       const isPending = this.poolTracker.isPending(tokenId);
       const isFetchingFromApi = this.poolTracker.isFetchingPoolsFromApi(tokenId);
-      let status = this.poolTracker.getConnectionState();
+      const status = this.poolTracker.getConnectionState();
 
       const shouldSubscribe = !isSubscribed && !isPending;
       let shouldFallback = false;

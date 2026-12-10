@@ -1291,7 +1291,7 @@ const respondToSignTransactionRequest = async (sessionRequest) => {
         $q.loading.show({ group: loadingKey, message: $t('ProcessingRequest') })
         const proposal = await wallet.wcCreateProposal(sessionRequest)
         proposal.setStore(wallet.options?.store)
-        let statusUrl = `https://watchtower.cash/api/multisig/proposals/${proposal.unsignedTransactionHash}/status/`
+        const statusUrl = `https://watchtower.cash/api/multisig/proposals/${proposal.unsignedTransactionHash}/status/`
 
         if (isChipnet.value) {
           `https://chipnet.watchtower.cash/api/multisig/proposals/${proposal.unsignedTransactionHash}/status/`

@@ -185,7 +185,7 @@ export async function updateAssetPrices (context, { clearExisting = false, custo
   // For bulk updates, still use the old method with getAllAssetList for backwards compatibility
   const assetList = await context.dispatch('getAllAssetList')
   
-  let assetsToFetch = [...assetList.mainchain, ...assetList.smartchain]
+  const assetsToFetch = [...assetList.mainchain, ...assetList.smartchain]
   
   const coinIds = assetsToFetch
     .map(({ coin }) => coin && coin.id)

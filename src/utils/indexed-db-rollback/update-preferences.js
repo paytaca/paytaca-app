@@ -71,7 +71,7 @@ export async function updatePreferences () {
 
     let selectedLangCode = 'en-us';
     const supportedLanguageCodes = Object.getOwnPropertyNames(supportedLangs)
-    for (let languageCode of languageCodes) {
+    for (const languageCode of languageCodes) {
         const generalLanguageCode = languageCode.replace(/-.*$/, '');
         const languageMatched = supportedLanguageCodes.find(langOption => {
             if (langOption === languageCode) return true

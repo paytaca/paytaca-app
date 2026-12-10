@@ -277,7 +277,7 @@ export function parseAttributeToDetails(attribute) {
       actions: [{ icon: 'content_copy', type: 'copy_to_clipboard', args: [value] }],
     }
   } else if (TxAttribute.isMatch(key, TxAttribute.CauldronSwap)) {
-    let description = formatCauldronSwapAttribute(value)
+    const description = formatCauldronSwapAttribute(value)
     return {
       key,
       groupName: 'DEX',
@@ -286,7 +286,7 @@ export function parseAttributeToDetails(attribute) {
       text: description,
     }
   } else if (TxAttribute.isMatch(key, TxAttribute.CauldronPool)) {
-    let description = formatCauldronPoolAttribute(value)
+    const description = formatCauldronPoolAttribute(value)
     return {
       key,
       groupName: 'Cauldron',

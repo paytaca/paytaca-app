@@ -24,7 +24,7 @@ const watchtower = new Watchtower()
 // Cache Watchtower last-address-index lookups to avoid spamming the endpoint.
 // This is in-memory only (resets on app reload) which is fine: we just want a short TTL.
 const LAST_ADDRESS_INDEX_REFRESH_TTL_MS = 30 * 1000
-let lastAddressIndexRefreshedAt = {
+const lastAddressIndexRefreshedAt = {
   mainnet: 0,
   chipnet: 0
 }
@@ -148,7 +148,7 @@ export async function fetchWalletCreationDate (context) {
   }
 
   try {
-    let dateCreated = await fetchWithAuth()
+    const dateCreated = await fetchWithAuth()
     if (dateCreated) {
       context.commit('setWalletCreatedAt', dateCreated)
       return dateCreated

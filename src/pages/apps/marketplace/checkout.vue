@@ -1117,7 +1117,7 @@ function reverseGeocode(opts = { lat: null, lng: null, syncToForm: false}) {
 }
 
 function geocode() {
-  let street = [
+  const street = [
     formData.value?.delivery?.address?.address1,
     formData.value?.delivery?.address?.street
   ].filter(Boolean).join(' ')
@@ -1762,7 +1762,7 @@ function savePaymentFundingTx(txData=txListener.value.parseWebsocketDataReceived
     .catch(error => {
       console.error(error)
       const data = error?.response?.data
-      let errorMessage = errorParser.firstElementOrValue(data?.non_field_errors) ||
+      const errorMessage = errorParser.firstElementOrValue(data?.non_field_errors) ||
                         errorParser.firstElementOrValue(data?.detail)
       dialog.update({
         title: 'Payment verification error',

@@ -38,7 +38,7 @@ export default boot(async (obj) => {
 
     // Hydrate Vuex store from localStorage if available
     // This is a manual hydration step to ensure the store is populated
-    let persistedState = localStorage.getItem('vuex')
+    const persistedState = localStorage.getItem('vuex')
     if (persistedState) {
       const parsedState = JSON.parse(persistedState)
       // Ensure new wallet-specific structure exists after hydration

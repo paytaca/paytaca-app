@@ -154,7 +154,7 @@ export default {
         return
       }
 
-      let info = {
+      const info = {
         deposit: vm.rampData.deposit,
         settle: vm.rampData.settle,
         amount: parseFloat(vm.rampData.depositAmount).toFixed(8),

@@ -698,7 +698,7 @@ export default {
           
           // Check existing assets first
           const existingAssets = this.$store.getters['assets/getAssets']
-          let asset = existingAssets.find(a => a?.id === assetId)
+          const asset = existingAssets.find(a => a?.id === assetId)
           
           if (asset && asset.logo && asset.symbol && asset.decimals !== undefined) {
             enrichedTx.asset = asset
@@ -734,7 +734,7 @@ export default {
           // SLP NFT transaction
           const tokenId = assetId.split('/')[1]
           const existingAssets = this.$store.getters['assets/getAssets']
-          let asset = existingAssets.find(a => a?.id === assetId)
+          const asset = existingAssets.find(a => a?.id === assetId)
           
           if (asset && asset.logo && asset.symbol && asset.decimals !== undefined) {
             enrichedTx.asset = asset
