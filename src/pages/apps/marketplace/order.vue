@@ -1261,7 +1261,9 @@ async function getChangeAddress(opts={chipnet: false}) {
 
 async function sendBchPayment() {
   if (!payment.value?.escrowContract) await payment.value?.fetchEscrowContract?.().catch(() => {})
-  const fundingError = bchPaymentData.value.fundingError
+  const { escrowContract, address, bchAmount: amount } = bchPaymentData.value
+  const fundingError = bchPaymentData.value.fundingError ||
+    (!escrowContract || !address || !(amount > 0) ? 'Unable to load the payment details. Please try again.' : '')
   if (fundingError) {
     $q.dialog({
       title: 'Unable to send payment',
@@ -1270,8 +1272,6 @@ async function sendBchPayment() {
     })
     return
   }
-  const amount = bchPaymentData.value.bchAmount
-  const address = bchPaymentData.value.address
   if (!wallet.value) await initWallet()
   const bchWallet = address.indexOf('bchtest:') >= 0 ? wallet.value.BCH_CHIP : wallet.value.BCH
   // Change must be spendable by the wallet that funds the transaction, so take
