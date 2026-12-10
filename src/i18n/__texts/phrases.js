@@ -2553,6 +2553,7 @@ const phrases = {
       PasteXpubPlaceholder: 'Enter an xpub',
       MainnetXpubRequired: 'Please enter a mainnet xpub (starts with xpub…)',
       InvalidMasterFingerprint: 'Master fingerprint must be 8 hex characters (e.g. aabbccdd)',
+      ReadOnlyAddressScanIncomplete: 'Address discovery was incomplete; some addresses may be missing. Run a full rescan from Wallet Info.',
       WalletDescriptor: 'Wallet Descriptor',
       BsmsWalletDescriptor: 'BSMS Wallet Descriptor',
       BsmsWalletDescriptorHint: 'Show the BSMS wallet descriptor QR to import this wallet',
@@ -2562,6 +2563,7 @@ const phrases = {
       ReadOnlyWalletFeaturesDisabled: 'This is a read-only wallet. Some features are disabled.',
       ReadOnlyWalletNoPrivateKey: 'This is a read-only wallet',
       ReadOnlyWalletBuildNotice: 'This is a read-only wallet. Instead of sending, an unsigned transaction (PSBT) is built which you can share with the wallet owner to sign and broadcast.',
+      ReadOnlyWalletNotice: 'This is a read-only wallet. Instead of sending, an unsigned transaction (PSBT) is built which you can share with the wallet owner to sign and broadcast.',
       AmountBch: 'Amount (BCH)',
       SwipeToBuildTx: 'Swipe to Build',
       RecipientAddressRequired: 'Recipient address is required',
@@ -2587,6 +2589,11 @@ const phrases = {
       PsbtSignatureInvalid: 'The signature on this transaction is invalid, so it will not be broadcast.',
       NoPendingPsbt: 'No transaction proposal found',
       ErrorLoadingPsbt: 'Failed to load transaction proposal',
+      Assets: 'Assets',
+      Input: 'Input',
+      Debit: 'Debit',
+      Dec: 'Decimals',
+      Empty: '(empty)',
       SentSuccessfully: 'Successfully Sent',
       BroadcastFailed: 'Failed to broadcast transaction.',
       SignAs: 'Sign as',
@@ -3386,7 +3393,8 @@ const phrases = {
       RampMaximumAmount: 'Maximum {amount} {coin}'
     },
     {
-      PercentDataFragmentsReceived: '{percent}% of Data Fragments Received'
+      PercentDataFragmentsReceived: '{percent}% of Data Fragments Received',
+      ReadOnlyAddressSubscriptionFailed: 'Failed to subscribe {network} addresses. Some balances or history may be missing.'
     }
   ]
 }

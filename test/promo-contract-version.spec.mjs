@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import PromoContract from '../src/utils/rewards-utils/contracts/PromoContract.js'
 import {
   LATEST_PROMO_CONTRACT_VERSION,
   SUPPORTED_PROMO_CONTRACT_VERSIONS,
@@ -16,6 +17,22 @@ describe('promo contract version resolution', () => {
   it('uses the version carried by the record', () => {
     assert.equal(resolvePromoContractVersion({ contract_version: 'v1' }), 'v1')
     assert.equal(resolvePromoContractVersion({ contract_version: 'v2' }), 'v2')
+  })
+
+  it('warns once when the record has no version', () => {
+    const originalWarn = console.warn
+    const warnings = []
+    console.warn = (...args) => warnings.push(args.join(' '))
+    try {
+      assert.equal(resolvePromoContractVersion({ pk: 1 }), 'v2')
+      assert.equal(resolvePromoContractVersion({ contract_version: '' }), 'v2')
+      assert.equal(resolvePromoContractVersion({}), 'v2')
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], /for promo 1/)
+      assert.match(warnings[0], /falling back to v2/)
+    } finally {
+      console.warn = originalWarn
+    }
   })
 
   it('falls back to latest when the record has no version', () => {
@@ -45,5 +62,12 @@ describe('promo contract version resolution', () => {
       assert.equal(isSupportedPromoContractVersion(version), false)
       assert.throws(() => assertPromoContractVersion(version), { message })
     }
+  })
+
+  it('rejects an unsupported version at construction', () => {
+    assert.throws(
+      () => new PromoContract('02', '1', 'v3'),
+      { message: 'Unsupported PromoContract version: "v3"' }
+    )
   })
 })
