@@ -258,6 +258,7 @@ export async function waitRedemptionContractTxs(opts: { ids: number[], chipnet?:
    *  will call them all at the end of function to handle unresolved promises
    *  which might cause memory leaks */
   const promiseCleanupCallbacks: ((reason?: unknown) => void)[] = []
+  const stablehedgeRpc = new StablehedgeRPC({ chipnet: opts?.chipnet })
 
   try {
     const txStatusResults: { id: number, data: RedemptionContractTxStatus | null | undefined }[] = opts?.ids.map(id => {
@@ -271,7 +272,6 @@ export async function waitRedemptionContractTxs(opts: { ids: number[], chipnet?:
       promiseCleanupCallbacks.push(reject)
     })
   
-    const stablehedgeRpc = new StablehedgeRPC({ chipnet: opts?.chipnet })
     const eventName = 'redemption_contract_tx_result'
 
     stablehedgeRpc.connect()
@@ -361,6 +361,7 @@ export async function waitRedemptionContractTxs(opts: { ids: number[], chipnet?:
     return txStatusResults.map(result => result?.data || 'timeout')
   } finally {
     promiseCleanupCallbacks?.forEach(func => func?.())
+    stablehedgeRpc.disconnect()
   }
 }
 
