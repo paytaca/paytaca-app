@@ -83,6 +83,19 @@ try {
       }
     }
   }
+  const pageTrade = (fixedIsSupply, fixedAmount) => {
+    let result = dex.attemptTrade({ pools: [cauldron], isBuyingToken: true,
+      demand: fixedIsSupply ? 0n : fixedAmount, supply: fixedIsSupply ? fixedAmount : 0n })
+    const quoted = fixedIsSupply ? result.summary.supply : result.summary.demand
+    if (quoted !== fixedAmount) {
+      const adjust = fixedIsSupply ? dex.adjustSupply : dex.adjustDemand
+      result = adjust({ tradeResult: result, amount: fixedAmount - quoted }) || result
+    }
+    dex.testTradeResult({ tradeResult: result, verify: true })
+    return [result.summary.supply, result.summary.demand, result.summary.trade_fee]
+  }
+  assert.deepEqual(pageTrade(false, 1234n), [12379n, 1234n, 37n])
+  assert.deepEqual(pageTrade(true, 123457n), [123452n, 12293n, 370n])
   const buyQuote = dex.attemptTrade({ pools: [cauldron], isBuyingToken: true, supply: 1000000n })
   assert.equal(dex.adjustSupply({ tradeResult: buyQuote, amount: 1n - buyQuote.summary.supply }), undefined)
   assert.equal(dex.adjustDemand({ tradeResult: dex.attemptTrade({ pools: [guanaco], isBuyingToken: true, supply: 1000000n }), amount: 1n }), undefined)
