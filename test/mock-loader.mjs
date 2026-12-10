@@ -11,9 +11,29 @@ const MOCKS = {
 // migration can be exercised under Node.
 const WALLET_INDEX_STUB = new URL('./mocks/wallet-index.mjs', import.meta.url).href
 
+const SRC_ROOT = new URL('../', import.meta.url)
+
+const ANYHEDGE_FORMATTERS_STUB = `data:text/javascript,${encodeURIComponent(
+  'export async function parseHedgePositionData (data) { return data }'
+)}`
+
 export async function resolve (specifier, context, nextResolve) {
   if (MOCKS[specifier]) {
     return { url: MOCKS[specifier], shortCircuit: true }
+  }
+  if (
+    specifier === '../anyhedge/formatters' &&
+    context.parentURL &&
+    context.parentURL.endsWith('/src/wallet/stablehedge/short-proposal.ts')
+  ) {
+    return { url: ANYHEDGE_FORMATTERS_STUB, shortCircuit: true }
+  }
+  if (specifier.startsWith('src/')) {
+    const ts = new URL(`${specifier}.ts`, SRC_ROOT)
+    return nextResolve((existsSync(ts) ? ts : new URL(`${specifier}.js`, SRC_ROOT)).href, context)
+  }
+  if (specifier === 'cashscript/dist/utils') {
+    return nextResolve('cashscript/dist/utils.js', context)
   }
   if (
     specifier === './index' &&
