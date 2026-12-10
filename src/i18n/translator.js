@@ -39,13 +39,24 @@ async function googleTranslate(text, from, to) {
     dt: 't',
     q: text,
   })
-  const res = await fetch('https://translate.googleapis.com/translate_a/single', {
+  const request = {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' },
     body: params.toString(),
-  })
-  if (!res.ok) throw new Error(`Translation request failed with status ${res.status}`)
-  return parseTranslation(await res.json())
+  }
+  const maxAttempts = 5
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch('https://translate.googleapis.com/translate_a/single', request)
+      if (!res.ok) throw new Error(`Translation request failed with status ${res.status}`)
+      return parseTranslation(await res.json())
+    } catch (error) {
+      if (attempt === maxAttempts) throw error
+      const delay = Math.min(30000, 2000 * (2 ** (attempt - 1)))
+      console.warn(`Translation request failed (attempt ${attempt}/${maxAttempts}): ${error.message}. Retrying in ${delay / 1000}s...`)
+      await sleep(delay)
+    }
+  }
 }
 
 async function translate(group, codes) {
@@ -90,7 +101,7 @@ class Translator {
       ...phrases.dynamic,
     ]
     this.regex = {
-      interpolatedStrRegex: /\{(\w|\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})+\}|<(.|\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})+>/gu,
+      interpolatedStrRegex: /\{[^{}]+\}|<[^>]+>/gu,
       htmlClassRegex: /[“|"](\s|\w|\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana})+[”|"]/gu,
     }
   }
@@ -267,6 +278,10 @@ class Translator {
 
         index++
       }
+
+      // Pause between languages to avoid Google Translate rate limits.
+      console.log(`Done with ${codes.to}. Sleeping 2s before the next language...`)
+      await this.sleep(2)
     }
   }
 
