@@ -79,6 +79,31 @@ const STUBS = {
 }
 
 const SCOPED_STUBS = {
+  './stablehedge/transaction-utils': {
+    url: dataModule('export class TransactionBalancer {}'),
+    parents: [srcFile('wallet/payment-uri.ts')]
+  },
+  'src/utils/utxo-utils': {
+    url: dataModule('export function watchtowerUtxoToCashscriptP2pkh () {}'),
+    parents: [srcFile('wallet/payment-uri.ts')]
+  },
+  './index': {
+    url: dataModule('export class Wallet {}'),
+    parents: [srcFile('wallet/payment-uri.ts')]
+  },
+  'src/wallet/pos': {
+    url: dataModule('export function parsePOSLabel (label) { return { label } }'),
+    parents: [srcFile('wallet/payment-uri.ts')]
+  },
+  './chipnet': {
+    url: dataModule(`
+      export function getWalletByNetwork () { return null }
+      export function getWatchtowerApiUrl () { return '' }
+      export function convertCashAddress (address) { return address }
+      export function getBlockChainNetwork () { return 'BCH' }
+    `),
+    parents: [srcFile('wallet/payment-uri.ts'), srcFile('wallet/bch.ts'), srcFile('wallet/cashtokens.js')]
+  },
   // The elite and rewards specs replace methods on the api mock and need these
   // modules to import that same object. `lift-token.js` and
   // `engagementhub-utils.js` must keep the real axios instances from `api.js`,
@@ -126,6 +151,9 @@ export async function resolve (specifier, context, nextResolve) {
   }
   if (specifier.startsWith('src/')) {
     return nextResolve(new URL(withExtension(specifier, ROOT), ROOT).href, context)
+  }
+  if (specifier === 'cashscript/dist/utils') {
+    return nextResolve('cashscript/dist/utils.js', context)
   }
   if (
     specifier.startsWith('.') &&

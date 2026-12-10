@@ -13,26 +13,42 @@ import { WalletKit } from '@reown/walletkit'
 import { getSdkError } from '@walletconnect/utils'
 import { parseExtendedJson, privateKeyToCashAddress, signBchTxError, signBchTransaction as signBchTransactionShared } from '../bch-sign'
 import { decodeWcTransaction, unpackSourceOutput } from './tx-sign-utils'
+import type { Input, Output, TransactionBCH } from 'bitauth-libauth-v3'
+import type { SignSourceOutput } from '../bch-sign'
+
+type WalletKitInstance = Awaited<ReturnType<typeof WalletKit.init>>
+type WalletKitCore = Parameters<typeof WalletKit.init>[0]['core']
+type PendingSessionRequest = ReturnType<WalletKitInstance['getPendingSessionRequests']>[number]
+type SessionRequestResponse = Parameters<WalletKitInstance['respondSessionRequest']>[0]['response']
+type InitWaiter = { resolve: (instance: WalletKitInstance) => void, reject: (error: Error) => void }
+type PendingDialog = { id: number, handle: { hide: () => void }, dappName: string | undefined }
+type CancellationCallback = (request: PendingSessionRequest) => unknown
+type WcSourceOutput = SignSourceOutput & { address?: string, outpointTransactionHash: Uint8Array, outpointIndex: number }
+type WcTransaction = Omit<TransactionBCH, 'inputs' | 'outputs'> & {
+  inputs?: (Input & { sourceOutput?: WcSourceOutput | undefined })[]
+  outputs?: (Output & { address?: string })[]
+}
+type WcSignTransactionParams = { transaction?: WcTransaction | string, sourceOutputs?: WcSourceOutput[] }
 
 
 // Singleton state to prevent multiple initializations
-let web3WalletInstance = null
+let web3WalletInstance: WalletKitInstance | null = null
 let isInitializing = false
 let isInitialized = false
 // Waiters waiting for the in-flight initialization to resolve. Replaces the
 // previous `while (isInitializing) await sleep(100)` busy-wait that polled the
 // event loop every 100ms when multiple boot callers raced.
-let _initWaiters = []
+let _initWaiters: InitWaiter[] = []
 
 // Track pending dialog for cancellation support
-let pendingDialog = null
-let cancellationPollingInterval = null
+let pendingDialog: PendingDialog | null = null
+let cancellationPollingInterval: ReturnType<typeof setInterval> | null = null
 
 /**
  * Initialize Web3Wallet with proper singleton pattern
  * Prevents multiple initializations which can cause event handler duplication
  */
-export async function initWeb3Wallet () {
+export async function initWeb3Wallet (): Promise<WalletKitInstance> {
   // Return existing instance if already initialized
   if (isInitialized && web3WalletInstance) {
     return web3WalletInstance
@@ -60,7 +76,7 @@ export async function initWeb3Wallet () {
     })
 
     web3WalletInstance = await WalletKit.init({
-      core: core,
+      core: core as WalletKitCore,
       metadata: {
         name: 'Paytaca',
         description: 'Paytaca - BCH Wallet App',
@@ -72,10 +88,10 @@ export async function initWeb3Wallet () {
     // The relayer re-emits fatal socket errors (e.g. WS close code 3000) on its
     // internal EventEmitter; without a listener Node throws an uncaught
     // 'error' event and crashes the app.
-    core.relayer?.on?.('error', (error) => {
+    core.relayer?.on?.('error', (error: unknown) => {
       console.error('WalletConnect relayer error:', error)
     })
-    core.relayer?.provider?.on?.('error', (error) => {
+    core.relayer?.provider?.on?.('error', (error: unknown) => {
       console.error('WalletConnect relay provider error:', error)
     })
 
@@ -116,7 +132,7 @@ export function isWalletConnectInitialized() {
 /**
  * Attach core event handlers that should always be active
  */
-function attachCoreEventHandlers(web3wallet) {
+function attachCoreEventHandlers(web3wallet: WalletKitInstance | null) {
   if (!web3wallet) return
 
   // Handle session deletion (e.g., dApp disconnects)
@@ -126,6 +142,7 @@ function attachCoreEventHandlers(web3wallet) {
   })
 
   // Handle session expiration
+  // @ts-expect-error WalletKit never emits session_expire, so this handler never runs
   web3wallet.on('session_expire', ({ topic }) => {
     console.log('Session expired:', topic)
     stopPollingForCancellationRequest()
@@ -145,7 +162,7 @@ function attachCoreEventHandlers(web3wallet) {
 /**
  * Set the pending dialog for cancellation tracking
  */
-export function setPendingDialog(id, handle, dappName) {
+export function setPendingDialog(id: number, handle: PendingDialog['handle'], dappName?: string) {
   pendingDialog = { id, handle, dappName }
 }
 
@@ -160,7 +177,7 @@ export function clearPendingDialog() {
 /**
  * Start polling for cancellation requests from dApp
  */
-export function startPollingForCancellationRequest(callback) {
+export function startPollingForCancellationRequest(callback?: CancellationCallback) {
   if (cancellationPollingInterval) return // Already polling
 
   console.debug('Started polling for WalletConnect cancellation requests')
@@ -185,7 +202,7 @@ export function stopPollingForCancellationRequest() {
 /**
  * Check for queued cancellation requests
  */
-async function checkForCancellationRequest(callback) {
+async function checkForCancellationRequest(callback: CancellationCallback) {
   if (!web3WalletInstance || !pendingDialog) return
 
   try {
@@ -204,7 +221,7 @@ async function checkForCancellationRequest(callback) {
 /**
  * Cancel all pending requests for a topic
  */
-export async function cancelPendingRequestsForTopic(cancellationRequest) {
+export async function cancelPendingRequestsForTopic(cancellationRequest: { topic: string, id: number }) {
   if (!web3WalletInstance) return
 
   const { topic: cancellationRequestTopic, id: cancellationRequestId } = cancellationRequest
@@ -217,7 +234,7 @@ export async function cancelPendingRequestsForTopic(cancellationRequest) {
 
     // When we reach the cancellation request itself we respond to it
     if (request.id === cancellationRequestId) {
-      const response = {
+      const response: SessionRequestResponse = {
         id: cancellationRequestId,
         jsonrpc: '2.0',
         result: { cancelledCount }
@@ -243,7 +260,7 @@ export async function cancelPendingRequestsForTopic(cancellationRequest) {
 /**
  * Reject a session request
  */
-async function rejectRequest(request) {
+async function rejectRequest(request: { id: number, topic: string }) {
   const { id, topic } = request
 
   // Check if request is still pending
@@ -252,14 +269,14 @@ async function rejectRequest(request) {
 
   if (!stillPending) return
 
-  const response = {
+  const response: SessionRequestResponse = {
     id,
     jsonrpc: '2.0',
     error: getSdkError('USER_REJECTED')
   }
 
   try {
-    await web3WalletInstance.respondSessionRequest({ topic, response })
+    await web3WalletInstance!.respondSessionRequest({ topic, response })
   } catch (error) {
     console.error('Error rejecting request:', error)
   }
@@ -315,7 +332,7 @@ export async function disconnectAllSessions() {
   const sessions = web3WalletInstance.getActiveSessions()
   const sessionsDisconnectionPromises = Object.keys(sessions).map(async (topic) => {
     try {
-      await web3WalletInstance.disconnectSession({
+      await web3WalletInstance!.disconnectSession({
         topic,
         reason: getSdkError('USER_DISCONNECTED')
       })
@@ -326,7 +343,7 @@ export async function disconnectAllSessions() {
 
   const pairings = web3WalletInstance.core.pairing.getPairings();
   const pairingsDisconnectionPromises = pairings.map((pairing) =>
-    web3WalletInstance.core.pairing.disconnect({ 
+    web3WalletInstance!.core.pairing.disconnect({ 
       topic: pairing.topic 
     }).catch(e => console.warn(`Pairing ${pairing.topic} already gone`))
   );
@@ -335,22 +352,22 @@ export async function disconnectAllSessions() {
   stopPollingForCancellationRequest()
 }
 
-export function parseSessionRequest(sessionRequest) {
+export function parseSessionRequest(sessionRequest: unknown) {
   const parsedSessionRequest = parseExtendedJson(JSON.stringify(sessionRequest))
   if (parsedSessionRequest?.params?.request?.method === 'bch_signTransaction') {
-    const parsedParams = parsedSessionRequest.params.request.params
-    let parsedTx = parsedParams?.transaction
+    const parsedParams: WcSignTransactionParams | undefined = parsedSessionRequest.params.request.params
+    let parsedTx: WcTransaction | string | undefined = parsedParams?.transaction
 
     if (typeof parsedTx === 'string') {
       try {
         parsedTx = decodeWcTransaction(parsedTx)
-        parsedParams.transaction = parsedTx
+        parsedParams!.transaction = parsedTx
       } catch (error) {
         console.error('Failed to decode session request transaction:', error)
       }
     }
 
-    const populateOutputAddress = output => {
+    const populateOutputAddress = (output: { lockingBytecode?: Uint8Array, token?: unknown, address?: string }) => {
       if (output?.lockingBytecode) {
         const parseResp = lockingBytecodeToCashAddress({
           bytecode: output?.lockingBytecode,
@@ -361,12 +378,13 @@ export function parseSessionRequest(sessionRequest) {
       return output
     }
 
+    const decodedTx = typeof parsedTx === 'string' ? undefined : parsedTx
     try {
-      parsedTx?.outputs?.forEach?.(populateOutputAddress)
+      decodedTx?.outputs?.forEach?.(populateOutputAddress)
       parsedParams?.sourceOutputs?.forEach?.(populateOutputAddress)
       parsedParams?.sourceOutputs?.forEach?.(unpackSourceOutput)
 
-      parsedTx?.inputs?.forEach?.(input => {
+      decodedTx?.inputs?.forEach?.(input => {
         input.sourceOutput = parsedParams?.sourceOutputs?.find?.(output => {
           return binToHex(input?.outpointTransactionHash) == binToHex(output?.outpointTransactionHash) &&
             input?.outpointIndex == output?.outpointIndex
@@ -382,7 +400,7 @@ export function parseSessionRequest(sessionRequest) {
   return parsedSessionRequest
 }
 
-export function signMessage(message, wif='') {
+export function signMessage(message: string, wif='') {
     const decodedPrivateKeyWif = decodePrivateKeyWif(wif);
     if (typeof decodedPrivateKeyWif === 'string') {
       throw new Error(`Invalid WIF: ${decodedPrivateKeyWif}`);
@@ -416,7 +434,7 @@ export function signMessage(message, wif='') {
     return binToBase64(compactSignature);
 }
 
-export async function signBchTransaction(transaction, sourceOutputsUnpacked, wif='') {
+export async function signBchTransaction(transaction: TransactionBCH | string, sourceOutputsUnpacked: SignSourceOutput[], wif='') {
   transaction = decodeWcTransaction(transaction)
 
   const decodedPrivkey = decodePrivateKeyWif(wif)
@@ -429,7 +447,7 @@ export async function signBchTransaction(transaction, sourceOutputsUnpacked, wif
   if (typeof pubkeyCompressed === 'string') throw signBchTxError(pubkeyCompressed)
   const signingAddress = privateKeyToCashAddress(privateKey)
 
-  function resolveKey(lockingBytecode, inputIndex) {
+  const resolveKey = (lockingBytecode: Uint8Array, inputIndex: number) => {
     const sourceOutput = sourceOutputsUnpacked[inputIndex]
     // CashScript contract inputs: always provide the WIF key
     if (sourceOutput?.contract?.artifact?.contractName) {
