@@ -81,7 +81,6 @@ export default [
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
       'vue/no-reserved-keys': 'warn',
-      'vue/no-mutating-props': 'warn',
       'vue/no-undef-components': ['error', {
         ignorePatterns: [
           '^q-',
@@ -114,6 +113,16 @@ export default [
     ],
     rules: {
       'no-undef': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/components/anyhedge/CreateMutualRedemptionFormDialog.vue',
+      'src/components/anyhedge/HedgeContractDetailDialog.vue',
+    ],
+    rules: {
+      'vue/no-mutating-props': 'warn'
     }
   },
 

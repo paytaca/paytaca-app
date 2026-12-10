@@ -304,7 +304,7 @@ export default {
       required: true
     },
   },
-  emits: ['lock-status-changed', 'sweep-funds'],
+  emits: ['lock-status-changed', 'sweep-funds', 'replacement-status-changed'],
   data() {
     return {
       isLocked: this.activeCard?.isLocked || false,
@@ -472,7 +472,7 @@ export default {
       if (this.activeCard) {
         const updatedCard = CardStorage.setCardProperty(this.activeCard.id, 'cardReplacementStatus', this.cardReplacementStatus)
         if (updatedCard) {
-          this.activeCard.cardReplacementStatus = updatedCard.cardReplacementStatus
+          this.$emit('replacement-status-changed', updatedCard.cardReplacementStatus)
         }
       }
     },

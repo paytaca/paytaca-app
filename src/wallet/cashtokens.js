@@ -212,4 +212,19 @@ export class CashNonFungibleToken {
         this.$state.metadataInitialized = true
       })
   }
+
+  async refreshMetadata() {
+    let url = `tokens/${this.category}/`
+    if (this.commitment) url += `${this.commitment}/`
+    this.$state.fetchingMetadata = true
+    try {
+      const response = await getBcmrBackend().get(url)
+      if (response?.data) {
+        this.metadata = response.data
+        this.$state.metadataInitialized = true
+      }
+    } finally {
+      this.$state.fetchingMetadata = false
+    }
+  }
 }

@@ -166,7 +166,6 @@ function updateExpiration(expirationTime) {
       dialog.update({ title: $t('ExpirationUpdated') })
       const updatedData = parseHedgePositionOffer(response?.data)
       if (updatedData?.hedgePosition) updatedData.hedgePosition = await updatedData?.hedgePosition
-      Object.assign(props.hedgePositionOffer, updatedData)
       $emit('updated', updatedData)
       return Promise.resolve(response)
     })
