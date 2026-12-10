@@ -1,11 +1,11 @@
 <template>
   <div class="fullscreen bg-blue text-white text-center q-pa-md flex flex-center">
     <div>
-      <div style="font-size: 30vh">
+      <div style="font-size: min(30vh, 34vw); line-height: 1.1;">
         404
       </div>
 
-      <div class="text-h2" style="opacity:.4">
+      <div class="text-h2 q-mt-sm" style="opacity:.4; overflow-wrap: break-word;">
         Oops. Nothing here...
       </div>
 

@@ -227,4 +227,6 @@ export default {
   OverTheCounter: "線下購買",
   OnHold: "擱置中",
   PaytacaElite: "Paytaca 菁英",
+  SwapFromOtherCryptos: "從其他加密貨幣交換",
+  BuyFromP2PSellers: "從 P2P 賣家購買",
 }

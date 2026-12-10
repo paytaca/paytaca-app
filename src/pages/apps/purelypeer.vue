@@ -2,7 +2,7 @@
   <div id="app-container" class="purelypeer-page text-bow" :class="getDarkModeClass(darkMode)">
     <header-nav 
       title="PurelyPeer"
-      backnavpath="/apps/get-bch"
+      backnavpath="/apps"
     />
     
     <div class="content-container q-pa-lg">

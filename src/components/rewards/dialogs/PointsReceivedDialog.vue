@@ -8,7 +8,7 @@
     <q-card
       class="q-pa-md pt-card-2 text-bow br-15"
       :class="getDarkModeClass(darkMode)"
-      style="min-width: 320px;
+      style="min-width: min(320px, 100%);
       max-width: 80dvw;"
     >
       <!-- Header with close button -->

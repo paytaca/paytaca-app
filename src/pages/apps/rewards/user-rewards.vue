@@ -506,6 +506,7 @@
 import { formatDateLocaleRelative } from 'src/utils/time'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getAddress0_0PublicKey } from 'src/utils/memo-key-utils'
+import { resolvePromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 import {
   Promos,
   PromosBytes,
@@ -513,7 +514,6 @@ import {
   getUserRewardsData,
   updateUserRewardsData,
   createUserRewardsData,
-  PROMO_CONTRACT_VERSION,
 } from 'src/utils/engagementhub-utils/rewards'
 
 import HeaderNav from 'src/components/header-nav.vue'
@@ -697,7 +697,7 @@ export default {
       try {
         const walletIndex = this.$store.getters['global/getWalletIndex']
         const userPubkey = await getAddress0_0PublicKey(walletIndex)
-        const contractVersion = urData?.contract_version ?? PROMO_CONTRACT_VERSION
+        const contractVersion = resolvePromoContractVersion(urData)
         this.urContractVersion = contractVersion
         this.urContract = new PromoContract(userPubkey, PromosBytes.UR, contractVersion)
         if (isNewUrUser) await this.urContract.subscribeAddress()
@@ -711,10 +711,11 @@ export default {
       if (urData && Object.keys(urData).length > 0) {
         if (!urData.has_viewed_page) {
           // mark has_viewed_page to true
-          urData = await updateUserRewardsData(this.urId, {
-            has_viewed_page: true,
-            contract_ct_address: this.urContract.contract.tokenAddress
-          })
+          const updateData = { has_viewed_page: true }
+          if (!urData.contract_ct_address) {
+            updateData.contract_ct_address = this.urContract.contract.tokenAddress
+          }
+          urData = await updateUserRewardsData(this.urId, updateData)
 
           // send 5 initial points when user is a first time user and was referred
           /*
@@ -731,6 +732,13 @@ export default {
           // display help dialog if has_viewed_page is false
           this.isOneTimeSectionExpanded = false
           this.isHelpActive = true
+        }
+
+        if (urData && !urData.contract_ct_address && this.urContract) {
+          await this.urContract.subscribeAddress()
+          await updateUserRewardsData(this.urId, {
+            contract_ct_address: this.urContract.contract.tokenAddress
+          })
         }
 
         if (urData) {

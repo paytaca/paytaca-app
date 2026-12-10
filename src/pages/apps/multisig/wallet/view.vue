@@ -396,6 +396,7 @@ const assetPrice = computed(() => {
     ))
     return b?.[`assetPriceIn${b?.currency}Text`] || ''
   }
+  return ''
 })
 
 const assetIconUrl = computed(() => {

@@ -1558,7 +1558,7 @@ const resetWallectConnect = async (opts = { silent: false }) => {
     if (!opts?.silent) {
       $q.dialog({
         title: $t('Success'),
-        message: $t('WalletConnect reset successfully'),
+        message: $t('WalletConnectResetSuccessfully', {}, 'WalletConnect reset successfully'),
         ok: { label: $t('Ok'), color: 'primary', noCaps: true }
       })
     }
@@ -1567,7 +1567,7 @@ const resetWallectConnect = async (opts = { silent: false }) => {
     if (!opts?.silent) {
       $q.dialog({
         title: $t('Error'),
-        message: $t('Failed to reset WalletConnect'),
+        message: $t('FailedToResetWalletConnect', {}, 'Failed to reset WalletConnect'),
         ok: { label: $t('Ok'), color: 'negative', noCaps: true }
       })
     }
@@ -1817,7 +1817,7 @@ watch(
       // Show notification to user
       $q.notify({
         type: 'info',
-        message: $t('WalletConnect sessions disconnected due to wallet switch'),
+        message: $t('WalletConnectSessionsDisconnectedWalletSwitch', {}, 'WalletConnect sessions disconnected due to wallet switch'),
         timeout: 3000
       })
     }
@@ -1852,7 +1852,7 @@ watch(
       // Show notification to user
       $q.notify({
         type: 'info',
-        message: $t('WalletConnect sessions disconnected due to network switch'),
+        message: $t('WalletConnectSessionsDisconnectedNetworkSwitch', {}, 'WalletConnect sessions disconnected due to network switch'),
         timeout: 3000
       })
     }

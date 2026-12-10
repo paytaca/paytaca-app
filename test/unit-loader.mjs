@@ -46,11 +46,19 @@ const STUBS = {
   // lift-token.js imports the artifact only to build a vesting contract; the
   // request-building paths under test never reach it.
   'src/cashscripts/lift-token/VestingContractv3.json': dataModule('export default {}'),
+  'src/cashscripts/rewards/PromoContractv1.json': dataModule('export default {}'),
+  'src/cashscripts/rewards/PromoContractv2.json': dataModule('export default {}'),
 
   // Contract/provider stack: construction only, never invoked by the specs.
   cashscript: dataModule(`
     export class Contract { constructor () { this.address = 'contract-address' } }
     export class ElectrumNetworkProvider { constructor () {} }
+    export class SignatureTemplate {}
+    export class TransactionBuilder {}
+    export const Network = { MAINNET: 'mainnet' }
+    export const SignatureAlgorithm = { ECDSA: 0, SCHNORR: 1 }
+    export const encodeFunctionArgument = () => {}
+    export const utils = {}
   `),
   '@generalprotocols/price-oracle': dataModule(`
     export const OracleData = { parseOracleMessage: async () => ({}) }

@@ -1011,7 +1011,7 @@ export class Pst {
     const signAttempt = generateTransaction({ ...transaction })
 
     if (!signAttempt.success) {
-      for (const error of signAttempt?.errors) {
+      for (const error of signAttempt.errors) {
         // error.index = the input index that caused the error, i.e. The expected 'not enough signature' error
         const signerResolvedVariables = extractResolvedVariables({ ...signAttempt, errors: [error] } as typeof signAttempt)
         const signature = Object.values(signerResolvedVariables)[0]!

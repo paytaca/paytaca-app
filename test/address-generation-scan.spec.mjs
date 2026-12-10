@@ -14,7 +14,10 @@ import { register } from 'node:module'
 
 register(new URL('./address-scan-loader.mjs', import.meta.url))
 
-const { findUnusedAddressIndex } = await import('../src/utils/address-generation-utils.ts')
+const {
+  findUnusedAddressIndex,
+  generateAddressSetFromMnemonic
+} = await import('../src/utils/address-generation-utils.ts')
 
 const DERIVATION_PATH = "m/44'/145'/0'"
 const MNEMONIC = 'abandon ability able'
@@ -32,6 +35,18 @@ const makeReadOnlyWallet = ({ mainnet = 'xpub-hash-mainnet', chipnet = 'xpub-has
   getAddressAt: (path, network) => {
     const prefix = network === 'chipnet' ? 'bchtest' : 'bitcoincash'
     return `${prefix}:ro-${String(path).split('/').join('-')}`
+  },
+  getAddressSet: (index, network) => {
+    const prefix = network === 'chipnet' ? 'bchtest' : 'bitcoincash'
+    return {
+      receiving: `${prefix}:ro-0-${index}`,
+      change: `${prefix}:ro-1-${index}`
+    }
+  },
+  subscribeAddressSet: async (addresses, addressIndex, network) => {
+    const stub = globalThis.__addressScanStub
+    stub.subscriptions.push({ addresses, addressIndex, network })
+    return stub.readOnlySubscriptionResult || { success: true }
   }
 })
 
@@ -41,6 +56,8 @@ const resetStub = (overrides = {}) => {
     mnemonicCalls: [],
     vault: [],
     readOnlyWallet: null,
+    readOnlySubscriptionResult: null,
+    subscriptions: [],
     used: { receiving: [], change: [] },
     omit: null,
     posts: []
@@ -205,6 +222,53 @@ describe('address generation scan', () => {
         findUnusedAddressIndex({ walletIndex: 0, derivationPath: DERIVATION_PATH }),
         /Mnemonic not found/
       )
+    })
+
+    it('subscribes generated xpub addresses through the read-only wallet path', async () => {
+      const stub = resetStub({
+        vault: [readOnlyEntry()],
+        readOnlyWallet: makeReadOnlyWallet(),
+        mnemonic: null
+      })
+
+      const result = await generateAddressSetFromMnemonic({
+        walletIndex: 0,
+        derivationPath: DERIVATION_PATH,
+        addressIndex: 7
+      })
+
+      assert.equal(result.success, true)
+      assert.deepEqual(result.addresses, {
+        receiving: 'bitcoincash:ro-0-7',
+        change: 'bitcoincash:ro-1-7'
+      })
+      assert.deepEqual(stub.subscriptions, [{
+        addresses: result.addresses,
+        addressIndex: 7,
+        network: 'mainnet'
+      }])
+    })
+
+    it('fails generation when the read-only subscription fails', async () => {
+      const stub = resetStub({
+        vault: [readOnlyEntry()],
+        readOnlyWallet: makeReadOnlyWallet(),
+        mnemonic: null,
+        readOnlySubscriptionResult: {
+          success: false,
+          error: 'wallet_is_readonly'
+        }
+      })
+
+      const result = await generateAddressSetFromMnemonic({
+        walletIndex: 0,
+        derivationPath: DERIVATION_PATH,
+        addressIndex: 7
+      })
+
+      assert.equal(result.success, false)
+      assert.equal(result.error, 'wallet_is_readonly')
+      assert.equal(stub.subscriptions.length, 1)
     })
   })
 })

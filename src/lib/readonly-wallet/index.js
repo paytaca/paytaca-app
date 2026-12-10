@@ -9,7 +9,10 @@
  */
 
 import store from 'src/store'
-import ReadOnlyWallet from './readonly-wallet'
+import ReadOnlyWallet, {
+  READONLY_WALLET_GAP_LIMIT,
+  READONLY_WALLET_MAX_SCAN_LIMIT
+} from './readonly-wallet'
 
 export {
   default as ReadOnlyWallet,
@@ -18,6 +21,8 @@ export {
   isValidXpub,
   getXpubNetwork,
   UNKNOWN_MASTER_FINGERPRINT,
+  READONLY_WALLET_GAP_LIMIT,
+  READONLY_WALLET_MAX_SCAN_LIMIT,
   toFullDerivationPath,
   derivePublicKeyFromXpub
 } from './readonly-wallet'
@@ -100,8 +105,17 @@ export function getVaultReadOnlyConfig (index) {
   const entry = store().getters['global/getVault']?.[index]
   if (!isReadOnlyVaultEntry(entry)) return null
 
+  const walletHashes = {
+    ...(entry.readOnly?.walletHashes || {}),
+    ...(entry.wallet?.bch?.walletHash ? { mainnet: entry.wallet.bch.walletHash } : {}),
+    ...(entry.chipnet?.bch?.walletHash ? { chipnet: entry.chipnet.bch.walletHash } : {})
+  }
+
   if (entry.readOnly?.xpub) {
-    return JSON.parse(JSON.stringify(entry.readOnly))
+    return {
+      ...JSON.parse(JSON.stringify(entry.readOnly)),
+      walletHashes
+    }
   }
 
   // Fallback: reconstruct from the standard wallet structure
@@ -114,7 +128,8 @@ export function getVaultReadOnlyConfig (index) {
       networks: {
         mainnet: {},
         chipnet: {}
-      }
+      },
+      walletHashes
     }
   }
   return null
@@ -129,7 +144,144 @@ export function getVaultReadOnlyConfig (index) {
 export async function loadReadOnlyWallet (index, options = {}) {
   const config = getVaultReadOnlyConfig(index)
   if (!config) return null
-  return ReadOnlyWallet.fromObject(config, options)
+  const wallet = ReadOnlyWallet.fromObject(config, options)
+  return migrateReadOnlyWalletHash(index, wallet)
+}
+
+const hashMigrationPromises = new Map()
+const hashMigrationFailures = new Map()
+const HASH_MIGRATION_RETRY_MS = 5 * 60 * 1000
+
+/**
+ * Migrate legacy read-only wallet hashes to the xpub hash required by v2.
+ * Migration is done per network and only committed after an xpub
+ * subscription succeeds, so a network whose v2 endpoint is unavailable keeps
+ * its legacy hash and existing v1 subscription path.
+ *
+ * @param {number} index
+ * @param {ReadOnlyWallet} wallet
+ * @returns {Promise<ReadOnlyWallet>}
+ */
+export async function migrateReadOnlyWalletHash (index, wallet) {
+  if (!wallet || !Number.isInteger(index)) return wallet
+  if (!hashMigrationPromises.has(index)) {
+    const promise = _migrateReadOnlyWalletHash(index, wallet)
+      .finally(() => hashMigrationPromises.delete(index))
+    hashMigrationPromises.set(index, promise)
+  }
+  return hashMigrationPromises.get(index)
+}
+
+async function _migrateReadOnlyWalletHash (index, wallet) {
+  const storeInstance = store()
+  const entry = storeInstance.getters['global/getVault']?.[index]
+  if (!entry) return wallet
+
+  const snapshots = {
+    mainnet: entry.wallet || {},
+    chipnet: entry.chipnet || {}
+  }
+  const migrated = []
+  const activeNetwork = storeInstance.getters['global/isChipnet']
+    ? 'chipnet'
+    : 'mainnet'
+  const now = Date.now()
+  for (const [key, failedAt] of hashMigrationFailures) {
+    if (now - failedAt >= HASH_MIGRATION_RETRY_MS) {
+      hashMigrationFailures.delete(key)
+    }
+  }
+
+  for (const network of [activeNetwork]) {
+    const currentHash = snapshots[network]?.bch?.walletHash
+    if (!currentHash || currentHash === wallet.xpubWalletHashFor()) continue
+
+    const failureKey = `${index}:${network}:${currentHash}`
+    const failedAt = hashMigrationFailures.get(failureKey)
+    if (failedAt && Date.now() - failedAt < HASH_MIGRATION_RETRY_MS) {
+      continue
+    }
+    if (failedAt) hashMigrationFailures.delete(failureKey)
+
+    const readOnlyNetwork = entry.readOnly?.networks?.[network] || {}
+    const lastAddressIndex = Number.isInteger(snapshots[network]?.bch?.lastAddressIndex)
+      ? snapshots[network].bch.lastAddressIndex
+      : -1
+    const highestKnown = Math.max(
+      lastAddressIndex,
+      Number.isInteger(readOnlyNetwork.lastUsedDepositAddressIndex)
+        ? readOnlyNetwork.lastUsedDepositAddressIndex
+        : -1,
+      Number.isInteger(readOnlyNetwork.lastUsedChangeAddressIndex)
+        ? readOnlyNetwork.lastUsedChangeAddressIndex
+        : -1
+    )
+
+    wallet.setWalletHash(network, wallet.xpubWalletHashFor())
+    try {
+      const discovery = await wallet.discoverAddressRange({
+        network,
+        gapLimit: Math.max(
+          READONLY_WALLET_GAP_LIMIT,
+          Math.min(highestKnown + 1, READONLY_WALLET_MAX_SCAN_LIMIT)
+        ),
+        maxScans: Math.max(
+          READONLY_WALLET_MAX_SCAN_LIMIT,
+          highestKnown + 1
+        ),
+        subscribe: true
+      })
+      if (discovery?.success !== true) {
+        wallet.setWalletHash(network, currentHash)
+        hashMigrationFailures.set(failureKey, Date.now())
+        console.warn(
+          '[ReadOnlyWallet] Legacy wallet hash migration skipped:',
+          network,
+          currentHash,
+          discovery?.error || 'discovery_failed'
+        )
+        continue
+      }
+      hashMigrationFailures.delete(failureKey)
+      migrated.push(network)
+    } catch (error) {
+      wallet.setWalletHash(network, currentHash)
+      hashMigrationFailures.set(failureKey, Date.now())
+      console.warn(
+        '[ReadOnlyWallet] Legacy wallet hash migration failed:',
+        network,
+        currentHash,
+        error
+      )
+    }
+  }
+
+  if (!migrated.length) return wallet
+
+  const latestEntry = storeInstance.getters['global/getVault']?.[index] || entry
+  const walletSnapshot = JSON.parse(JSON.stringify(latestEntry.wallet || {}))
+  const chipnetSnapshot = JSON.parse(JSON.stringify(latestEntry.chipnet || {}))
+  for (const network of migrated) {
+    const target = network === 'chipnet' ? chipnetSnapshot : walletSnapshot
+    if (!target.bch) target.bch = {}
+    target.bch.walletHash = wallet.walletHashFor(network)
+  }
+
+  storeInstance.commit('global/updateWalletSnapshot', {
+    index,
+    walletSnapshot,
+    chipnetSnapshot,
+    name: latestEntry.name || '',
+    deleted: Boolean(latestEntry.deleted)
+  })
+  storeInstance.commit('global/updateReadOnlyWalletConfig', {
+    index,
+    config: wallet.toJSON()
+  })
+  if (storeInstance.getters['global/getWalletIndex'] === index) {
+    storeInstance.commit('global/updateCurrentWallet', index)
+  }
+  return wallet
 }
 
 /**

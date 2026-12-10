@@ -1669,7 +1669,7 @@ const bchPaymentData = computed(() => {
   if (!data.address || !data.bchAmount) return data
   if (data.escrowContract && escrowFundingError(data.escrowContract)) return data
   if (fundingRequirements.value.length !== 1) return data
-  if (fundingRequirements.value.length === 1) data.bchAmount = fundingRequirements.value[0].amount / 10 ** 8;
+  if (fundingRequirements.value.length === 1) data.bchAmount = Number(fundingRequirements.value[0].amount) / 10 ** 8;
 
   const fiatPrice = parseFloat(payment.value?.bchPrice?.price)
   if (fiatPrice) data.fiatAmount = Math.round(data.bchAmount * fiatPrice * 10 ** 3) / 10 ** 3

@@ -1552,10 +1552,8 @@ const hasOngoingDispute = computed(() => {
 })
 const disputeButtonOpts = computed(() => {
   if (!orderDispute.value?.id) return { color: 'grey', icon: undefined }
-  if (orderDispute.value.id) {
-    if (orderDispute.value.resolvedAt) return { color: 'green', icon: 'done' }
-    else return { color: 'red', icon: undefined }
-  }
+  if (orderDispute.value.resolvedAt) return { color: 'green', icon: 'done' }
+  return { color: 'red', icon: undefined }
 })
 function fetchOrderDispute() {
   return backend.get(`connecta/orders/${props.orderId}/dispute/`)

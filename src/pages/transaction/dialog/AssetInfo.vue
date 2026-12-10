@@ -1,5 +1,6 @@
 <template>
   <q-dialog ref="dialog" @hide="onDialogHide" persistent seamless class="no-click-outside">
+    <span class="asset-info-backdrop" aria-hidden="true" />
     <q-card
       class="q-dialog-plugin br-15 pt-card text-bow"
       style="padding: 5px 0;"
@@ -105,6 +106,18 @@
             <q-card flat bordered class="chart-card q-pa-sm" :class="getDarkModeClass(darkMode)">
               <div class="chart-wrapper">
                 <canvas ref="priceChart"></canvas>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="open_in_full"
+                  class="chart-expand-btn"
+                  :color="darkMode ? 'blue-4' : 'blue-6'"
+                  @click="$emit('open-full-chart')"
+                >
+                  <q-tooltip>{{ $t('FullScreen', {}, 'Full screen') }}</q-tooltip>
+                </q-btn>
               </div>
             </q-card>
           </div>
@@ -247,13 +260,15 @@
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchTokensList } from 'src/wallet/cauldron/tokens'
+import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import Chart from 'chart.js/auto'
 
 export default {
   name: 'AssetInfo',
   emits: [
     // REQUIRED
-    'ok', 'hide'
+    'ok', 'hide',
+    'open-full-chart'
   ],
   props: {
     network: {
@@ -647,29 +662,22 @@ export default {
       try {
         this.chartLoaded = false
         this.networkError = false
-        
-        const currency = this.selectedCurrency?.symbol?.toLowerCase() || 'usd'
-        const url = `https://api.coingecko.com/api/v3/coins/bitcoin-cash/market_chart?vs_currency=${currency}&days=1`
-        
-        const response = await this.$axios.get(url)
-        
-        if (response.status === 200 || response.status === 201) {
-          const prices = response.data.prices.reverse()
-          this.bchPriceData = prices.map(item => item[1]).reverse()
-          
-          if (this.bchPriceData.length > 0) {
-            this.currentPrice = this.bchPriceData[this.bchPriceData.length - 1]
-            const firstPrice = this.bchPriceData[0]
-            const priceDiff = this.currentPrice - firstPrice
-            this.priceChangePercent = ((priceDiff / firstPrice) * 100).toFixed(2)
-            this.priceIncreased = priceDiff >= 0
-          }
-          
-          this.chartLoaded = true
-        } else {
-          this.networkError = true
-          this.chartLoaded = true
+
+        const { points } = await fetchBchMarketChart(this.$axios, {
+          currency: this.selectedCurrency?.symbol || 'usd',
+          days: 1
+        })
+        this.bchPriceData = points.map(point => point.price)
+
+        if (this.bchPriceData.length > 0) {
+          this.currentPrice = this.bchPriceData[this.bchPriceData.length - 1]
+          const firstPrice = this.bchPriceData[0]
+          const priceDiff = this.currentPrice - firstPrice
+          this.priceChangePercent = ((priceDiff / firstPrice) * 100).toFixed(2)
+          this.priceIncreased = priceDiff >= 0
         }
+
+        this.chartLoaded = true
       } catch (error) {
         console.error('Error loading price data:', error)
         this.networkError = true
@@ -752,6 +760,25 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.asset-info-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100%;
+  border-radius: 0;
+  pointer-events: all;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.q-dialog-plugin {
+  position: relative;
+  z-index: 1;
+}
+
 .pp-text {
   color: #000 !important;
 }
@@ -849,6 +876,13 @@ export default {
   width: 100%;
   height: 120px;
   position: relative;
+}
+
+.chart-expand-btn {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 2;
 }
 
 .price-change-chip {

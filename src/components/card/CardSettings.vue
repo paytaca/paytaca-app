@@ -186,7 +186,7 @@
     </div>
 
     <q-dialog v-model="showSweepFundsDialog" persistent>
-      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold" :class="textColor">Sweep Funds</div>
@@ -266,7 +266,7 @@
     </div>
 
     <q-dialog v-model="showDeleteCardDialog" persistent>
-      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold text-negative">Delete Card</div>

@@ -161,7 +161,7 @@
 
     <!-- Rename contact dialog -->
     <q-dialog v-model="showRenameDialog" persistent>
-      <q-card style="min-width: 320px; border-radius: 16px;" :class="getDarkModeClass(darkMode)">
+      <q-card style="min-width: min(320px, 100%); border-radius: 16px;" :class="getDarkModeClass(darkMode)">
         <q-card-section class="dialog-header">
           <div class="text-h6">{{ $t('RenameContact', {}, 'Rename Contact') }}</div>
         </q-card-section>
@@ -211,7 +211,7 @@
 
     <!-- Rename group dialog -->
     <q-dialog v-model="showRenameGroupDialog" persistent>
-      <q-card style="min-width: 320px; border-radius: 16px;" :class="getDarkModeClass(darkMode)">
+      <q-card style="min-width: min(320px, 100%); border-radius: 16px;" :class="getDarkModeClass(darkMode)">
         <q-card-section class="dialog-header">
           <div class="text-h6">{{ $t('RenameGroup', {}, 'Rename Group') }}</div>
         </q-card-section>
@@ -262,7 +262,7 @@
 
     <!-- Save contact dialog -->
     <q-dialog v-model="showSaveContactDialog" persistent v-if="!isGroupRoom">
-      <q-card style="min-width: 320px; border-radius: 16px;" :class="getDarkModeClass(darkMode)">
+      <q-card style="min-width: min(320px, 100%); border-radius: 16px;" :class="getDarkModeClass(darkMode)">
         <q-card-section class="dialog-header">
           <div class="text-h6">{{ $t('AddContact', {}, 'Add Contact') }}</div>
         </q-card-section>

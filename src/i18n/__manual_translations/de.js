@@ -220,4 +220,6 @@ export default {
   TopUps: "Aufladungen",
   OverTheCounter: "Direktkauf",
   OnHold: "Zurückgestellt",
+  SwapFromOtherCryptos: "Von anderen Kryptos tauschen",
+  BuyFromP2PSellers: "Von P2P-Verkäufern kaufen",
 }

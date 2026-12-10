@@ -196,14 +196,6 @@ class Watchtower extends WatchtowerSdk {
     return await r.json()
   }
 
-  set isChipnet (yes) {
-    if (yes) {
-      this._baseUrl = 'https://chipnet.watchtower.cash/api/'
-    } else {
-      this._baseUrl = 'https://watchtower.cash/api/'
-    }
-  }
-
   async uploadMultisigWallet(multisigWallet) {
     return await fetch(`${this._baseUrl}multisig/wallets`, {
       method: 'POST',
