@@ -562,7 +562,6 @@ export default {
       }
     },
     formatExpiration (expirationDate) {
-      // eslint-disable-next-line no-unused-vars
       let [_, hours, minutes] = this.getElapsedTime(expirationDate)
 
       if (hours < 0) hours = hours * -1
