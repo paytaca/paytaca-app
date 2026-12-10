@@ -1,4 +1,4 @@
-import { addressToPkHash, pubkeyToAddress, toTokenAddress, wifToPubkey } from "src/utils/crypto";
+import { addressPayloadHash, addressToPkHash, pubkeyToAddress, toTokenAddress, wifToPubkey } from "src/utils/crypto";
 import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { buildPoolV0UnlockingBytecode, ExchangeLab } from "@cashlab/cauldron";
 import { Contract, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from "cashscript";
@@ -26,7 +26,7 @@ export function pkhashToPoolAddress(pkh, feeLevel) {
  * @returns {Promise<import("./pool").MicroPool[]>}
  */
 export async function fetchWalletPools(address, tokenId, dex = 'cauldron') {
-  const pkhash = addressToPkHash(address)
+  const pkhash = addressPayloadHash(address)
   if (dex === 'guanaco') {
     const pools = await fetchGuanacoPools(tokenId)
     return pools.filter(pool => binToHex(pool.parameters.withdraw_pubkey_hash) === pkhash).map(pool => ({

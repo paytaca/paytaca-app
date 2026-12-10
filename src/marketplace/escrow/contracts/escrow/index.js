@@ -1,7 +1,7 @@
 import { Contract, ElectrumNetworkProvider, SignatureTemplate } from 'cashscript';
 import { binToHex, cashAddressToLockingBytecode, hexToBin } from '@bitauth/libauth';
 import { createContractTransaction } from 'src/utils/cashscript-utils.js';
-import { pubkeyToPkHash, wifToPubkey } from 'src/utils/crypto.js';
+import { pubkeyToPkHash, wifToPubkey } from 'src/utils/crypto';
 import { ESCROW_TX_FEE, P2PKH_DUST, CASHTOKEN_DUST } from '../../constants.js';
 import { cleanEscrowManagerOptions, cleanEscrowManagerParameters } from './scripts/params.js';
 import { createEscrowSettlementOutputs } from './scripts/settlement.js';

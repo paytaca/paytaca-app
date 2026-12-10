@@ -19,7 +19,7 @@ import {
   generateAddressSetWithoutSubscription,
   findUnusedAddressIndex,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 const { t: $t } = i18n.global
 

@@ -55,7 +55,7 @@ const POOL_SIZE = 197n;
 const BCH = "BCH";
 
 export class InsufficientCapitalInPools extends Error {
-  name = "InsufficientCapitalInPools";
+  override name = "InsufficientCapitalInPools";
 }
 class TradeMathError extends Error {}
 
@@ -623,7 +623,7 @@ function findTrade(
     if (nextSum[mode] < amount) {
       lower = guess + 1n;
       pools = pools.map((entry, index) => {
-        const found = trades[index];
+        const found = trades[index] as TradeCandidate | null;
         return found === null
           ? entry
           : { ...entry, lower: found.bestGuess - 1n };
@@ -631,7 +631,7 @@ function findTrade(
     } else {
       upper = guess;
       pools = pools.map((entry, index) => {
-        const found = trades[index];
+        const found = trades[index] as TradeCandidate | null;
         if (found === null) {
           return entry;
         }
@@ -762,7 +762,7 @@ function optimizeRoute(
   // after the serialized pool inputs and outputs improves.
   const numerator = BigInt(feePerByte);
   const denominator = 1n;
-  const isBuy = pairs[0].feeInA;
+  const isBuy = pairs[0]!.feeInA;
   const initialTrades = new Map(input.map(({ pair, trade }) => [pair, trade]));
   const entries = pairs.map((pair) => ({
     pair,
@@ -789,10 +789,10 @@ function optimizeRoute(
     if (trade === null) {
       return 0n;
     }
-    const pair = pairs[index];
+    const pair = pairs[index]!;
     const tokenAmount = isBuy ? pair.b - trade.demand : pair.a + trade.supply;
     const amountBytes = bigIntToCompactUint(tokenAmount).length;
-    let outputBytes = outputSizes[index].get(amountBytes);
+    let outputBytes = outputSizes[index]!.get(amountBytes);
     if (outputBytes === undefined) {
       outputBytes = encodeTransactionOutput({
         lockingBytecode: pair.pool.output.locking_bytecode,
@@ -802,11 +802,11 @@ function optimizeRoute(
           amount: tokenAmount,
         },
       }).length;
-      outputSizes[index].set(amountBytes, outputBytes);
+      outputSizes[index]!.set(amountBytes, outputBytes);
     }
     return (
       (isBuy ? trade.supply : -trade.demand) * denominator +
-      BigInt(inputSizes[index] + outputBytes) * numerator +
+      BigInt(inputSizes[index]! + outputBytes) * numerator +
       (pair.pool.version === "guanaco-v1"
         ? protocolOutput(pair.pool, isBuy ? trade.supply : trade.demand)
             .valueSatoshis *
@@ -849,8 +849,8 @@ function optimizeRoute(
             return selectedTrades();
           }
           comparisonsLeft -= 1;
-          const firstEntry = entries[left];
-          const secondEntry = entries[right];
+          const firstEntry = entries[left]!;
+          const secondEntry = entries[right]!;
           const oldQuantity = quantity(firstEntry.trade);
           const combined = oldQuantity + quantity(secondEntry.trade);
           if (combined === 0n) {
@@ -870,7 +870,7 @@ function optimizeRoute(
             oldQuantity + step,
           ];
           for (let index = 0; index < allocations.length; index += 1) {
-            const tokens = allocations[index];
+            const tokens = allocations[index]!;
             if (tokens < 0n || tokens > combined || tokens === oldQuantity) {
               continue;
             }

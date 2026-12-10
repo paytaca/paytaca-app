@@ -1,7 +1,7 @@
 /**
  * Loader used by the address-generation scan tests.
  *
- * `src/utils/address-generation-utils.js` boots the watchtower client, secure
+ * `src/utils/address-generation-utils.ts` boots the watchtower client, secure
  * storage, the Vuex store and the libauth key helpers at import time. Map those
  * specifiers to in-memory stubs (only when imported from that module) so
  * `findUnusedAddressIndex` can be exercised under Node without the app runtime.
@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises'
 
 const STUB_PREFIX = 'address-scan-stub:'
 const SRC_ROOT = new URL('../src/', import.meta.url).href
-const TARGET_MODULE = '/src/utils/address-generation-utils.js'
+const TARGET_MODULE = '/src/utils/address-generation-utils.ts'
 
 const STUB_TARGETS = {
   'src/utils/bch-keys': 'bch-keys',
@@ -47,9 +47,10 @@ export default class Watchtower {
 `,
   'sha256': `
 import { createHash } from 'node:crypto'
-export default function sha256 (input) {
+export function sha256 (input) {
   return createHash('sha256').update(String(input)).digest('hex')
 }
+export default sha256
 `,
   'axios': `
 export default {

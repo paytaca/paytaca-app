@@ -16,7 +16,7 @@ import {
   signCanonical,
   signingHeaders,
   toBodyBytes
-} from '../src/utils/request-signing.js'
+} from '../src/utils/request-signing.ts'
 
 const fixtureUrl = new URL('./fixtures/eh-auth/canonical-vectors.json', import.meta.url)
 const fixtures = JSON.parse(readFileSync(fixtureUrl, 'utf8'))
