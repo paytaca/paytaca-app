@@ -375,10 +375,6 @@ export async function processMerchantOtcPoints (data) {
   return await processPoints('userreward/process_merchant_otc_points/', data)
 }
 
-export async function processRampCashinPoints (data) {
-  return await processPoints('userreward/process_cashin_points/', data)
-}
-
 export async function processCauldronPoints (data) {
   return await processPoints('userreward/process_cauldron_points/', data, true)
 }
