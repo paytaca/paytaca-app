@@ -99,7 +99,7 @@
     "vuedraggable": "^4.1.0",
     "vuex": "^4.0.2",
     "vuex-persistedstate": "^4.0.0-beta.2",
-    "watchtower-cash-js": "^0.3.2"
+    "watchtower-cash-js": "^0.3.3"
   },
   "devDependencies": {
     "@babel/plugin-transform-nullish-coalescing-operator": "^7.24.1",
@@ -132,9 +132,6 @@
     "last 5 Opera versions"
   ],
   "overrides": {
-    "watchtower-cash-js": {
-      "axios": "$axios"
-    },
     "tar": "8.0.5",
     "websocket-driver": "0.8.3",
     "@quasar/render-ssr-error": "2.2.6",
