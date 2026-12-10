@@ -148,12 +148,19 @@ describe('parsePaytacaPaymentUri', () => {
     assert.deepEqual(parsePaymentUri(`paytaca:${plain}@1`, { chain: 'main' }), parsePaytacaPaymentUri(`paytaca:${plain}@1`))
   })
 
-  it('reads name, message, timestamp, POS and other parameters', () => {
-    const data = parsePaytacaPaymentUri(`paytaca:${plain}?name=Shop&message=Thanks&ts=1700000000&POS=pos-label&foo=bar`)
+  it('reads name, message, timestamp and other parameters', () => {
+    const data = parsePaytacaPaymentUri(`paytaca:${plain}?name=Shop&message=Thanks&ts=1700000000&foo=bar`)
     assert.equal(data.name, 'Shop')
     assert.equal(data.message, 'Thanks')
     assert.equal(data.timestamp, 1700000000)
-    assert.deepEqual(data.pos, { label: 'pos-label', rawValue: 'pos-label' })
+    assert.equal(data.pos, undefined)
+    assert.deepEqual(data.otherParams, { foo: 'bar' })
+  })
+
+  it('passes the POS parameter through to parsePOSLabel and keeps it as rawValue', () => {
+    const label = `${CATEGORY}-12`
+    const data = parsePaytacaPaymentUri(`paytaca:${plain}?POS=${label}&foo=bar`)
+    assert.deepEqual(data.pos, { label, rawValue: label })
     assert.deepEqual(data.otherParams, { foo: 'bar' })
   })
 
