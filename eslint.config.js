@@ -157,13 +157,6 @@ export default [
   },
 
   {
-    files: [ 'src/components/stablehedge/StablehedgeHistory.vue' ],
-    linterOptions: {
-      reportUnusedDisableDirectives: 'warn'
-    }
-  },
-
-  {
     files: [ 'test/**/*.spec.{js,mjs}', 'test/*.smoke.mjs' ],
     languageOptions: {
       globals: {
