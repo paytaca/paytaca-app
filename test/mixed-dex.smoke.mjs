@@ -53,6 +53,13 @@ try {
     return { status: 200, data: { network: 'mainnet', state: 'live', offset: 0, total: 1, snapshot: 'fixture', pools: [row] } }
   }
   const [guanaco] = await dex.fetchGuanacoPools(category)
+  for (const bad of [{ feeLevel: 7 }, { feeLevel: '1' }, { vout: '0' }, { satoshis: 100000000 }, { tokenAmount: '0' }]) {
+    axios.defaults.adapter = async () => ({ status: 200, data: { network: 'mainnet', state: 'live', offset: 0, total: 1, snapshot: 'fixture', pools: [{ ...row, ...bad }] } })
+    await assert.rejects(dex.fetchGuanacoPools(category), /^Error: Invalid Guanaco pool$/)
+  }
+  assert.match(dex.pkhashToPoolAddress(row.owner), /^bitcoincash:p/)
+  assert.match(dex.pkhashToPoolAddress(row.owner, row.feeLevel), /^bitcoincash:p/)
+  assert.throws(() => dex.pkhashToPoolAddress(row.owner, 7), /Invalid Guanaco pool parameters/)
   const other = 'f1'.repeat(32)
   const onlyGuanaco = 'aa'.repeat(32)
   const totals = dex.combineSwapMarkets([
@@ -76,6 +83,9 @@ try {
       }
     }
   }
+  const buyQuote = dex.attemptTrade({ pools: [cauldron], isBuyingToken: true, supply: 1000000n })
+  assert.equal(dex.adjustSupply({ tradeResult: buyQuote, amount: 1n - buyQuote.summary.supply }), undefined)
+  assert.equal(dex.adjustDemand({ tradeResult: dex.attemptTrade({ pools: [guanaco], isBuyingToken: true, supply: 1000000n }), amount: 1n }), undefined)
   const tiers = []
   for (let feeLevel = 0; feeLevel < 7; feeLevel++) {
     const pool = { ...guanaco, feeLevel, outpoint: { ...guanaco.outpoint, index: feeLevel } }
@@ -117,14 +127,27 @@ try {
   ]
   assert.equal(dex.decimalToSwapUnits('90071992547409.93', 2), 9007199254740993n)
   assert.equal(dex.decimalToSwapUnits('0.000000001', 8), 0n)
+  assert.deepEqual(['', '.', '1.', '.5', '1.50', '1e5', '-1', ' 1', null].map(value => dex.decimalToSwapUnits(value, 2)),
+    [0n, 0n, 100n, 50n, 150n, 0n, 0n, 0n, 0n])
+  assert.deepEqual([19, -1, 1.5].map(decimals => dex.decimalToSwapUnits('1', decimals)), [0n, 0n, 0n])
+  assert.equal(dex.decimalToSwapUnits('9223372036854775808', 0), 0n)
   const baseCoin = { txid: 'ff'.repeat(32), vout: 1, value: 20000, address_path: '0/0' }
   const tokenCoin = { ...baseCoin, vout: 0, tokenid: category, amount: '100000', is_cashtoken: true }
   assert.deepEqual(dex.selectFundingUtxos([baseCoin, tokenCoin], [tokenCoin], category), [baseCoin, tokenCoin])
+  assert.equal(dex.isFungibleFundingUtxo({ ...baseCoin, value: '20000' }), true)
   for (const coin of [{ ...tokenCoin, commitment: '' }, { ...tokenCoin, capability: 'none' },
-    { ...baseCoin, is_frozen: true }, { ...baseCoin, value: -1 }, { ...baseCoin, is_slp: true }]) {
+    { ...baseCoin, is_frozen: true }, { ...baseCoin, value: -1 }, { ...baseCoin, is_slp: true },
+    { ...baseCoin, vout: '1' }, { ...baseCoin, address_path: '2/0' }, { ...baseCoin, value: 2100000000000001 }]) {
     assert.deepEqual(dex.selectFundingUtxos([coin], [coin], category), [])
   }
   assert.throws(() => dex.selectFundingUtxos([baseCoin, baseCoin], [], category), /Duplicate/)
+  const history = [{ k: '100', sats: 10, token_amount: 10 }, { k: '120', sats: 12, token_amount: 10 },
+    { k: '120', sats: 11, token_amount: 11 }, { k: '120', sats: 12, token_amount: 9 }, { k: '50', sats: 5, token_amount: 8 }]
+  assert.deepEqual(history.map((record, i) => {
+    const { type, satsChange, tokenChange, prevK, k } = dex.parsePoolHistoryTransaction(record, history[i - 1])
+    return [type, satsChange, tokenChange, prevK, k]
+  }), [['initial', undefined, undefined, undefined, 100n], ['add-liquidity', 2, 0, 100n, 120n],
+    ['token-buy', -1, 1, 120n, 120n], ['token-sell', 1, -2, 120n, 120n], ['withdraw-liquidity', -7, -1, 120n, 50n]])
   const oversizedFee = new TransactionBuilder({ provider: { network: 'mainnet' } })
   oversizedFee.addInput({ txid: baseCoin.txid, vout: 0, satoshis: 100000n }, new SignatureTemplate(key).unlockP2PKH())
   oversizedFee.addOutput({ to: testChangeAddress, amount: 1000n })
