@@ -1,5 +1,5 @@
 /**
- * Smoke test for src/utils/bch-keys.js, which replaced @psf/bch-js.
+ * Smoke test for src/utils/bch-keys.ts, which replaced @psf/bch-js.
  *
  * Run with:
  *   node --experimental-loader ./test/mock-loader.mjs ./test/bch-keys.smoke.mjs
@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict'
 
-const keys = await import('../src/utils/bch-keys.js')
+const keys = await import('../src/utils/bch-keys.ts')
 const { mnemonicToSeed } = await import('bip39')
 
 // produced with @psf/bch-js 4.22.1

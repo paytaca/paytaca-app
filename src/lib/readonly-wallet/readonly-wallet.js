@@ -13,7 +13,7 @@
  *  - All key derivation and scripting uses @bitauth/libauth (bitauth-libauth-v3).
  *    No @psf/bch-js dependency.
  *  - Transactions are BUILD-ONLY: createProposal() returns an unsigned PSBT
- *    (base64) encoded with src/lib/multisig/psbt.js. Nothing is signed or
+ *    (base64) encoded with src/lib/multisig/psbt.ts. Nothing is signed or
  *    broadcast from here.
  *  - Storage differs from mnemonic wallets: only { name, xpub, networks,
  *    settings } is persisted (see toJSON/export/import).

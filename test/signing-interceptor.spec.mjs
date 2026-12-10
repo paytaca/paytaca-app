@@ -12,7 +12,7 @@ import {
   attachSignedRequests,
   buildCanonical,
   walletAuthFailure
-} from '../src/utils/request-signing.js'
+} from '../src/utils/request-signing.ts'
 
 // Throwaway key. Never used against a real wallet.
 const WIF = encodePrivateKeyWif(hexToBin('22'.repeat(32)), 'mainnet')

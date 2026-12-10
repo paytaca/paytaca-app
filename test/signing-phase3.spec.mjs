@@ -7,7 +7,7 @@ import {
   utf8ToBin
 } from 'bitauth-libauth-v3'
 
-import { buildCanonical } from '../src/utils/request-signing.js'
+import { buildCanonical } from '../src/utils/request-signing.ts'
 import {
   LIFTTOKEN_URL,
   NOTIFS_URL,

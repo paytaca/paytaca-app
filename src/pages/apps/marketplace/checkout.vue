@@ -838,7 +838,7 @@ import customerLocationPin from 'src/assets/marketplace/customer_map_marker.png'
 import merchantLocationPin from 'src/assets/marketplace/merchant_map_marker_2.png'
 import { parseCashbackMessage } from 'src/utils/engagementhub-utils/engagementhub-utils'
 import { useCheckoutDetails } from 'src/composables/marketplace/checkout'
-import { compileEscrowSmartContract, sendEscrowPayment } from 'src/marketplace/escrow'
+import { compileEscrowSmartContract, escrowFundingError, sendEscrowPayment } from 'src/marketplace/escrow'
 import { useEscrowAmountsCalculator } from 'src/composables/marketplace/escrow'
 
 
@@ -1667,6 +1667,7 @@ const bchPaymentData = computed(() => {
     fundingRequirements: fundingRequirements.value,
   }
   if (!data.address || !data.bchAmount) return data
+  if (data.escrowContract && escrowFundingError(data.escrowContract)) return data
   if (fundingRequirements.value.length !== 1) return data
   if (fundingRequirements.value.length === 1) data.bchAmount = Number(fundingRequirements.value[0].amount) / 10 ** 8;
 

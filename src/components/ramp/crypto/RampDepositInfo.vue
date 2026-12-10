@@ -102,7 +102,7 @@ import { getMnemonic, Wallet } from 'src/wallet'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 // import { getMnemonic, Wallet } from '../../../wallet'
 // import { getMemoedVNodeCall } from '@vue/compiler-core'
 // import { getNetwork } from '@ethersproject/networks'

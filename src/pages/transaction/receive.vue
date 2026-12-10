@@ -298,7 +298,7 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType,
   findUnusedAddressIndex
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 import {
   backend as posBackend,
   parsePosDeviceData,
@@ -307,7 +307,7 @@ import {
   nextPosPaymentIndex,
   fetchLastPosPaymentIndex
 } from 'src/wallet/pos'
-import { toTokenAddress } from 'src/utils/crypto.js'
+import { toTokenAddress } from 'src/utils/crypto'
 
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
 

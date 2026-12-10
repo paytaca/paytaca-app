@@ -96,8 +96,8 @@ export class MultiCauldronPoolTracker extends EventEmitter {
 
   private disposed = false;
   private guanacoPools = new Map<string, LiquidityPool[]>();
-  private guanacoWatches = new Map<string, { controller: AbortController, timer?: ReturnType<typeof setTimeout> }>();
-  private enableGuanaco?: () => boolean;
+  private guanacoWatches = new Map<string, { controller: AbortController, timer?: ReturnType<typeof setTimeout> | undefined }>();
+  private enableGuanaco?: (() => boolean) | undefined;
 
   private watchGuanaco(tokenId: string) {
     if (this.disposed || !this.enableGuanaco?.() || this.guanacoWatches.has(tokenId)) return;

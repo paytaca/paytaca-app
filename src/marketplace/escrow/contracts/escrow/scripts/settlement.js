@@ -1,4 +1,4 @@
-import { pkhashToCashAddress, toNetworkAddress, toTokenAddress } from "src/utils/crypto.js";
+import { pkhashToCashAddress, toNetworkAddress, toTokenAddress } from "src/utils/crypto";
 import { generateCommitment } from "../../../utils.js";
 
 /**

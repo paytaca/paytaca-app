@@ -16,8 +16,8 @@ import {
   hexToBin,
   secp256k1,
 } from 'bitauth-libauth-v3'
-import { signBchTransaction } from '../src/wallet/bch-sign.js'
-import { decodeWcTransaction } from '../src/wallet/walletconnect2/tx-sign-utils.js'
+import { signBchTransaction } from '../src/wallet/bch-sign.ts'
+import { decodeWcTransaction } from '../src/wallet/walletconnect2/tx-sign-utils.ts'
 import { parseSessionRequest, signBchTransaction as signWcTransaction } from '../src/wallet/walletconnect2/index.js'
 
 const privateKey = hexToBin('11'.repeat(32))

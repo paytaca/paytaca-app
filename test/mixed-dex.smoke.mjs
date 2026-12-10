@@ -12,6 +12,9 @@ import axios from 'axios'
 
 const require = createRequire(import.meta.url)
 const root = process.cwd()
+const resolveSource = path => {
+  try { return require.resolve(resolve(root, path)) } catch { return require.resolve(resolve(root, path + '.ts')) }
+}
 const dir = await mkdtemp(join(root, 'node_modules/.mixed-dex-'))
 const output = join(dir, 'wallet.mjs')
 const fixtureModules = new Map([
@@ -26,12 +29,12 @@ try {
   await build({
     stdin: { contents: [
       'src/wallet/cauldron/transact.js', 'src/wallet/cauldron/send.ts',
-      'src/utils/crypto.js', 'src/wallet/cauldron/utils.js', 'src/wallet/cauldron/wallet-pool.js', 'src/wallet/cauldron/tokens.js', 'src/wallet/cauldron/api.js', 'src/wallet/bch-libauth.js',
+      'src/utils/crypto.ts', 'src/wallet/cauldron/utils.js', 'src/wallet/cauldron/wallet-pool.js', 'src/wallet/cauldron/tokens.js', 'src/wallet/cauldron/api.js', 'src/wallet/bch-libauth.ts',
     ].map(path => `export * from './${path}'`).join('\n'), resolveDir: root },
     tsconfigRaw: {}, bundle: true, platform: 'node', packages: 'external', format: 'esm', outfile: output,
     plugins: [{ name: 'wallet-fixtures', setup(plugin) {
       plugin.onResolve({ filter: /^src\// }, ({ path }) => fixtureModules.has(path)
-        ? { path, namespace: 'fixture' } : { path: require.resolve(resolve(root, path)) })
+        ? { path, namespace: 'fixture' } : { path: resolveSource(path) })
       plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: fixtureModules.get(path) }))
       plugin.onResolve({ filter: /^cashscript\/dist\/(utils|constants)$/ }, ({ path }) => ({ path: path + '.js', external: true }))
     } }],

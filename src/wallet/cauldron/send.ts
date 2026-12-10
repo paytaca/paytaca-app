@@ -1,13 +1,13 @@
 import { binToHex, cashAddressToLockingBytecode, isHex } from "@bitauth/libauth";
 import { NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
 import { ExchangeLab } from "@cashlab/cauldron";
-import { ElectrumNetworkProvider, Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
+import { ElectrumNetworkProvider, type Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
 import { watchtowerUtxoToCashscript } from "src/utils/utxo-utils";
 import type { LiquidityPool, TradeResult } from "./mixed-route";
 import { attemptTrade, poolLayout, protocolTotal, getEntriesSize, verifyBuiltSwap } from "./transact";
-import { type CauldronTokenData } from "./tokens";
+import type { CauldronTokenData } from "./tokens";
 import { TransactionBalancer } from "../stablehedge/transaction-utils";
-import BchWallet from "../bch";
+import type BchWallet from "../bch";
 import { LibauthHDWallet } from "../bch-libauth";
 import { getChangeAddress } from "src/utils/send-page-utils";
 import { isFungibleFundingUtxo } from './utils';
@@ -53,14 +53,15 @@ type AmountToFiat = (amount: number) => { fiatAmount: number | string, fiatForma
 type PoolsMap = Map<string, LiquidityPool[]>;
 
 
-export enum TradePrepErrorCode {
-  MissingPools = 'missing pools',
-  InsufficientLiquidity = 'insufficient liquidity',
-  AmountEmpty = 'empty amount',
-  InvalidAmount = 'invalid amount',
-  InvalidTrade = 'invalid trade',
-  UnknownError = 'unknown error', // The fallback error code
-}
+export const TradePrepErrorCode = {
+  MissingPools: 'missing pools',
+  InsufficientLiquidity: 'insufficient liquidity',
+  AmountEmpty: 'empty amount',
+  InvalidAmount: 'invalid amount',
+  InvalidTrade: 'invalid trade',
+  UnknownError: 'unknown error', // The fallback error code
+} as const;
+export type TradePrepErrorCode = typeof TradePrepErrorCode[keyof typeof TradePrepErrorCode];
 
 interface SendWithCauldronPrep {
   recipients: RecipientData[];
@@ -195,7 +196,7 @@ export function prepareSendWithCauldron(
   for (const [tokenId, tradeResult] of tradeResults.entries()) {
     const assetId = `ct/${tokenId}`;
     const _demandAmounts = normalized.map((record, index) => {
-      if (!inputExtras[index].cauldron.enable) return 0n;
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
       if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.demand;
       return 0n;
     })
@@ -205,7 +206,7 @@ export function prepareSendWithCauldron(
     )
 
     const _supplyAmounts = normalized.map((record, index) => {
-      if (!inputExtras[index].cauldron.enable) return 0n;
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
       if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.supply;
       return 0n;
     })
@@ -512,7 +513,7 @@ async function fetchUtxosForTrade(normalized: NormalizedRecipient[], bchWallet: 
     const watchtowerUtxos = await bchWallet.getUtxos({
       category: assetId === 'bch' ? undefined : assetId.replace('ct/', '')
     })
-    const utxos: UnlockableUtxo[] = watchtowerUtxos.filter(row => isFungibleFundingUtxo(row, assetId === 'bch' ? undefined : assetId.slice(3))).map((wtUtxo: any) => {
+    const utxos: UnlockableUtxo[] = watchtowerUtxos.filter((row: any) => isFungibleFundingUtxo(row, assetId === 'bch' ? undefined : assetId.slice(3))).map((wtUtxo: any) => {
       const cashscriptUtxo: UnlockableUtxo = watchtowerUtxoToCashscript(wtUtxo) as UnlockableUtxo;
       const addressPath = wtUtxo.address_path as string;
 
