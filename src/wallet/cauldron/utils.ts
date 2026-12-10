@@ -4,26 +4,43 @@ import { privateKeyToP2pkhLockingBytecode } from '@cashlab/common/libauth.js';
 import { decodePrivateKeyWif, hexToBin } from '@bitauth/libauth';
 import { i18n } from 'src/boot/i18n';
 import cauldronManagePoolArtifact from './artifacts/manage_artifact.json'
+import type { PoolV0 } from '@cashlab/cauldron';
+import type { Artifact, Output } from 'cashscript';
+import type { WatchtowerUtxo } from 'src/utils/utxo-utils';
+import type { LibauthHDWallet } from 'src/wallet/bch-libauth';
+import type { ApiPool, MicroPool } from './pool-tracker';
+import type { PoolTrade } from './mixed-route';
+
+type FundingRow = Partial<Record<'txid' | 'vout' | 'value' | 'address_path' | 'capability' | 'nft_capability' | 'commitment' | 'nft' |
+  'is_cashtoken_nft' | 'is_slp' | 'is_frozen' | 'is_reserved' | 'is_spent' | 'tokenid' | 'is_cashtoken' | 'amount', unknown>> | null | undefined
+type CauldronSwapAttribute = {
+  tradeType?: string
+  unitsSold?: string | number
+  unitsBought?: string | number
+  tokenData?: { decimals?: number, symbol?: string }
+}
+type CauldronPoolAttribute = {
+  action?: string
+  satoshis?: number
+  tokenUnits?: string | number
+  tokenData?: { decimals?: number, symbol?: string }
+}
 
 const { t: $t } = i18n.global
 
 const exlab = new ExchangeLab();
 
 // https://github.com/mr-zwets/Cauldron_Swap_Test/blob/main/src/utils.ts#L10
-export function cauldronManageArtifactWithPkh(pkhHex, ){
+export function cauldronManageArtifactWithPkh(pkhHex: string, ){
   const cauldronArtifact = cauldronManagePoolArtifact;
   const strigifiedCauldronArtifact = JSON.stringify(cauldronArtifact);
-  const constructedArtifact = JSON.parse(strigifiedCauldronArtifact.replace('<withdraw_pkh>', pkhHex))
+  const constructedArtifact: Artifact = JSON.parse(strigifiedCauldronArtifact.replace('<withdraw_pkh>', pkhHex))
   // different contracts should have unique names
   constructedArtifact.contractName = `CauldronManagePool ${pkhHex}`;
   return constructedArtifact
 }
 
-/**
- * @param {import('./pool-tracker').ApiPool}
- * @returns {MicroPool}
- */
-export function apiPoolToMicroPool(pool) {
+export function apiPoolToMicroPool(pool: ApiPool): MicroPool {
   return {
     pool_id: pool.pool_id,
     pkh: pool.owner_pkh,
@@ -38,10 +55,7 @@ export function apiPoolToMicroPool(pool) {
   }
 }
 
-/**
- * @param {import('./pool-tracker').MicroPool} pool
- */
-export function microPoolToPoolV0(pool) {
+export function microPoolToPoolV0(pool: MicroPool): PoolV0 {
  const pool0_params = { withdraw_pubkey_hash: hexToBin(pool.pkh) };  
  const pool0_locking_bytecode = exlab.generatePoolV0LockingBytecode(pool0_params)
  return {
@@ -60,12 +74,12 @@ export function microPoolToPoolV0(pool) {
 }
 
 
-export function isFungibleFundingUtxo(row, category) {
-  if (!row || !/^[a-f0-9]{64}$/.test(row.txid) || !Number.isInteger(row.vout) ||
-    row.vout < 0 || row.vout > 0xffffffff || !/^[01]\/[0-9]{1,10}$/.test(row.address_path) ||
+export function isFungibleFundingUtxo(row: FundingRow, category?: string) {
+  if (!row || !/^[a-f0-9]{64}$/.test(String(row.txid)) || typeof row.vout !== 'number' || !Number.isInteger(row.vout) ||
+    row.vout < 0 || row.vout > 0xffffffff || !/^[01]\/[0-9]{1,10}$/.test(String(row.address_path)) ||
     row.capability != null || row.nft_capability != null || row.commitment != null || row.nft ||
     row.is_cashtoken_nft || row.is_slp || row.is_frozen || row.is_reserved || row.is_spent) return false
-  const validAmount = (value, max) => (Number.isSafeInteger(value) || typeof value === 'string') &&
+  const validAmount = (value: unknown, max: bigint) => (typeof value === 'number' && Number.isSafeInteger(value) || typeof value === 'string') &&
     /^[1-9][0-9]{0,18}$/.test(String(value)) && BigInt(value) <= max
   if (!validAmount(row.value, 2100000000000000n)) return false
   if (category == null) return !row.tokenid && !row.is_cashtoken
@@ -73,7 +87,7 @@ export function isFungibleFundingUtxo(row, category) {
     validAmount(row.amount, 0x7fffffffffffffffn)
 }
 
-export function selectFundingUtxos(bchRows, tokenRows, category) {
+export function selectFundingUtxos<T extends WatchtowerUtxo>(bchRows: T[], tokenRows: T[], category?: string) {
   const rows = [...bchRows.filter(row => isFungibleFundingUtxo(row)),
     ...tokenRows.filter(row => category && isFungibleFundingUtxo(row, category))]
   const unique = new Map(rows.map(row => [row.txid + ':' + row.vout, row]))
@@ -81,20 +95,14 @@ export function selectFundingUtxos(bchRows, tokenRows, category) {
   return rows
 }
 
-/**
- * @param {Object} opts
- * @param {import('src/utils/utxo-utils').WatchtowerUtxo[]} opts.utxos
- * @param {import("src/wallet/bch-libauth").LibauthHDWallet} opts.wallet
- * @returns {import('@cashlab/common').SpendableCoin[]}
- */
-export function watchtowerUtxosToSpendableCoins(opts) {
+export function watchtowerUtxosToSpendableCoins(opts: { utxos: WatchtowerUtxo[], wallet: LibauthHDWallet }) {
   const { utxos, wallet } = opts
 
-  const _addressPathPrivkeyMap = new Map();
+  const _addressPathPrivkeyMap = new Map<string, Uint8Array>();
   return utxos.map(utxo => {
-    let privateKey;
+    let privateKey: Uint8Array;
     if (_addressPathPrivkeyMap.has(utxo.address_path)) {
-      privateKey = _addressPathPrivkeyMap.get(utxo.address_path)
+      privateKey = _addressPathPrivkeyMap.get(utxo.address_path)!
     } else {
       const wif = wallet.getPrivateKeyWifAt(utxo.address_path)
       const decodedWif = decodePrivateKeyWif(wif)
@@ -111,7 +119,7 @@ export function watchtowerUtxosToSpendableCoins(opts) {
         amount: BigInt(utxo.value),
         token: !utxo?.is_cashtoken ? undefined : {
           token_id: utxo.tokenid,
-          amount: BigInt(utxo.amount),
+          amount: BigInt(utxo.amount!),
         }
       },
     }
@@ -121,10 +129,8 @@ export function watchtowerUtxosToSpendableCoins(opts) {
 /**
  * 
  * Used to be in send.ts but moved here since used by other functions outside send.ts
- * @param {import("@cashlab/cauldron").PoolTrade} poolTrade 
- * @returns {import("cashscript").Output}
  */
-export function poolTradeToCashscriptOutput(poolTrade) {
+export function poolTradeToCashscriptOutput(poolTrade: PoolTrade): Output {
   // Calculate how much satoshis or token is added or deducted
   const isSupplyingBch = poolTrade.supply_token_id == NATIVE_BCH_TOKEN_ID;
   const satoshisDelta = isSupplyingBch ? poolTrade.supply : poolTrade.demand * -1n;
@@ -142,7 +148,7 @@ export function poolTradeToCashscriptOutput(poolTrade) {
 }
 
 export function parseCauldronSwapAttribute(value='') {
-  const jsonValue = JSON.parse(value)
+  const jsonValue: CauldronSwapAttribute | null = JSON.parse(value)
   const tradeType = jsonValue?.tradeType
   const unitsSold = jsonValue?.unitsSold
   const unitsBought = jsonValue?.unitsBought
@@ -150,7 +156,7 @@ export function parseCauldronSwapAttribute(value='') {
   return { tradeType, unitsSold, unitsBought, tokenData }
 }
 
-export function formatCauldronSwapAttribute(value) {
+export function formatCauldronSwapAttribute(value: string) {
   const { tradeType, unitsSold, unitsBought, tokenData } = parseCauldronSwapAttribute(value)
 
   if (tradeType === 'token-buy') {
@@ -170,8 +176,8 @@ export function formatCauldronSwapAttribute(value) {
   }
 }
 
-export function parseCauldronPoolAttribute(value) {
-  const jsonValue = JSON.parse(value)
+export function parseCauldronPoolAttribute(value: string) {
+  const jsonValue: CauldronPoolAttribute | null = JSON.parse(value)
   const action = jsonValue?.action
   const satoshis = jsonValue?.satoshis
   const tokenUnits = jsonValue?.tokenUnits
@@ -179,10 +185,10 @@ export function parseCauldronPoolAttribute(value) {
   return { action, satoshis, tokenUnits, tokenData }
 }
 
-export function formatCauldronPoolAttribute(value) {
+export function formatCauldronPoolAttribute(value: string) {
   const { action, satoshis, tokenUnits, tokenData } = parseCauldronPoolAttribute(value)
   const tokenSymbol = tokenData?.symbol
-  const bchAmount = satoshis / 10 ** 8
+  const bchAmount = Number(satoshis) / 10 ** 8
   const tokenAmount = Number(tokenUnits) / 10 ** (tokenData?.decimals || 0)
 
   if (action == 'add-liquidity') {
