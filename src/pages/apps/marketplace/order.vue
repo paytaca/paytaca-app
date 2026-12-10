@@ -1260,7 +1260,8 @@ async function getChangeAddress(opts={chipnet: false}) {
 }
 
 async function sendBchPayment() {
-  const fundingError = escrowFundingError(bchPaymentData.value.escrowContract)
+  if (!payment.value?.escrowContract) await payment.value?.fetchEscrowContract?.().catch(() => {})
+  const fundingError = bchPaymentData.value.fundingError
   if (fundingError) {
     $q.dialog({
       title: 'Unable to send payment',
