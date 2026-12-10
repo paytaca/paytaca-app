@@ -127,6 +127,9 @@ export async function resolve (specifier, context, nextResolve) {
   if (specifier.startsWith('src/')) {
     return nextResolve(new URL(withExtension(specifier, ROOT), ROOT).href, context)
   }
+  if (specifier === 'cashscript/dist/utils') {
+    return nextResolve('cashscript/dist/utils.js', context)
+  }
   if (
     specifier.startsWith('.') &&
     !specifier.endsWith('.js') &&
