@@ -13,9 +13,9 @@
     </div>
 
     <div v-else class="column items-center full-width" style="max-width: 650px;">
-      <!-- WELCOME STATE (0 cards) -->
-      <transition v-if="wizardStep === 'welcome'" name="fade-slide" mode="out-in">
-        <div key="welcome" class="full-width column items-center text-center q-pt-xl">
+      <transition name="fade-slide" mode="out-in">
+        <!-- WELCOME STATE (0 cards) -->
+        <div v-if="wizardStep === 'welcome'" key="welcome" class="full-width column items-center text-center q-pt-xl">
           <div class="link-icon-ring q-mb-lg">
             <div class="link-icon-inner">
               <q-icon name="credit_card" size="32px" color="primary" />
@@ -37,14 +37,12 @@
             @click="onOpenActivateCardForm()"
           />
         </div>
-      </transition>
 
-      <!-- CREATING STATE (dialog is open, handled by showCreateCardForm) -->
-      <!-- The CreateCardForm dialog overlays everything when showCreateCardForm is true -->
+        <!-- CREATING STATE (dialog is open, handled by showCreateCardForm) -->
+        <!-- The CreateCardForm dialog overlays everything when showCreateCardForm is true -->
 
-      <!-- PREVIEW STATE (just created a card) -->
-      <transition v-if="wizardStep === 'preview'" name="fade-slide" mode="out-in">
-        <div key="preview" class="full-width column items-center text-center q-pt-md">
+        <!-- PREVIEW STATE (just created a card) -->
+        <div v-else-if="wizardStep === 'preview'" key="preview" class="full-width column items-center text-center q-pt-md">
           <div class="text-h5 text-weight-bold q-mb-md" :class="textColor">
             {{ $t('Your Card is Ready') }}
           </div>
@@ -90,11 +88,9 @@
             <OrderCard :card="createdCard" :replacement-reason="replacementReasonLabel" />
           </div>
         </div>
-      </transition>
 
-      <!-- DASHBOARD STATE (has existing cards) -->
-      <transition v-if="wizardStep === 'dashboard'" name="fade-slide" mode="out-in">
-        <div key="dashboard" class="full-width column items-center q-pt-md">
+        <!-- DASHBOARD STATE (has existing cards) -->
+        <div v-else-if="wizardStep === 'dashboard'" key="dashboard" class="full-width column items-center q-pt-md">
           <!-- Replacement banner -->
           <div v-if="replacementReasonLabel" class="full-width q-mb-md" style="max-width: 400px;">
             <q-banner class="q-pa-sm text-center" rounded :class="$q.dark.isActive ? 'bg-grey-9' : 'bg-primary'" style="border-radius: 12px;">

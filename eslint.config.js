@@ -82,7 +82,6 @@ export default [
       'vue/no-unused-vars': 'warn',
       'vue/no-reserved-keys': 'warn',
       'vue/no-mutating-props': 'warn',
-      'vue/require-toggle-inside-transition': 'warn',
       'vue/no-undef-components': ['error', {
         ignorePatterns: [
           '^q-',
