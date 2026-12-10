@@ -95,7 +95,18 @@ try {
     return [result.summary.supply, result.summary.demand, result.summary.trade_fee]
   }
   assert.deepEqual(pageTrade(false, 1234n), [12379n, 1234n, 37n])
-  assert.deepEqual(pageTrade(true, 123457n), [123452n, 12293n, 370n])
+  const logged = []
+  const consoleError = console.error
+  console.error = (...args) => logged.push(args)
+  try {
+    assert.deepEqual(pageTrade(true, 123457n), [123452n, 12293n, 370n])
+  } finally {
+    console.error = consoleError
+  }
+  assert.equal(logged.length, 1)
+  assert.equal(logged[0].length, 1)
+  assert.equal(logged[0][0]?.name, 'ValueError')
+  assert.equal(logged[0][0]?.message, 'The given pool_trade supply/demand leaves surplus value in the pool.')
   const buyQuote = dex.attemptTrade({ pools: [cauldron], isBuyingToken: true, supply: 1000000n })
   assert.equal(dex.adjustSupply({ tradeResult: buyQuote, amount: 1n - buyQuote.summary.supply }), undefined)
   assert.equal(dex.adjustDemand({ tradeResult: dex.attemptTrade({ pools: [guanaco], isBuyingToken: true, supply: 1000000n }), amount: 1n }), undefined)
