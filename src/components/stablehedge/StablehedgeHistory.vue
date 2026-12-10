@@ -69,7 +69,7 @@ import { getAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-
 import { parseStablehedgeHistory } from 'src/wallet/stablehedge/history-utils';
 import { getStablehedgeBackend } from 'src/wallet/stablehedge/api';
 import { StablehedgeRPC } from 'src/wallet/stablehedge/rpc';
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useStore } from 'vuex';
@@ -258,7 +258,10 @@ export default defineComponent({
     }
 
     function formatDate (date) {
-      return ago(new Date(date))
+      const value = new Date(date)
+      if (!isValid(value)) return ''
+      if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+      return formatDistanceToNowStrict(value, { addSuffix: true })
     }
 
     function formatTokenUnits(amount, category) {

@@ -1,4 +1,4 @@
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import { capitalize } from 'vue'
 import { backend } from './backend'
 
@@ -77,7 +77,9 @@ export function parseOrderStatusColor(value) {
  */
 export function formatDateRelative(value) {
   if (!value?.getDate?.()) value = new Date(value)
-  return ago(value)
+  if (!isValid(value)) return ''
+  if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+  return formatDistanceToNowStrict(value, { addSuffix: true })
 }
 
 /**

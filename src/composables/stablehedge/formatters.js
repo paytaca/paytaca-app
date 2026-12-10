@@ -1,4 +1,4 @@
-import ago from 's-ago';
+import { formatDistanceToNowStrict, isValid } from 'date-fns';
 import { formatWithLocale, getAssetDenomination } from "src/utils/denomination-utils";
 import { Store } from "src/store";
 import { useI18n } from "vue-i18n";
@@ -74,7 +74,9 @@ export function useValueFormatters(tokenCategory) {
    */
   function formatDateRelative(value) {
     if (!value?.getDate?.()) value = new Date(value)
-    return ago(value)
+    if (!isValid(value)) return ''
+    if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+    return formatDistanceToNowStrict(value, { addSuffix: true })
   }
 
   /**

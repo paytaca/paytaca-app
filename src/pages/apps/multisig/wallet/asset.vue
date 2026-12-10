@@ -181,8 +181,8 @@
                               {{ historyRecordTypeMap[t.record_type]}}
                             </span>
                             <span class="transaction-date" :class="getDarkModeClass(darkMode)">
-                              <template v-if="t.tx_timestamp">{{ ago(new Date(t.tx_timestamp)) }}</template>
-                              <template v-else-if="t.date_created">{{ ago(new Date(t.date_created)) }}</template>
+                              <template v-if="t.tx_timestamp">{{ ago(t.tx_timestamp) }}</template>
+                              <template v-else-if="t.date_created">{{ ago(t.date_created) }}</template>
                               <template v-else>{{ t.tx_timestamp }}</template>
                             </span>
                           </q-item-section>
@@ -218,7 +218,7 @@ import { useI18n } from 'vue-i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import Big from 'big.js'
 import { CashAddressNetworkPrefix } from 'bitauth-libauth-v3'
 import HeaderNav from 'components/header-nav'
@@ -430,6 +430,13 @@ const onHistoryItemClick = (t) => {
     params: { txid: t.txid},
     query
   })
+}
+
+const ago = (date) => {
+  const value = new Date(date)
+  if (!isValid(value)) return ''
+  if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+  return formatDistanceToNowStrict(value, { addSuffix: true })
 }
 
 const refreshPage = async (done) => {

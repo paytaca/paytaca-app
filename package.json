@@ -87,7 +87,6 @@
     "qrcode-svg": "^1.1.0",
     "quasar": "^2.36.0",
     "rpc-websocket-client": "^1.1.4",
-    "s-ago": "^2.2.0",
     "shamirs-secret-sharing": "^1.0.1",
     "ts-mls": "1.6.2",
     "vue": "^3.5.46",

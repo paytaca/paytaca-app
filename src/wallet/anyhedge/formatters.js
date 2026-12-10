@@ -1,6 +1,6 @@
 import { AnyHedgeManager, SettlementType } from '@generalprotocols/anyhedge'
 import { AnyHedgeArtifacts } from '@generalprotocols/anyhedge-contracts';
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import { capitalize } from 'vue'
 import { castBigIntSafe } from './utils'
 import { createUnsupportedContract } from './backwards';
@@ -30,7 +30,10 @@ export function formatTimestampToText(timestamp) {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' }).format(dateObj)
 }
 export function formatDate (date) {
-  return ago(new Date(date))
+  const value = new Date(date)
+  if (!isValid(value)) return ''
+  if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+  return formatDistanceToNowStrict(value, { addSuffix: true })
 }
 
 export function formatUnits(value, decimals=0) {
