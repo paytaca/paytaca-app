@@ -83,6 +83,7 @@ export default [
       'no-useless-catch': 'error',
       'no-var': 'error',
       'prefer-const': ['error', { destructuring: 'all' }],
+      'vue/comment-directive': ['error', { reportUnusedDisableDirectives: true }],
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
