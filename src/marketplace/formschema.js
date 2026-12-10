@@ -82,7 +82,7 @@ export function serializeSchemaFields(data) {
   }
   const required = []
   if (!Array.isArray(data)) return response
-  data.map(fieldData => {
+  data.forEach(fieldData => {
     const fieldOpts = Object.assign({}, fieldData.options)
     if (fieldData?.required) required.push(fieldData?.name)
     if (fieldOpts && (!Array.isArray(fieldOpts?.enum) || !fieldOpts?.enum?.length)) {

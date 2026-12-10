@@ -1918,6 +1918,7 @@ export class Pst {
           lockingBytecode: input.sourceOutput.lockingBytecode? Uint8Array.from(Object.values(input.sourceOutput.outpointTransactionHash)): Uint8Array.from([])
         }
       }
+      return preparedInput
     })
 
     // @ts-expect-error the constructor takes no arguments, so the request data is ignored and an empty Pst is returned

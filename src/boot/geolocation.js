@@ -157,28 +157,26 @@ class GeolocationManager {
 
   geolocate2(opts) {
     const geolocateOpts = opts || this.geolocateOpts
-    return new Promise(async (resolve, reject) => {
+    return new Promise((resolve, reject) => {
       let watcherId
       let timeoutId
       const cleanUp = (error) => {
         if (error) reject(error)
         if (timeoutId) clearTimeout(timeoutId)
-        Geolocation.clearWatch({ id: watcherId })
+        if (watcherId !== undefined) Geolocation.clearWatch({ id: watcherId })
         this.location.value.loading = false
       }
-      try {
-        this.location.value.loading = true
-        watcherId = await Geolocation.watchPosition(geolocateOpts, (position, error) => {
-          Geolocation.clearWatch({ id: watcherId })
-          if(!error) resolve(this.onPositionUpdate(position, error))
-          cleanUp(error)
-        })
-
-      } finally {
-        let timeoutDuration = parseFloat(geolocateOpts?.timeout)
-        if (!Number.isFinite(timeoutDuration)) timeoutDuration = 15 * 1000
-        timeoutId = setTimeout(() => cleanUp(new Error('Geolocate Timeout')), timeoutDuration)
-      }
+      this.location.value.loading = true
+      Geolocation.watchPosition(geolocateOpts, (position, error) => {
+        if(!error) resolve(this.onPositionUpdate(position, error))
+        cleanUp(error)
+      })
+        .then(id => {
+          watcherId = id
+          let timeoutDuration = parseFloat(geolocateOpts?.timeout)
+          if (!Number.isFinite(timeoutDuration)) timeoutDuration = 15 * 1000
+          timeoutId = setTimeout(() => cleanUp(new Error('Geolocate Timeout')), timeoutDuration)
+        }, cleanUp)
     })
 
   }

@@ -27,7 +27,7 @@ export async function getRedemptionContractInstance(opts) {
   if (redemptionContract?.version !== 'v1') {
     const treasuryContractLockscript = cashAddressToLockingBytecode(redemptionContract?.treasury_contract_address)
     if (typeof treasuryContractLockscript === 'string') {
-      throw 'Invalid treasury contract address'
+      throw new Error('Invalid treasury contract address')
     }
     contractParams.push(treasuryContractLockscript.bytecode)
   }
@@ -39,7 +39,7 @@ export async function getRedemptionContractInstance(opts) {
       contract,
       redemptionContract,
     })
-    throw 'Compiled contract mismatch'
+    throw new Error('Compiled contract mismatch')
   }
 
   return contract

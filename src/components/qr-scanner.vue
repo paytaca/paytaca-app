@@ -97,6 +97,7 @@ export default {
   data () {
     return {
       val: this.modelValue,
+      useFrontCamera: this.frontCamera,
       error: '',
       zoomLevel: 1.0,
       torchOn: false,
@@ -120,13 +121,16 @@ export default {
     },
     cameraConstraints () {
       return {
-        facingMode: this.frontCamera ? 'user' : 'environment',
+        facingMode: this.useFrontCamera ? 'user' : 'environment',
         width: { min: 640, ideal: 1920, max: 3840 },
         height: { min: 480, ideal: 1080, max: 2160 }
       }
     },
   },
   watch: {
+    frontCamera (value) {
+      this.useFrontCamera = value
+    },
     val () {
       this.$emit('input', this.val)
       this.$emit('update:model-value', this.val)
@@ -247,7 +251,7 @@ export default {
         // maybe camera is already in use
         vm.error = vm.$t('CameraPermissionErrMsg4')
       } else if (error.name === 'OverconstrainedError') {
-        vm.frontCamera = false
+        vm.useFrontCamera = false
         // did you request the front camera although there is none?
         vm.error = vm.$t('CameraPermissionErrMsg5')
       } else if (error.name === 'StreamApiNotSupportedError') {

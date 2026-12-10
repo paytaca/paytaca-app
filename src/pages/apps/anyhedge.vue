@@ -225,7 +225,7 @@
           <q-card-section v-if="fetchingHedgeOffers" class="q-gutter-y-md">
             <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
-          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="hedgeOffers" @removed="removedHedgeOffer" @updated="updateHedgeOffersCount()"/>
+          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="hedgeOffers" @removed="removedHedgeOffer" @updated="hedgeOffer => { replaceHedgeOffer(hedgeOffer); updateHedgeOffersCount() }"/>
           <div class="row justify-center">
             <LimitOffsetPagination
               :pagination-props="{
@@ -311,7 +311,7 @@
           <q-card-section v-if="fetchingLongOffers" class="q-gutter-y-md">
             <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
-          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="longOffers" @removed="removedHedgeOffer" @updated="updateLongOffer()"/>
+          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="longOffers" @removed="removedHedgeOffer" @updated="hedgeOffer => { replaceHedgeOffer(hedgeOffer); updateLongOffersCount() }"/>
           <div class="row justify-center">
             <LimitOffsetPagination
               :pagination-props="{
@@ -1052,13 +1052,17 @@ function refetchHedgePositionOffer(hedgeOfferId) {
       const hedgeOffer = parseHedgePositionOffer(response?.data)
       if (hedgeOffer?.hedgePosition) hedgeOffer.hedgePosition = await hedgeOffer.hedgePosition
 
-      const hedgeOffersListIndex = hedgeOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
-      if (hedgeOffersListIndex >= 0) hedgeOffers.value[hedgeOffersListIndex] = hedgeOffer
-
-      const longOffersListIndex = longOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
-      if (longOffersListIndex >= 0) longOffers.value[longOffersListIndex] = hedgeOffer
+      replaceHedgeOffer(hedgeOffer)
       return Promise.resolve(response)
     })
+}
+
+function replaceHedgeOffer(hedgeOffer) {
+  const hedgeOffersListIndex = hedgeOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
+  if (hedgeOffersListIndex >= 0) hedgeOffers.value[hedgeOffersListIndex] = hedgeOffer
+
+  const longOffersListIndex = longOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
+  if (longOffersListIndex >= 0) longOffers.value[longOffersListIndex] = hedgeOffer
 }
 
 

@@ -403,12 +403,9 @@ const onScannerDecode = async (content) => {
     class: `br-15 pt-card text-bow ${getDarkModeClass(darkMode.value)}`
   })
   try {
-    await new Promise(async (resolve, reject) => {
+    await new Promise((resolve, reject) => {
       setTimeout(() => reject(new Error('Timeout')), 15 * 1000)
-      try {
-        const resp = await pairURI(content)
-        resolve(resp)
-      } catch (error) { reject(error) }
+      pairURI(content).then(resolve, reject)
     })
   } finally {
     dialog.hide()

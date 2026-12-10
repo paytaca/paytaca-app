@@ -72,7 +72,7 @@ export function removeAsset (state, assetId) {
     assets = state.chipnet__assets
   }
 
-  assets.map(function (asset, index) {
+  assets.forEach(function (asset, index) {
     if (asset && asset.id === assetId) {
       assetIndex = index
     }

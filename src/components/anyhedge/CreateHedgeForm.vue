@@ -1282,6 +1282,7 @@ async function createHedgePosition() {
             } else if (errorMsg.indexOf('short position offer') >= 0 && (errorMsg.indexOf('no longer active') >= 0 || errorMsg.indexOf('inactive') >= 0)) {
               return $t('UnavailableOfferError')
             }
+            return null
           }).filter(Boolean)
         }
 

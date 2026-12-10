@@ -385,14 +385,13 @@ export default {
 	    },
 	    mainchainAssets() {
 	      return this.$store.getters['assets/getAssets'].filter(function (item) {
-	        if (item && item.id !== 'bch') return item
+	        return item && item.id !== 'bch'
 	      })
 	    },
     // Legacy network-specific assets removed — asset resolution treats network assets under BCH conventions
 	    assets () {
 	      const vm = this
 
-	      // eslint-disable-next-line array-callback-return
 	      const assets = vm.$store.getters['assets/getAssets'].filter(function (item) {
 	        if (item) {
 	          const isBch = item?.id === 'bch'
@@ -401,6 +400,7 @@ export default {
 	          if (vm.isCashToken) return tokenType === 'ct' || isBch
 	          return tokenType === 'slp' || isBch
 	        }
+	        return false
 	      })
 
 	      // if (vm.address !== '' && vm.address.includes('bitcoincash:zq')) {

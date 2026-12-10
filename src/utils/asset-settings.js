@@ -473,7 +473,7 @@ export function saveAuthToken (value, walletHash = null) {
 }
 
 export function getAuthToken (walletHash = null) {
-	return new Promise(async (resolve, reject) => {
+	return new Promise((resolve, reject) => {
 		try {
 			const key = getTokenStorageKey(walletHash)
 			SecureStoragePlugin.get({ key })

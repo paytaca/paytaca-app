@@ -288,7 +288,7 @@ export function saveAuthTokenForUserType (value, userType) {
  */
 export function getAuthToken (userType) {
   userType = resolveUserType(userType)
-  return new Promise(async (resolve) => {
+  return (async () => {
     try {
       // Ensure ramp wallet is loaded and aligned with the current wallet hash.
       const currentWalletHash = getCurrentWalletHash()
@@ -296,8 +296,7 @@ export function getAuthToken (userType) {
         try {
           await loadRampWallet()
         } catch (error) {
-          resolve(null)
-          return
+          return null
         }
       }
       
@@ -307,8 +306,7 @@ export function getAuthToken (userType) {
       // 1) Preferred: new per-(wallet,userType) key
       try {
         const token = await SecureStoragePlugin.get({ key })
-        resolve(token.value)
-        return
+        return token.value
       } catch (e) {
         // continue
       }
@@ -323,8 +321,7 @@ export function getAuthToken (userType) {
             // If it's actually the "other" userType's token, backend will reject and we'll re-login.
             SecureStoragePlugin.set({ key, value: legacyToken.value })
               .catch(err => console.warn('Failed to migrate legacy ramp token:', err))
-            resolve(legacyToken.value)
-            return
+            return legacyToken.value
           }
         } catch (e) {
           // continue
@@ -337,18 +334,17 @@ export function getAuthToken (userType) {
         if (oldToken?.value) {
           SecureStoragePlugin.set({ key, value: oldToken.value })
             .catch(err => console.warn('Failed to migrate global ramp token:', err))
-          resolve(oldToken.value)
-          return
+          return oldToken.value
         }
       } catch (e) {
         // continue
       }
 
-      resolve(null)
+      return null
     } catch (error) {
-      resolve(null)
+      return null
     }
-  })
+  })()
 }
 
 /**

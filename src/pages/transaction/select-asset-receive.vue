@@ -263,6 +263,7 @@ export default {
           const tokenType = item.id?.split?.('/')?.[0]
           return tokenType === 'slp' || isBch
         }
+        return false
       })
       
       const unlistedAsset = {

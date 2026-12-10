@@ -289,7 +289,7 @@ export async function waitRedemptionContractTxs(opts) {
       })
     })
 
-    const apiFetch = () => new Promise(async (resolve, reject) => {
+    const apiFetch = () => new Promise((resolve, reject) => {
       promiseCleanupCallbacks.push(reject)
 
       const apiFetchPromises = txStatusResults.map(async result => {
@@ -301,8 +301,9 @@ export async function waitRedemptionContractTxs(opts) {
           result.data = apiResult
         })
       })
-      await Promise.allSettled(apiFetchPromises)
-      if (allResolved()) resolve()
+      Promise.allSettled(apiFetchPromises).then(() => {
+        if (allResolved()) resolve()
+      })
     })
 
     /**
@@ -580,7 +581,7 @@ export async function sweepContractWithAuthToken(opts) {
     contract = await getRedemptionContractInstance(opts)
     authTokenId = opts?.redemptionContract?.auth_token_id
   } else {
-    throw 'No contract data provided'
+    throw new Error('No contract data provided')
   }
 
   updateLoading({ message: $t('FetchingLocktime') })

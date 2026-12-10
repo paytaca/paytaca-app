@@ -112,6 +112,7 @@
             :key="cardSettingsKey"
             :active-card="activeCard" 
             @lock-status-changed="onLockStatusChanged" 
+            @replacement-status-changed="onReplacementStatusChanged"
             @sweep-funds="onSweepFunds"
             />
           <div v-else-if="activeTab === 'Order Card'" class="full-width column items-center q-pa-md">
@@ -458,6 +459,10 @@ export default {
       this.activeCard.raw.is_locked = isLocked
       this.activeCard.raw.isLocked = isLocked
       this.CardStorage.setCardProperty(this.activeCard.id, 'isLocked', isLocked)
+    },
+
+    onReplacementStatusChanged(status) {
+      this.activeCard.cardReplacementStatus = status
     },
 
     onCardActivated() {

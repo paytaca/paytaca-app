@@ -227,22 +227,9 @@ watch(innerVal, async () => {
     try {
       // Force fetch from BCMR even if metadata is already initialized
       // This ensures we have the full metadata including type_metadata.extensions
-      const { getBcmrBackend } = await import('src/wallet/cashtokens')
-      let url = `tokens/${props.nft.category}/`
-      if (props.nft.commitment) {
-        url += `${props.nft.commitment}/`
-      }
-      
-      props.nft.$state.fetchingMetadata = true
-      const response = await getBcmrBackend().get(url)
-      if (response?.data) {
-        props.nft.metadata = response.data
-        props.nft.$state.metadataInitialized = true
-      }
-      props.nft.$state.fetchingMetadata = false
+      await props.nft.refreshMetadata()
     } catch (error) {
       console.error('[CashTokenNFTDialog] Error fetching metadata from BCMR:', error)
-      props.nft.$state.fetchingMetadata = false
     }
   }
 })

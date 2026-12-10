@@ -209,7 +209,7 @@ export default {
     }
     async function loadApp() {
       if (loadAppPromise.value) return loadAppPromise.value
-      loadAppPromise.value = new Promise(async (resolve, reject) => {
+      loadAppPromise.value = (async () => {
         try {
           loadingApp.value = true
 
@@ -242,10 +242,8 @@ export default {
           await subscribePushNotifications(customerId)
         } catch(error) {
           console.error(error)
-        } finally {
-          resolve()
         }
-      })
+      })()
 
       bus.emit('marketplace-init-promise', loadAppPromise.value)
       const wasInitialized = initialized.value

@@ -66,7 +66,7 @@ export async function generateEscrowFundingTransaction(bchWallet, escrowContract
       txBalancerData.txSize += BigInt(getOutputSize(changeOutput));
       txBalancerData.totalOutput += changeOutput.amount;
     } else if (changeTokenAmount < 0) {
-      throw 'Not enough token balance'
+      throw new Error('Not enough token balance')
     }
   }
 
@@ -82,7 +82,7 @@ export async function generateEscrowFundingTransaction(bchWallet, escrowContract
     txBalancerData.totalInput += ctUtxo.satoshis;
     txBalancerData.txSize += P2PKH_INPUT_SIZE;
   }
-  if (getChangeSats() < 0) throw 'Not enough balance'
+  if (getChangeSats() < 0) throw new Error('Not enough balance')
 
   const minChangeableSats = 546n + 34n; // dust sats + p2pkh output
   if (getChangeSats() >= minChangeableSats) {
