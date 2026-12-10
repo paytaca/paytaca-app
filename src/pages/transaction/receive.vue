@@ -536,8 +536,8 @@ export default {
       this.dynamicAddressRegular = ''
 
       if (hadActiveTarget) {
-        try { this.$disconnect() } catch (error) { console.error(error) }
-        delete this?.$options?.sockets
+        this.watchtowerSocket?.close?.()
+        this.watchtowerSocket = null
       }
 
       try {
@@ -748,7 +748,8 @@ export default {
       vm.generating = true
 
       if (vm.selectedPosDevice) {
-        delete this?.$options?.sockets
+        vm.watchtowerSocket?.close?.()
+        vm.watchtowerSocket = null
         try {
           await vm.generatePosAddress(vm.selectedPosDevice)
           try { await vm.setupListener() } catch {}
@@ -762,7 +763,8 @@ export default {
       const baseIndex = typeof lastAddressIndex === 'number' && Number.isFinite(lastAddressIndex) ? lastAddressIndex : 0
       const newAddressIndex = vm.ensureAddressIndexNotZero(baseIndex + 1)
 
-      delete this?.$options?.sockets
+      vm.watchtowerSocket?.close?.()
+      vm.watchtowerSocket = null
 
       try {
         const walletForType = await vm.loadWalletForType()
@@ -1096,11 +1098,10 @@ export default {
         url = `${wsURL}/watch/bch/${address}/`
       }
 
-      vm.$connect(url)
-      if (!vm.$options.sockets) {
-        vm.$options.sockets = {}
-      }
-      vm.$options.sockets.onmessage = async function (message) {
+      vm.watchtowerSocket?.close?.()
+      const socket = new WebSocket(url)
+      vm.watchtowerSocket = socket
+      socket.onmessage = async function (message) {
         const data = JSON.parse(message.data)
         const tokenType = vm.assetId.split('/')[0]
         const tokenId = vm.assetId.split('/')[1]
@@ -1303,10 +1304,8 @@ export default {
   },
 
   async unmounted () {
-    if (!this.assetId.endsWith('unlisted')) {
-      this.$disconnect()
-      delete this?.$options?.sockets
-    }
+    this.watchtowerSocket?.close?.()
+    this.watchtowerSocket = null
 
     if (self.wakeLock) await self.wakeLock.release()
   },
