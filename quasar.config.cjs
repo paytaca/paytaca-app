@@ -244,12 +244,6 @@ module.exports = defineConfig((ctx) => {
         chain.resolve.alias.set('https', false) // cashscript/bitcoind-rpc
         chain.resolve.alias.set('http', false)  // cashscript/bitcoind-rpc
 
-        // @mainnet-cash/smartbch
-        chain.resolve.alias.set('require-from-string', false)
-        chain.resolve.alias.set('module', false)
-        chain.resolve.alias.set('path', false)
-        chain.resolve.alias.set('child_process', false)
-
         chain.optimization.splitChunks({
           chunks: 'all',
           cacheGroups: {
