@@ -18,6 +18,7 @@ import axios from "axios"
 
 import PromoContractArtifactv1 from 'src/cashscripts/rewards/PromoContractv1.json'
 import PromoContractArtifactv2 from 'src/cashscripts/rewards/PromoContractv2.json'
+import { assertPromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 
 
 const ADMIN_PUBKEY = process.env.ADMIN_PUBKEY
@@ -40,7 +41,7 @@ export default class PromoContract {
    * @param {String} promo 1-byte hex string representing the target promo
    * @param {String} contractVersion the PromoContract artifact version to use
    */
-  constructor (userPubKey, promo, contractVersion='v1') {
+  constructor (userPubKey, promo, contractVersion) {
     this.promo = promo
     this.provider = null
 
@@ -53,7 +54,8 @@ export default class PromoContract {
    * @param {String} userPubKey the public key derived from the user's wallet mnemonic
    * @param {String} contractVersion the PromoContract artifact version to use
    */
-  initializeContract (userPubKey, contractVersion='v1') {
+  initializeContract (userPubKey, contractVersion) {
+    assertPromoContractVersion(contractVersion)
     this.provider = new ElectrumNetworkProvider(Network.MAINNET)
     const contractParams = [
       ADMIN_PUBKEY,

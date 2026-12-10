@@ -369,7 +369,6 @@ import {
   getRewardsSwapContractDetails,
   getWalletTokenAddress,
   processPromoTokensSwap,
-  PROMO_CONTRACT_VERSION,
   recordPointsRedemption
 } from 'src/utils/engagementhub-utils/rewards'
 
@@ -382,6 +381,7 @@ import ErrorCard from 'src/components/rewards/cards/ErrorCard.vue'
 import BiometricWarningAttempt from 'src/components/authOption/biometric-warning-attempt.vue'
 
 import PromoContract from 'src/utils/rewards-utils/contracts/PromoContract'
+import { isSupportedPromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 
 function createRedeemError (code, error, context = {}) {
   const message = typeof error === 'string'
@@ -412,7 +412,11 @@ export default {
     promoBytes: { type: String, default: '' },
     redeemedPoints: { type: Number, default: null },
     maxRedeemable: { type: Number, default: null },
-    contractVersion: { type: String, default: PROMO_CONTRACT_VERSION }
+    contractVersion: {
+      type: String,
+      required: true,
+      validator: isSupportedPromoContractVersion
+    }
   },
 
   components: {
