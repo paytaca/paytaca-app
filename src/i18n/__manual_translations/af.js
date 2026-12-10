@@ -185,4 +185,6 @@ export default {
   TopUps: "Aanvullings",
   OverTheCounter: "Oor-die-toonbank",
   OnHold: "Op ys",
+  SwapFromOtherCryptos: "Ruil van ander kripto's",
+  BuyFromP2PSellers: "Koop by P2P-verkopers",
 }

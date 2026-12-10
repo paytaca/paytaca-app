@@ -382,3 +382,50 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     transform: translateX(100%) translateY(100%) rotate(45deg);
   }
 }
+
+/* Low-resolution phones (<=380px CSS width) — e.g. 320px iPhone SE 1st gen,
+ * 360px budget Androids. The fixed Material type ramp is too large relative to
+ * these viewports: card titles and balances clip. Dialogs also carry fixed
+ * minimum widths that ignore Quasar's 24px inner gutter, making them overflow. */
+@media (max-width: 380px) {
+  .text-h2 {
+    font-size: 2.5rem;
+    line-height: 2.5rem;
+  }
+
+  .text-h3 {
+    font-size: 2rem;
+    line-height: 2.25rem;
+  }
+
+  .text-h4 {
+    font-size: 1.75rem;
+    line-height: 2.125rem;
+  }
+
+  .text-h5 {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+
+  .text-h6 {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  .text-subtitle1 {
+    font-size: 0.9375rem;
+    line-height: 1.625rem;
+  }
+
+  /* Quasar field labels never wrap; at 320px longer ones ("Required number of
+   * signers") clip mid-word. */
+  .q-field__label {
+    font-size: 0.9375rem;
+  }
+
+  .q-dialog__inner--minimized > div {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}

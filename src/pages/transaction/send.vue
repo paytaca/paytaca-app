@@ -2953,7 +2953,7 @@ export default {
         } catch (e) {
           console.error('[Send] redirect failed:', e)
           vm.sending = false
-          raiseNotifyError(vm.$t('NavigationError'))
+          raiseNotifyError(vm.$t('NavigationError', {}, 'Navigation error'))
         }
       } else sendPageUtils.submitPromiseErrorResponseHandler(result, walletType)
     },
@@ -2969,7 +2969,7 @@ export default {
         raiseNotifyError(vm.$t('BroadcastTimedOut', {}, 'Broadcast timed out. The backend took too long to respond.'))
       } else if (errorMessage) {
         console.warn('[Send] Broadcast error:', error)
-        raiseNotifyError(vm.$t('BroadcastFailed', {}, 'Broadcast failed') + ': ' + errorMessage)
+        raiseNotifyError(vm.$t('BroadcastFailed', {}, 'Failed to broadcast transaction.') + ': ' + errorMessage)
       }
 
       // Check if the transaction was actually broadcast despite the error/timeout

@@ -294,4 +294,6 @@ export default {
   TopUps: "Recargas",
   OverTheCounter: "Compra en tienda",
   OnHold: "En espera",
+  SwapFromOtherCryptos: "Intercambio de otras criptomonedas",
+  BuyFromP2PSellers: "Compra a vendedores P2P",
 }

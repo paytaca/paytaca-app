@@ -1,6 +1,6 @@
 <template>
   <q-dialog ref="dialog" @hide="onDialogHide" persistent>
-    <q-card class="br-15 pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px">
+    <q-card class="br-15 pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%)">
       <q-card-section>
         <div class="text-h6 q-mb-md">{{ $t('ResetChat', {}, 'Reset Chat') }}</div>
         <div class="text-body2 q-mb-md" style="color: #ef4444; line-height: 1.5;">

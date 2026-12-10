@@ -192,4 +192,6 @@ export default {
   TopUps: "チャージ",
   OverTheCounter: "店頭購入",
   OnHold: "保留中",
+  SwapFromOtherCryptos: "他の暗号通貨からスワップ",
+  BuyFromP2PSellers: "P2P販売者から購入",
 }
