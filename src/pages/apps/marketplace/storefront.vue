@@ -554,6 +554,11 @@ function updateLivenessStatus() {
       }
       return response
     })
+    .catch(error => {
+      // Refresh timer and onActivated call this without awaiting; a failed
+      // liveness probe must not surface as an unhandled rejection.
+      console.error('Failed to update storefront liveness', error)
+    })
 }
 
 const canShowPickupDialog = computed(() => {
@@ -572,15 +577,18 @@ const deliveryCalculation = ref({
 watch(() => props.storefrontId, () => updateDeliveryCalculation())
 onActivated(() => updateDeliveryCalculation())
 const updateDeliveryCalculation = debounce(() => {
-  console.log('Updating delivery calculation')
+  const latitude = customerCoordinates.value?.latitude
+  const longitude = customerCoordinates.value?.longitude
+  // No customer location yet: the API rejects NaN coordinates with a 500.
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
   const params = {
     storefront_id: props.storefrontId,
     delivery_location: [
-      round(customerCoordinates.value?.latitude, 6),
-      round(customerCoordinates.value?.longitude, 6),
+      round(latitude, 6),
+      round(longitude, 6),
     ].join(','),
   }
-  return cachedBackend.get(`connecta-express/calculate_delivery/`, { params, cache: { ttle: 300 * 1000 } })
+  return cachedBackend.get(`connecta-express/calculate_delivery/`, { params, cache: { ttl: 300 * 1000 } })
     .then(response => {
       deliveryCalculation.value = {
         fee: parseFloat(response?.data?.fee),
@@ -595,6 +603,11 @@ const updateDeliveryCalculation = debounce(() => {
         ...deliveryCalculation.value,
       })
       return response
+    })
+    .catch(error => {
+      // Debounced, so the rejection cannot reach refreshPage(): keep the last
+      // known estimate instead of raising an unhandled rejection.
+      console.error('Failed to calculate delivery', error)
     })
 }, 500)
 
@@ -948,7 +961,7 @@ const cashbackLimitFiat = computed(() => {
 
 async function refreshPage(done=() => {}) {
   try {
-    await Promise.all([
+    const results = await Promise.allSettled([
       fetchStorefront(),
       updateLivenessStatus(),
       fetchProducts({ reset: true }),
@@ -958,6 +971,8 @@ async function refreshPage(done=() => {}) {
       reviewsListDialog.value?.fetchReviews?.(),
       updateCashbackCampaign(),
     ])
+    results.filter(result => result.status === 'rejected')
+      .forEach(result => console.error('Storefront refresh failed:', result.reason?.config?.url || result.reason?.message || result.reason))
   } finally {
     $store.commit('marketplace/setActiveStorefrontId', storefront.value?.id)
     initialized.value = true
