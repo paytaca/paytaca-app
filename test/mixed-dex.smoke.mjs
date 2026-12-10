@@ -28,7 +28,7 @@ const originalAdapter = axios.defaults.adapter
 try {
   await build({
     stdin: { contents: [
-      'src/wallet/cauldron/transact.js', 'src/wallet/cauldron/send.ts',
+      'src/wallet/cauldron/transact.ts', 'src/wallet/cauldron/send.ts',
       'src/utils/crypto.ts', 'src/wallet/cauldron/utils.ts', 'src/wallet/cauldron/wallet-pool.js', 'src/wallet/cauldron/tokens.ts', 'src/wallet/cauldron/api.ts', 'src/wallet/bch-libauth.ts',
     ].map(path => `export * from './${path}'`).join('\n'), resolveDir: root },
     tsconfigRaw: {}, bundle: true, platform: 'node', packages: 'external', format: 'esm', outfile: output,
