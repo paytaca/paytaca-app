@@ -3239,7 +3239,7 @@ export default {
   TotalAmountSent: "إجمالي المبلغ المرسل",
   TotalAmountWithFees: "المبلغ الإجمالي مع الرسوم",
   TotalBilledEveryPeriodBlockMsg: "هذا هو المبلغ الإجمالي الذي يتم إصدار فاتورة به لكل {periodText} أو كل {blocks}.",
-  TotalBilledEveryPeriodMsg: "هذا هو المبلغ الإجمالي الذي يتم إصدار فاتورة به كل ${periodText}.",
+  TotalBilledEveryPeriodMsg: "هذا هو المبلغ الإجمالي الذي يتم إصدار فاتورة به كل {periodText}.",
   TotalCost: "التكلفة الإجمالية",
   TotalHedgeValue: "إجمالي قيمة التحوط",
   TotalInvested: "إجمالي الاستثمار",

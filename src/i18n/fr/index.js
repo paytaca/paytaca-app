@@ -3239,7 +3239,7 @@ export default {
   TotalAmountSent: "Montant total envoyé",
   TotalAmountWithFees: "Montant total avec frais",
   TotalBilledEveryPeriodBlockMsg: "Il s'agit du montant total facturé tous les {periodText} ou tous les {blocks} blocs.",
-  TotalBilledEveryPeriodMsg: "Il s'agit du montant total facturé chaque ${periodText}.",
+  TotalBilledEveryPeriodMsg: "Il s'agit du montant total facturé chaque {periodText}.",
   TotalCost: "Coût total",
   TotalHedgeValue: "Valeur totale de couverture",
   TotalInvested: "Total investi",

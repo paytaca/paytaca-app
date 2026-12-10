@@ -68,20 +68,30 @@ export default [
 
       'no-unused-vars': 'warn',
       'no-empty': ['error', { allowEmptyCatch: true }],
-      'no-unsafe-optional-chaining': 'warn',
       'no-async-promise-executor': 'warn',
       'no-useless-escape': 'warn',
       'no-control-regex': 'off',
       'getter-return': ['error', { allowImplicit: true }],
-      'vue/return-in-computed-property': 'warn',
+      'no-self-compare': 'error',
+      'no-unreachable-loop': 'error',
+      'no-template-curly-in-string': 'error',
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
       'vue/no-reserved-keys': 'warn',
       'vue/no-mutating-props': 'warn',
-      'vue/no-side-effects-in-computed-properties': 'warn',
       'vue/require-toggle-inside-transition': 'warn',
+      'vue/no-undef-components': ['error', {
+        ignorePatterns: [
+          '^q-',
+          '^router-',
+          '^qr-code$',
+          '^footer-menu$',
+          '^qrcode-(stream|capture|drop-zone)$',
+          '^i18n-[tnd]$',
+        ]
+      }],
 
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
@@ -100,18 +110,10 @@ export default [
   {
     files: [
       'src/components/card/TerminalList.vue',
-      'src/components/card/manageAuthNFTs.vue',
       'src/pages/apps/card/auth-nfts.vue',
     ],
     rules: {
       'no-undef': 'warn'
-    }
-  },
-
-  {
-    files: [ 'src/lib/watchtower/index.js' ],
-    rules: {
-      'no-dupe-class-members': 'warn'
     }
   },
 

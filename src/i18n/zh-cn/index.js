@@ -3241,7 +3241,7 @@ export default {
   TotalAmountSent: "发送总额",
   TotalAmountWithFees: "含费用总额",
   TotalBilledEveryPeriodBlockMsg: "这是每 {periodText} 或每 {blocks} 块计费的总金额",
-  TotalBilledEveryPeriodMsg: "这是每 ${periodText} 计费的总金额。",
+  TotalBilledEveryPeriodMsg: "这是每 {periodText} 计费的总金额。",
   TotalCost: "总成本",
   TotalHedgeValue: "总对冲价值",
   TotalInvested: "总投资",

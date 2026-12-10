@@ -77,12 +77,16 @@
 </template>
 
 <script>
+import HeaderNav from 'src/components/header-nav'
 import { getExplorerLink } from 'src/utils/send-page-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { hexToRef } from 'src/utils/reference-id-utils'
 
 export default {
   name: 'SendSuccessPage',
+  components: {
+    HeaderNav
+  },
   props: {
     txid: {
       type: String,

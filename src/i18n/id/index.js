@@ -3239,7 +3239,7 @@ export default {
   TotalAmountSent: "Jumlah total yang dikirim",
   TotalAmountWithFees: "Jumlah Total dengan Biaya",
   TotalBilledEveryPeriodBlockMsg: "Ini adalah jumlah total yang ditagihkan setiap {periodText} atau setiap {blocks} blok",
-  TotalBilledEveryPeriodMsg: "Ini adalah jumlah total yang ditagih setiap ${periodText}.",
+  TotalBilledEveryPeriodMsg: "Ini adalah jumlah total yang ditagih setiap {periodText}.",
   TotalCost: "Jumlah Biaya",
   TotalHedgeValue: "Total nilai lindung nilai",
   TotalInvested: "Jumlah yang Diinvestasikan",

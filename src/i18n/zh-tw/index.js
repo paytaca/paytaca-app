@@ -3241,7 +3241,7 @@ export default {
   TotalAmountSent: "發送總額",
   TotalAmountWithFees: "含費用總額",
   TotalBilledEveryPeriodBlockMsg: "這是每 {periodText} 或每 {blocks} 區塊計費的總金額",
-  TotalBilledEveryPeriodMsg: "這是每 ${periodText} 計費的總金額。",
+  TotalBilledEveryPeriodMsg: "這是每 {periodText} 計費的總金額。",
   TotalCost: "總成本",
   TotalHedgeValue: "總對沖價值",
   TotalInvested: "總投資",

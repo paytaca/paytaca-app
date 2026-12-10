@@ -3239,7 +3239,7 @@ export default {
   TotalAmountSent: "Gesamtbetrag gesendet",
   TotalAmountWithFees: "Gesamtbetrag inklusive Gebühren",
   TotalBilledEveryPeriodBlockMsg: "Dies ist der Gesamtbetrag, der alle {periodText} oder alle {blocks} Blöcke in Rechnung gestellt wird",
-  TotalBilledEveryPeriodMsg: "Dies ist der Gesamtbetrag, der alle ${periodText} in Rechnung gestellt wird.",
+  TotalBilledEveryPeriodMsg: "Dies ist der Gesamtbetrag, der alle {periodText} in Rechnung gestellt wird.",
   TotalCost: "Gesamtkosten",
   TotalHedgeValue: "Gesamter Sicherungswert",
   TotalInvested: "Insgesamt investiert",

@@ -3239,7 +3239,7 @@ export default {
   TotalAmountSent: "보낸 총 금액",
   TotalAmountWithFees: "수수료 포함 총액",
   TotalBilledEveryPeriodBlockMsg: "이는 { periodText} 또는 {periodText} 블록마다 청구되는 총 금액입니다.",
-  TotalBilledEveryPeriodMsg: "${ periodText}마다 청구되는 총액입니다.",
+  TotalBilledEveryPeriodMsg: "{periodText}마다 청구되는 총액입니다.",
   TotalCost: "총 비용",
   TotalHedgeValue: "총 헤지 가치",
   TotalInvested: "총 투자액",

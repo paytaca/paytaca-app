@@ -3251,7 +3251,7 @@ export default {
   TotalAmountSent: "Monto total enviado",
   TotalAmountWithFees: "Monto total con tarifas",
   TotalBilledEveryPeriodBlockMsg: "Este es el monto total facturado cada {periodText} o cada {blocks} bloques",
-  TotalBilledEveryPeriodMsg: "Este es el monto total facturado cada ${periodText}.",
+  TotalBilledEveryPeriodMsg: "Este es el monto total facturado cada {periodText}.",
   TotalCost: "Costo total",
   TotalHedgeValue: "Valor de cobertura total",
   TotalInvested: "Total invertido",
