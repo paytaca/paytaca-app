@@ -188,4 +188,5 @@ export default {
   TopUps: "Recharges",
   OverTheCounter: "Achat en magasin",
   OnHold: "En attente",
+  ReadOnlyAddressSubscriptionFailed: "Échec de l'abonnement aux adresses {network}. Certains soldes ou historiques peuvent être manquants.",
 }

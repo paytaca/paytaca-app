@@ -2531,6 +2531,70 @@ const phrases = {
       ConnectedSitesDescription: 'Sites connected to this wallet through the Paytaca browser extension. Each site sees only the address you shared with it, and every signature it asks for needs your approval.',
       Network: 'Network',
       NoConnectedSites: 'No sites are connected to this wallet'
+    },
+    // ===== Read-only (xpub) wallet =====
+    {
+      ImportReadOnlyWallet: 'Read-only wallet (XPub)',
+      ImportReadOnlyWalletDescription: 'Watch an existing wallet from its public key',
+      ErrorCreatingReadOnlyWallet: 'Failed to add read-only wallet. Please try again.',
+      ReadOnlyWallet: 'Read Only Wallet',
+      ReadOnlyWalletNotice: 'This is a read-only wallet. Instead of sending, an unsigned transaction (PSBT) is built which you can share with the wallet owner to sign and broadcast.',
+      ReadOnlyWalletFeaturesDisabled: 'This is a read-only wallet. Some features are disabled.',
+      NotReadOnlyWallet: 'This wallet is not a read-only wallet',
+      ReadOnlySlpUnsupported: 'SLP tokens are not supported on read-only wallets',
+      WalletConnectUnavailableReadOnly: 'WalletConnect is not available for read-only wallets',
+      WalletConnectUnavailableReadOnlyHint: 'Connecting a dApp requires signing with private keys, which this wallet does not hold.',
+      ScanBsmsDescriptor: 'Scan Wallet Descriptor',
+      ScanBsmsDescriptorHint: 'Scan a BSMS wallet descriptor QR to fill in the xpub',
+      EnterWalletDescriptorDetails: 'Enter Wallet Details',
+      EnterWalletDescriptorDetailsHint: 'Fill out the form',
+      WalletNameTaken: 'Wallet name is already taken',
+      MasterFingerprintHint: 'Required if you want to be able to generate unsigned transactions on this device.',
+      InvalidDescriptor: 'Could not parse wallet descriptor',
+      DescriptorValidImported: 'Wallet descriptor valid — review the fields and add the wallet',
+      DescriptorIncomplete: 'Wallet descriptor is incomplete or invalid — review the fields',
+      PasteXpubPlaceholder: 'Enter an xpub',
+      MainnetXpubRequired: 'Please enter a mainnet xpub (starts with xpub…)',
+      InvalidMasterFingerprint: 'Master fingerprint must be 8 hex characters (e.g. aabbccdd)',
+      ReadOnlyAddressScanIncomplete: 'Address discovery was incomplete; some addresses may be missing. Run a full rescan from Wallet Info.',
+      BsmsWalletDescriptor: 'BSMS Wallet Descriptor',
+      BsmsWalletDescriptorHint: 'Show the BSMS wallet descriptor QR to import this wallet',
+      WalletDescriptor: 'Wallet Descriptor',
+      CopyToClipboardFailed: 'Failed to copy to clipboard',
+      SwipeToBuildTx: 'Swipe to Build',
+      FailedToBuildTransaction: 'Failed to build transaction',
+      RecipientAddressRequired: 'Recipient address is required',
+      InvalidRecipientAddress: 'Invalid recipient address',
+      BchAddressNotAccepted: 'Token addresses are required when sending tokens',
+      NotATokenAddress: 'Not a token address',
+      SharePsbtDescription: 'Share this unsigned transaction (PSBT) so the wallet owner can sign and broadcast it from their signer device.',
+      TransactionQrCode: 'Transaction QR Code',
+      ScanTransactionQrHint: 'Scan the animated QR from the signer device',
+      QrDensity: 'Density',
+      QrAnimationSpeed: 'Animation',
+      PurposeNotSpecified: 'Purpose Not Specified',
+      UnsignedTransactionSignableBanner: 'This transaction is unsigned — you can sign and broadcast it on this device.',
+      UnsignedTransactionBanner: 'This transaction is unsigned.',
+      SignedTransactionBanner: 'This transaction is signed and ready for broadcast.',
+      SignedTransactionUnverifiedBanner: 'This transaction is signed, but its signatures could not be verified.',
+      NoSignableInputs: "None of this transaction's inputs belong to this wallet, so it can't be signed here.",
+      ImportSignature: 'Import Signature',
+      ShareTransaction: 'Share Transaction',
+      TransactionSummary: 'Transaction Summary',
+      PsbtNotSignedYet: 'This transaction has no signatures yet, so there is nothing to broadcast.',
+      PsbtSignatureUnsupported: 'This transaction is signed in a format this wallet cannot verify, so it will not be broadcast.',
+      PsbtSignatureInvalid: 'The signature on this transaction is invalid, so it will not be broadcast.',
+      NoPendingPsbt: 'No transaction proposal found',
+      ErrorLoadingPsbt: 'Failed to load transaction proposal',
+      BroadcastFailed: 'Failed to broadcast transaction.',
+      SentSuccessfully: 'Successfully Sent',
+      AmountBch: 'Amount (BCH)',
+      Assets: 'Assets',
+      Input: 'Input',
+      Debit: 'Debit',
+      Dec: 'Decimals',
+      Or: 'OR',
+      Empty: '(empty)'
     }
   ],
   dynamic: [
@@ -3295,6 +3359,10 @@ const phrases = {
     {
       RampMinimumAmount: 'Minimum {amount} {coin}',
       RampMaximumAmount: 'Maximum {amount} {coin}'
+    },
+    // ===== Read-only (xpub) wallet (dynamic) =====
+    {
+      ReadOnlyAddressSubscriptionFailed: 'Failed to subscribe {network} addresses. Some balances or history may be missing.'
     }
   ]
 }
