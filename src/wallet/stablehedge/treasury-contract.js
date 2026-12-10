@@ -43,7 +43,7 @@ export async function getTreasuryContractInstance(opts) {
       contract,
       treasuryContract,
     })
-    throw 'Compiled contract mismatch'
+    throw new Error('Compiled contract mismatch')
   }
 
   return contract

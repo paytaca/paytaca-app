@@ -223,7 +223,6 @@ export function parsePaymentUri(content, opts) {
   // throw approriate error/s
   if (bip0021DecodeError && opts?.chain === 'main') throw bip0021DecodeError
   if (eip681DecodeError && opts?.chain === 'smart') throw eip681DecodeError
-  if (bip0021DecodeError && eip681DecodeError) throw [bip0021DecodeError, eip681DecodeError]
   if (bip0021DecodeError || eip681DecodeError) throw bip0021DecodeError || eip681DecodeError
 
   if (!data?.outputs?.[0]?.address && JSONPaymentProtocol.isValidPaymentLink(content)) {

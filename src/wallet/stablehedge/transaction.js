@@ -581,7 +581,7 @@ export async function sweepContractWithAuthToken(opts) {
     contract = await getRedemptionContractInstance(opts)
     authTokenId = opts?.redemptionContract?.auth_token_id
   } else {
-    throw 'No contract data provided'
+    throw new Error('No contract data provided')
   }
 
   updateLoading({ message: $t('FetchingLocktime') })

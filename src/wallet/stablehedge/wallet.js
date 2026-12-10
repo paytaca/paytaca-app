@@ -347,7 +347,7 @@ export class StablehedgeWallet {
       includeSignature: true,
     })
 
-    if (unlockResult instanceof Uint8Array) throw 'Unexpected unlock result'
+    if (unlockResult instanceof Uint8Array) throw new Error('Unexpected unlock result')
 
     transaction.inputs[0].unlockingBytecode = unlockResult.inputScript
 

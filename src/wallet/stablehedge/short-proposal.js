@@ -32,7 +32,7 @@ export async function createShortProposal(opts) {
   const shortPubkeyAddr = pubkeyToAddress(shortPubkey, wallet.isChipnet)
   updateLoading({ message: 'Finding wallet path for short position' })
   const shortAddressPath = await wallet.resolveAddressPath(shortPubkeyAddr)
-  if (!shortAddressPath) throw 'Unable to find wallet path for short position'
+  if (!shortAddressPath) throw new Error('Unable to find wallet path for short position')
 
   updateLoading({ message: 'Fetching short proposal data' })
   const createShortProposalResponse = await backend.post(

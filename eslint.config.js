@@ -74,6 +74,7 @@ export default [
       'no-self-compare': 'error',
       'no-unreachable-loop': 'error',
       'no-template-curly-in-string': 'error',
+      'no-throw-literal': 'error',
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',

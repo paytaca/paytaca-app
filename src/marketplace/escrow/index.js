@@ -122,6 +122,7 @@ export async function sendEscrowPayment(escrowContract, wallet) {
     console.error(error)
     let errorMsg = error?.error || ''
     if (typeof error === 'string') errorMsg = error;
+    if (['Not enough balance', 'Not enough token balance'].includes(error?.message)) errorMsg = error.message;
     if (errorMsg.indexOf('not enough balance in sender') > -1) {
       errorMsg = 'Not enough balance'
     } else if (errorMsg.indexOf('has insufficient priority') > -1) {
