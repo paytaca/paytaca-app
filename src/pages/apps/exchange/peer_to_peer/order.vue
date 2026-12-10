@@ -2412,11 +2412,6 @@ export default {
           break
         }
         case 'RFN': // Refunded
-          this.contractBalance = null
-          this.clearStoredTxids(this.order?.id)
-          state = this.getDefaultState()
-          this.reloadChildComponents()
-          break
         case 'RLS': // Released - Order completed successfully
           this.contractBalance = null
           this.clearStoredTxids(this.order?.id)
