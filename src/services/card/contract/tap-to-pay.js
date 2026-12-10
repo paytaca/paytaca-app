@@ -951,7 +951,6 @@ export class TapToPayV2 extends TapToPay {
         const contract = this.getContract()
         const ownerSig = new SignatureTemplate(ownerWif)
         const ownerPk = binToHex(ownerSig.getPublicKey())
-        const _ownerPkh = pubkeyToPkHash(ownerPk)
 
         // Get the ownership owner token UTXO
         // Get the ownership category token UTXO
