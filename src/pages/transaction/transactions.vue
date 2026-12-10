@@ -483,7 +483,6 @@ export default {
 		TransactionList,
 		StablehedgeHistory,
 		TransactionTimestampSettings,
-		AssetListDialog,
 		AssetInfo,
 		// assetList
 	},

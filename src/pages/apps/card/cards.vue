@@ -172,8 +172,6 @@
 
 <script>
 import ActivateCardForm from 'src/components/card/ActivateCardForm.vue';
-import MultiWalletDropdown from 'src/components/transactions/MultiWalletDropdown.vue';
-import CardPageHeader from 'src/components/card/CardPageHeader.vue';
 import CardActivateMixin from 'src/mixins/card/activate-card-mixin';
 import CardMixin from 'src/mixins/card/card-mixin.js';
 import { satoshiToBch } from 'src/exchange';
@@ -184,8 +182,6 @@ import { cardLogger } from 'src/utils/debug-logger.js'
 export default {
   mixins: [CardActivateMixin, CardMixin],
   components : {
-    MultiWalletDropdown,
-    CardPageHeader,
     ActivateCardForm
   },
 

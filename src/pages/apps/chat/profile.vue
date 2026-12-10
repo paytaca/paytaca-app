@@ -383,7 +383,7 @@ import ResetChatDialog from './ResetChatDialog.vue'
 
 export default {
   name: 'ChatProfile',
-  components: { HeaderNav, ResetChatDialog },
+  components: { HeaderNav },
   data () {
     return {
       showQrDialog: false,

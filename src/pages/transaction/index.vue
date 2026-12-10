@@ -494,7 +494,6 @@ import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
 import { requestHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeDialogs } from 'src/utils/home-dialog-queue'
 
-import Transaction from '../../components/transaction'
 import AssetCards from '../../components/asset-cards'
 import AssetInfo from '../../pages/transaction/dialog/AssetInfo.vue'
 import BchPriceChartDialog from '../../pages/transaction/dialog/BchPriceChartDialog.vue'
@@ -502,7 +501,6 @@ import AddNewAsset from 'src/pages/transaction/dialog/AddNewAsset'
 import securityOptionDialog from '../../components/authOption'
 import pinDialog from '../../components/pin'
 import AssetFilter from '../../components/AssetFilter'
-import TransactionList from 'src/components/transactions/TransactionList'
 import MultiWalletDropdown from 'src/components/transactions/MultiWalletDropdown'
 import packageInfo from '../../../package.json'
 import versionUpdate from './dialog/versionUpdate.vue'
@@ -537,8 +535,6 @@ function recoverWalletOnce (walletKey, task) {
 export default {
   name: 'Transaction-page',
   components: {
-    TransactionList,
-    Transaction,
     AssetInfo,
     BchPriceChartDialog,
     AssetCards,
@@ -550,7 +546,6 @@ export default {
     AssetOptions,
     PendingTransactions,
     LatestTransactions,
-    AddNewAsset,
     CashInMethodsDialog
   },
   directives: {

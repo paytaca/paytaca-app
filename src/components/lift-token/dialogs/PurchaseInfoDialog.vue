@@ -300,7 +300,6 @@ import {
 } from "src/utils/denomination-utils";
 import { SaleGroup, SaleGroupPrice, getDiscountedPriceUsd, getOriginalPriceUsd } from "src/utils/engagementhub-utils/lift-token";
 
-import StatusChip from "src/components/rewards/StatusChip.vue";
 import SaleGroupBadge from "src/components/lift-token/SaleGroupBadge.vue";
 
 export default {
@@ -311,7 +310,6 @@ export default {
   },
 
   components: {
-    StatusChip,
     SaleGroupBadge,
   },
 

@@ -291,7 +291,6 @@ export default {
   name: 'apps',
   components: {
     HeaderNav,
-    BetaAppDialog,
     draggable
   },
   directives: {

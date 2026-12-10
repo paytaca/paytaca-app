@@ -388,10 +388,7 @@ export default {
     CurrencySelector,
     DenominatorSelector,
     ThemeSelector,
-    RenameDialog,
-    SubscriptionStatus,
-    XPubQrCodeDialog,
-    BsmsDescriptorQrDialog
+    SubscriptionStatus
   },
   computed: {
     toggleColor () {

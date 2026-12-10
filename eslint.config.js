@@ -78,7 +78,7 @@ export default [
       'array-callback-return': ['error', { allowImplicit: true }],
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
-      'vue/no-unused-components': 'warn',
+      'vue/no-unused-components': 'error',
       'vue/no-unused-vars': 'warn',
       'vue/no-reserved-keys': 'warn',
       'vue/no-undef-components': ['error', {

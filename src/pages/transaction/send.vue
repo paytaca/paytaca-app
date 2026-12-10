@@ -590,8 +590,6 @@ export default {
     QrScanner,
     SendPageForm,
     QRUploader,
-    PointsReceivedDialog,
-    LoadingWalletDialog,
     Pin,
     BiometricWarningAttempt,
     SendSuccessPage,

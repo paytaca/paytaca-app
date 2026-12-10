@@ -374,7 +374,6 @@ import { bchToFiat, formatCurrency, satoshiToBch } from 'src/exchange'
 import { resizeImage, base64ImageToFile, dataUrlToFile } from 'src/marketplace/chat/attachment'
 import RampDragSlide from './dialogs/RampDragSlide.vue'
 import AppealForm from './dialogs/AppealForm.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import AttachmentDialog from 'src/components/ramp/fiat/dialogs/AttachmentDialog.vue'
 import NoticeBoardDialog from './dialogs/NoticeBoardDialog.vue'
 
@@ -428,7 +427,6 @@ export default {
   components: {
     RampDragSlide,
     AppealForm,
-    ProgressLoader,
     AttachmentDialog,
     NoticeBoardDialog
   },

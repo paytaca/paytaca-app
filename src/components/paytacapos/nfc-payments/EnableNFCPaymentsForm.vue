@@ -25,14 +25,12 @@ import { loadCardMerchantWallet } from 'src/services/wallet';
 import { useStore } from 'vuex';
 import { useI18n } from 'vue-i18n';
 import EncryptionPubkeyInput from './EncryptionPubkeyInput.vue';
-import QrScanner from 'src/components/qr-scanner.vue'
 import NfcSetupRequestCode from './NfcSetupRequestCode.vue';
 
 export default {
     name: 'EnableNFCPaymentsForm',
     components: {
         EncryptionPubkeyInput,
-        QrScanner,
         NfcSetupRequestCode
     },
     emits: ['close'],

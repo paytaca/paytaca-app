@@ -298,7 +298,6 @@ export default {
 	components: {
 		headerNav,
 		AssetFilter,
-		RemoveAsset,
 		AssetInfo,
 		draggable
 	},

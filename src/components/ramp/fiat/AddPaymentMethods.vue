@@ -245,7 +245,6 @@
 import HeaderNav from 'src/components/header-nav.vue'
 import MiscDialogs from './dialogs/MiscDialogs.vue'
 import PaymentMethodForm from './dialogs/PaymentMethodForm.vue'
-import ProgressLoader from '../../ProgressLoader.vue'
 import SelectPaymentMethods from './dialogs/SelectPaymentMethods.vue'
 import CurrencyFilterDialog from './dialogs/CurrencyFilterDialog.vue'
 import { bus } from 'src/wallet/event-bus.js'
@@ -255,7 +254,6 @@ import { backend, p2pErrorMessage } from 'src/exchange/backend'
 export default {
   components: {
     MiscDialogs,
-    ProgressLoader,
     PaymentMethodForm,
     SelectPaymentMethods,
     HeaderNav
