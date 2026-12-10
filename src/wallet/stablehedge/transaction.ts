@@ -1,9 +1,14 @@
 import { SignatureTemplate } from "cashscript";
+import type { Artifact, Contract, ContractUnlocker, Output as CashscriptOutput, Recipient } from "cashscript";
+import type { QLoadingUpdateOptions } from "quasar";
+import type { IRpcNotification } from "rpc-websocket-client";
 import { binToHex, lockingBytecodeToCashAddress } from "@bitauth/libauth";
 import { calculateInputSize, createContractTransaction } from "src/utils/cashscript-utils";
 import { getTxid, toTokenAddress } from "src/utils/crypto";
 import { watchtowerUtxoToCashscript } from "src/utils/utxo-utils";
-import { mockSignatureTemplate, TransactionBalancer } from "./transaction-utils";
+import { mockSignatureTemplate, TransactionBalancer, type TemplateUtxo } from "./transaction-utils";
+import type { StablehedgeWallet, WatchtowerUtxo } from "./wallet";
+import type { RedemptionContractApiData, TreasuryContractApiData } from "./interfaces";
 import { StablehedgeRPC } from "./rpc";
 import { getStablehedgeBackend } from "./api";
 import { getTreasuryContractInstance } from "./treasury-contract";
@@ -12,16 +17,35 @@ import { getRedemptionContractInstance } from "./redemption-contract";
 import { i18n } from "src/boot/i18n";
 
 const { t: $t } = i18n.global
+
+type UpdateLoadingCallback = (opts: QLoadingUpdateOptions) => unknown
+
+export interface RedemptionContractTxStatus {
+  id: number | undefined
+  status: string | undefined
+  txid: string | undefined
+  message: string | undefined
+  [key: string]: unknown
+}
+
+type PreparedUtxo = Omit<WatchtowerUtxo, 'tokenid' | 'amount'> & {
+  tokenid?: string | null | undefined
+  amount?: string | number | null | undefined
+}
 /**
  * @param {Object} opts 
  * @param {import("./wallet").StablehedgeWallet} opts.wallet
  * @param {Number} [opts.locktime]
  * @param {{satoshis:Number, category:?String, tokenAmount:?Number}[]} opts.amounts
  */
-export async function prepareUtxos(opts) {
+export async function prepareUtxos(opts: {
+  wallet: StablehedgeWallet
+  locktime?: number | undefined
+  amounts: { satoshis: number, category?: string | null | undefined, tokenAmount?: number | null | undefined }[]
+}) {
   const wallet = opts?.wallet
   /** @type {import("./wallet").WatchtowerUtxo[]} */
-  const utxoSearchResults = await Promise.all(
+  const utxoSearchResults: PreparedUtxo[] = await Promise.all(
     opts.amounts.map(async (amountData) => {
       const utxo = await searchUtxo({
         wallet: opts?.wallet,
@@ -60,14 +84,14 @@ export async function prepareUtxos(opts) {
       amount: BigInt(utxo.value),
       token: !utxo.tokenid ? undefined : {
         category: utxo.tokenid,
-        amount: BigInt(utxo.amount),
+        amount: BigInt(utxo.amount as string | number),
       }
-    })
+    } as CashscriptOutput)
   }
 
   const tokenCategories = utxoSearchResults
     .map(result => result?.tokenid)
-    .filter(Boolean)
+    .filter((tokenid): tokenid is string => Boolean(tokenid))
     .filter((element, index, list) => list.indexOf(element) === index)
 
   const tokenUtxos = await Promise.all(
@@ -86,7 +110,7 @@ export async function prepareUtxos(opts) {
       if (changeTokens >= 0n) break
 
       const wif = wallet.getPrivateKeyWifAt(utxo?.address_path)
-      const cashscriptUtxo = watchtowerUtxoToCashscript(utxo)
+      const cashscriptUtxo = watchtowerUtxoToCashscript(utxo) as TemplateUtxo
       console.log({ cashscriptUtxo })
 
       cashscriptUtxo.template = new SignatureTemplate(wif)
@@ -108,7 +132,7 @@ export async function prepareUtxos(opts) {
   for(const utxo of bchUtxos) {
     if (txBuilder.excessSats >= 0n) break
     const wif = wallet.getPrivateKeyWifAt(utxo?.address_path)
-    const cashscriptUtxo = watchtowerUtxoToCashscript(utxo)
+    const cashscriptUtxo = watchtowerUtxoToCashscript(utxo) as TemplateUtxo
     cashscriptUtxo.template = new SignatureTemplate(wif)
     console.log({ cashscriptUtxo })
     txBuilder.inputs.push(cashscriptUtxo)
@@ -130,7 +154,7 @@ export async function prepareUtxos(opts) {
   }
 
   txBuilder.locktime = Number.isSafeInteger(opts?.locktime)
-    ? opts?.locktime
+    ? opts?.locktime as number
     : await wallet.getBlockheight()
 
   const transaction = txBuilder.build()
@@ -157,15 +181,20 @@ export async function prepareUtxos(opts) {
  * @param {String} [opts.category]
  * @param {Number} [opts.tokenAmount]
  */
-export async function searchUtxo(opts) {
+export async function searchUtxo(opts: {
+  wallet: StablehedgeWallet
+  satoshis: number
+  category?: string | null | undefined
+  tokenAmount?: number | null | undefined
+}) {
   const wallet = opts?.wallet
   const utxos = await wallet.getUtxos(opts?.category || undefined)
   const utxo = utxos.find(utxo => {
     if (opts?.category) {
       if (opts?.category != utxo?.tokenid) return false
-      if (parseFloat(opts?.tokenAmount) != parseFloat(utxo?.amount)) return false
+      if (parseFloat(String(opts?.tokenAmount)) != parseFloat(String(utxo?.amount))) return false
     }
-    return parseInt(opts?.satoshis) === parseInt(utxo?.value)
+    return parseInt(String(opts?.satoshis)) === parseInt(String(utxo?.value))
   })
   return utxo
 }
@@ -177,7 +206,7 @@ export async function searchUtxo(opts) {
  * @param {Boolean} opts.chipnet
  * @returns {Promise<{ id: Number, status: String, txid: String, message: String }>}
  */
-export function getRedemptionContractTxStatus(opts) {
+export function getRedemptionContractTxStatus(opts: { id: number, chipnet?: boolean | undefined }): Promise<RedemptionContractTxStatus | undefined> {
   const backend = getStablehedgeBackend(opts?.chipnet)
   return backend.get(`stablehedge/redemption-contract-transactions/${opts?.id}/history_detail/`)
     .then(response => {
@@ -203,7 +232,7 @@ export function getRedemptionContractTxStatus(opts) {
  * @param {Number} opts.timeout
  * @returns {Promise<{ id: Number, status: String, txid: String, message: String }>}
  */
-export async function waitRedemptionContractTx(opts) {
+export async function waitRedemptionContractTx(opts: { id: number, chipnet?: boolean | undefined, timeout?: number | undefined }) {
   const results = await waitRedemptionContractTxs({
     ids: [opts?.id],
     chipnet: opts?.chipnet,
@@ -212,7 +241,7 @@ export async function waitRedemptionContractTx(opts) {
   const result = results[0]
   if (result === 'timeout') throw result
 
-  if (['success', 'failed'].includes(result?.status)) return result
+  if (['success', 'failed'].includes(result?.status ?? '')) return result
 }
 
 
@@ -223,20 +252,20 @@ export async function waitRedemptionContractTx(opts) {
  * @param {Number} opts.timeout
  * @returns {Promise<{ id: Number, status: String, txid: String, message: String }[]>}
  */
-export async function waitRedemptionContractTxs(opts) {
+export async function waitRedemptionContractTxs(opts: { ids: number[], chipnet?: boolean | undefined, timeout?: number | undefined }): Promise<(RedemptionContractTxStatus | 'timeout')[]> {
   /**
    * @type {Function[]} resolve or reject functions of manually created promises,
    *  will call them all at the end of function to handle unresolved promises
    *  which might cause memory leaks */
-  const promiseCleanupCallbacks = []
+  const promiseCleanupCallbacks: ((reason?: unknown) => void)[] = []
 
   try {
-    const txStatusResults = opts?.ids.map(id => {
+    const txStatusResults: { id: number, data: RedemptionContractTxStatus | null | undefined }[] = opts?.ids.map(id => {
       return { id: id, data: null }
     })
     const allResolved = () => txStatusResults.every(result => Boolean(result.data?.id))
   
-    const timeoutDuration = parseInt(opts?.timeout) || 60 * 1000
+    const timeoutDuration = parseInt(String(opts?.timeout)) || 60 * 1000
     const timeoutPromise = new Promise((resolve, reject) => {
       setTimeout(resolve, timeoutDuration)
       promiseCleanupCallbacks.push(reject)
@@ -247,10 +276,10 @@ export async function waitRedemptionContractTxs(opts) {
 
     stablehedgeRpc.connect()
 
-    const connectPromise = new Promise((resolve, reject) => {
+    const connectPromise = new Promise<void>((resolve, reject) => {
       stablehedgeRpc.client.onOpen(async () => {
         txStatusResults.map(async result => {
-          const eventParams = { id: parseInt(result.id) }
+          const eventParams = { id: parseInt(String(result.id)) }
           await stablehedgeRpc.client.call('subscribe', [eventName, eventParams])
             .catch(console.error)
           resolve()
@@ -258,9 +287,9 @@ export async function waitRedemptionContractTxs(opts) {
       })
     })
   
-    const websocketListenerPromise = new Promise((resolve, reject) => {
+    const websocketListenerPromise = new Promise<void>((resolve, reject) => {
       promiseCleanupCallbacks.push(reject)
-      const notificationHandler = (notification) => {
+      const notificationHandler = (notification: IRpcNotification & { event?: string, data?: Partial<RedemptionContractTxStatus> }) => {
         const notificationEvent = notification?.event
         const data = notification?.data
         if (notificationEvent !== eventName) return
@@ -283,19 +312,19 @@ export async function waitRedemptionContractTxs(opts) {
       stablehedgeRpc.client.onNotification = [notificationHandler]
       stablehedgeRpc.client.onOpen(() => {
         txStatusResults.forEach(result => {
-          const eventParams = { id: parseInt(result.id) }
+          const eventParams = { id: parseInt(String(result.id)) }
           stablehedgeRpc.client.call('subscribe', [eventName, eventParams])
         })
       })
     })
 
-    const apiFetch = () => new Promise((resolve, reject) => {
+    const apiFetch = () => new Promise<void>((resolve, reject) => {
       promiseCleanupCallbacks.push(reject)
 
       const apiFetchPromises = txStatusResults.map(async result => {
         const id = result?.id
         const apiResult = await getRedemptionContractTxStatus({ id, chipnet: opts?.chipnet })
-        if (!['success', 'failed'].includes(apiResult?.status)) return
+        if (!['success', 'failed'].includes(apiResult?.status ?? '')) return
         txStatusResults.forEach(result => {
           if (result?.id != id) return
           result.data = apiResult
@@ -349,7 +378,12 @@ export async function waitRedemptionContractTxs(opts) {
  * @param {import("src/wallet/stablehedge/interfaces").RedemptionContractApiData} opts.redemptionContract
  * @param {UpdateLoadingCallback} [opts.updateLoading]
  */
-export async function consolidateToReserveUtxo(opts) {
+export async function consolidateToReserveUtxo(opts: {
+  locktime?: number | undefined
+  wallet: StablehedgeWallet
+  redemptionContract: RedemptionContractApiData
+  updateLoading?: UpdateLoadingCallback | undefined
+}) {
   const updateLoading = typeof opts?.updateLoading === 'function'
     ? opts?.updateLoading
     : () => {}
@@ -361,7 +395,7 @@ export async function consolidateToReserveUtxo(opts) {
 
   updateLoading({ message: $t('FetchingLocktime') })
   const locktime = Number.isSafeInteger(opts?.locktime)
-    ? opts?.locktime
+    ? opts?.locktime as number
     : await wallet.getBlockheight()
 
   updateLoading({ message: $t('FetchingContractArtifact') })
@@ -373,11 +407,11 @@ export async function consolidateToReserveUtxo(opts) {
 
   const bchUtxosResp = await apiBackend.get(`utxo/bch/${addressParam}/`)
   /** @type {import("src/wallet/stablehedge/wallet").WatchtowerUtxo[]} */
-  const bchUtxos = bchUtxosResp.data?.utxos
+  const bchUtxos: WatchtowerUtxo[] = bchUtxosResp.data?.utxos
 
   const fiatTokenUtxosResp = await apiBackend.get(`utxo/ct/${tokenAddressParam}/${tokenCategory}/`)
   /** @type {import("src/wallet/stablehedge/wallet").WatchtowerUtxo[]} */
-  const fiatTokenUtxos = fiatTokenUtxosResp.data?.utxos.filter(utxo => utxo?.tokenid === tokenCategory)
+  const fiatTokenUtxos: WatchtowerUtxo[] = fiatTokenUtxosResp.data?.utxos.filter((utxo: WatchtowerUtxo) => utxo?.tokenid === tokenCategory)
   if (!bchUtxos.length || !fiatTokenUtxos.length) throw $t('NoUtxoFound')
 
   updateLoading({ message: $t('FetchingAndSigningAuthToken') })
@@ -396,12 +430,12 @@ export async function consolidateToReserveUtxo(opts) {
   }
   const mockAuthkeySignatureTemplate = mockSignatureTemplate(signedAuthKey.signatureData)
 
-  const unlocker = contract.unlock.unlockWithNft(false)
+  const unlocker = contract.unlock.unlockWithNft!(false) as ContractUnlocker
   const inputSize = calculateInputSize(unlocker)
   const txBuilder = new TransactionBalancer({ inputSizeCalculator: () => inputSize })
   txBuilder.inputs.push(
-    ...bchUtxos.map(watchtowerUtxoToCashscript),
-    ...fiatTokenUtxos.map(watchtowerUtxoToCashscript),
+    ...bchUtxos.map(watchtowerUtxoToCashscript) as TemplateUtxo[],
+    ...fiatTokenUtxos.map(watchtowerUtxoToCashscript) as TemplateUtxo[],
   )
   txBuilder.outputs.push({
     to: contract.tokenAddress,
@@ -416,22 +450,24 @@ export async function consolidateToReserveUtxo(opts) {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   });
+  const authTokenAddress = lockingBytecodeToCashAddress(
+    signedAuthKey.output.lockingBytecode,
+    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    { tokenSupport: true },
+  )
+  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
   txBuilder.outputs.splice(1, 0, {
-    to: lockingBytecodeToCashAddress(
-      signedAuthKey.output.lockingBytecode,
-      wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-      { tokenSupport: true },
-    ),
+    to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,
     token: signedAuthKeyTokenDetails,
   });
 
   if (txBuilder.excessSats < 0) throw $t('InsufficientBalance')
 
-  txBuilder.outputs[0].amount += txBuilder.excessSats
+  txBuilder.outputs[0]!.amount += txBuilder.excessSats
 
   const tokenChange = txBuilder.tokenChange(redemptionContract.fiat_token.category)
-  txBuilder.outputs[0].token.amount += tokenChange
+  txBuilder.outputs[0]!.token!.amount += tokenChange
 
   const transaction = createContractTransaction({
     contract, unlocker, inputs: txBuilder.inputs, outputs: txBuilder.outputs, locktime,
@@ -452,7 +488,13 @@ export async function consolidateToReserveUtxo(opts) {
  * @param {import("cashscript").Recipient[]} opts.recipients
  * @param {UpdateLoadingCallback} [opts.updateLoading]
  */
-export async function createTreasuryContractTransaction(opts) {
+export async function createTreasuryContractTransaction(opts: {
+  locktime?: number | undefined
+  wallet: StablehedgeWallet
+  treasuryContract: TreasuryContractApiData
+  recipients: Recipient[]
+  updateLoading?: UpdateLoadingCallback | undefined
+}) {
   const updateLoading = typeof opts?.updateLoading === 'function'
     ? opts?.updateLoading
     : () => {}
@@ -462,7 +504,7 @@ export async function createTreasuryContractTransaction(opts) {
 
   updateLoading({ message: $t('FetchingLocktime') })
   const locktime = Number.isSafeInteger(opts?.locktime)
-    ? opts?.locktime
+    ? opts?.locktime as number
     : await wallet.getBlockheight()
 
   updateLoading({ message: $t('FetchingContractArtifact') })
@@ -492,19 +534,19 @@ export async function createTreasuryContractTransaction(opts) {
   updateLoading({ message: $t('FetchingUtxos') })
   const utxosResp = await wallet.apiBackend.get(`utxo/bch/${addressParam}/`)
   /** @type {import('src/wallet/stablehedge/wallet').WatchtowerUtxo[]} */
-  const utxos = utxosResp?.data?.utxos
+  const utxos: WatchtowerUtxo[] = utxosResp?.data?.utxos
   const bchUtxos = utxos.filter(utxo => !utxo?.tokenid)
 
   if (!bchUtxos.length) throw $t('NoUtxoFound')
 
   updateLoading({ message: $t('BuildingTransaction') })
-  const unlocker = contract.unlock.unlockWithNft(false)
+  const unlocker = contract.unlock.unlockWithNft!(false) as ContractUnlocker
   const inputSize = calculateInputSize(unlocker)
   const txBuilder = new TransactionBalancer({ inputSizeCalculator: () => inputSize })
   txBuilder.outputs.push(...opts.recipients)
 
   for(var i = 0; i < bchUtxos?.length; i++) {
-    const utxo = bchUtxos[i]
+    const utxo = bchUtxos[i]!
     if (txBuilder.excessSats > 0) break
     txBuilder.inputs.push({ txid: utxo?.txid, vout: utxo?.vout, satoshis: BigInt(utxo?.value) })
   }
@@ -516,12 +558,14 @@ export async function createTreasuryContractTransaction(opts) {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   });
+  const authTokenAddress = lockingBytecodeToCashAddress(
+    signedAuthKey.output.lockingBytecode,
+    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    { tokenSupport: true },
+  )
+  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
   txBuilder.outputs.splice(1, 0, {
-    to: lockingBytecodeToCashAddress(
-      signedAuthKey.output.lockingBytecode,
-      wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-      { tokenSupport: true },
-    ),
+    to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,
     token: signedAuthKeyTokenDetails,
   });
@@ -562,7 +606,15 @@ export async function createTreasuryContractTransaction(opts) {
  * @param {import("cashscript").Recipient[]} opts.recipients
  * @param {UpdateLoadingCallback} [opts.updateLoading]
  */
-export async function sweepContractWithAuthToken(opts) {
+export async function sweepContractWithAuthToken(opts: {
+  locktime?: number | undefined
+  wallet: StablehedgeWallet
+  recipientAddress: string
+  treasuryContract?: TreasuryContractApiData | undefined
+  redemptionContract?: RedemptionContractApiData | undefined
+  recipients?: Recipient[] | undefined
+  updateLoading?: UpdateLoadingCallback | undefined
+}) {
   console.log({opts}, opts?.redemptionContract)
   const updateLoading = typeof opts?.updateLoading === 'function'
   ? opts?.updateLoading
@@ -573,12 +625,12 @@ export async function sweepContractWithAuthToken(opts) {
   const recipientAddress = opts?.recipientAddress
   const recipientTokenAddress = toTokenAddress(opts?.recipientAddress)
 
-  let contract, authTokenId
+  let contract: Contract<Artifact>, authTokenId: string
   if (opts?.treasuryContract) {
-    contract = await getTreasuryContractInstance(opts)
+    contract = await getTreasuryContractInstance({ treasuryContract: opts.treasuryContract })
     authTokenId = opts?.treasuryContract?.auth_token_id
   } else if (opts?.redemptionContract) {
-    contract = await getRedemptionContractInstance(opts)
+    contract = await getRedemptionContractInstance({ redemptionContract: opts.redemptionContract })
     authTokenId = opts?.redemptionContract?.auth_token_id
   } else {
     throw new Error('No contract data provided')
@@ -586,7 +638,7 @@ export async function sweepContractWithAuthToken(opts) {
 
   updateLoading({ message: $t('FetchingLocktime') })
   const locktime = Number.isSafeInteger(opts?.locktime)
-    ? opts?.locktime
+    ? opts?.locktime as number
     : await wallet.getBlockheight()
 
   updateLoading({ message: $t('FetchingAndSigningAuthToken') })
@@ -612,23 +664,23 @@ export async function sweepContractWithAuthToken(opts) {
 
   const bchUtxosResp = await apiBackend.get(`utxo/bch/${addressParam}/`)
   /** @type {import("src/wallet/stablehedge/wallet").WatchtowerUtxo[]} */
-  const bchUtxos = bchUtxosResp.data?.utxos
+  const bchUtxos: WatchtowerUtxo[] = bchUtxosResp.data?.utxos
 
   const fiatTokenUtxosResp = await apiBackend.get(`utxo/ct/${tokenAddressParam}/`)
   /** @type {import("src/wallet/stablehedge/wallet").WatchtowerUtxo[]} */
-  const tokenUtxos = fiatTokenUtxosResp.data?.utxos
+  const tokenUtxos: WatchtowerUtxo[] = fiatTokenUtxosResp.data?.utxos
 
   if (!bchUtxos?.length && !tokenUtxos?.length) throw $t('NoUtxoFound')
   const nftUtxos = tokenUtxos.filter(utxo => utxo?.tokenid && utxo?.capability)
-  const ftUtxos = tokenUtxos.filter(utxo => utxo?.tokenid && !utxo?.capability)
+  const ftUtxos = tokenUtxos.filter((utxo): utxo is WatchtowerUtxo & { tokenid: string } => Boolean(utxo?.tokenid && !utxo?.capability))
 
   updateLoading({ message: $t('BuildingTransaction') })
-  const unlocker = contract.unlock.unlockWithNft(false)
+  const unlocker = contract.unlock.unlockWithNft!(false) as ContractUnlocker
   const inputSize = calculateInputSize(unlocker)
   const txBuilder = new TransactionBalancer({ inputSizeCalculator: () => inputSize })
 
-  txBuilder.inputs.push(...bchUtxos.map(watchtowerUtxoToCashscript))
-  txBuilder.inputs.push(...ftUtxos.map(watchtowerUtxoToCashscript))
+  txBuilder.inputs.push(...bchUtxos.map(watchtowerUtxoToCashscript) as TemplateUtxo[])
+  txBuilder.inputs.push(...ftUtxos.map(watchtowerUtxoToCashscript) as TemplateUtxo[])
   const ftUtxoCategories = ftUtxos.map(utxo => utxo?.tokenid)
     .filter((element, index, list) => list.indexOf(element) === index)
 
@@ -644,13 +696,13 @@ export async function sweepContractWithAuthToken(opts) {
   }
 
   for(const nftUtxo of nftUtxos) {
-    const cashscriptUtxo = watchtowerUtxoToCashscript(nftUtxo)
+    const cashscriptUtxo = watchtowerUtxoToCashscript(nftUtxo) as TemplateUtxo
     txBuilder.inputs.push(cashscriptUtxo)
     txBuilder.outputs.push({
       to: recipientTokenAddress,
       amount: cashscriptUtxo.satoshis,
       token: cashscriptUtxo.token,
-    })
+    } as CashscriptOutput)
   }
 
   const authTokenInput = {
@@ -660,12 +712,14 @@ export async function sweepContractWithAuthToken(opts) {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   }
+  const authTokenAddress = lockingBytecodeToCashAddress(
+    signedAuthKey.output.lockingBytecode,
+    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    { tokenSupport: true },
+  )
+  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
   const authTokenOutput = {
-    to: lockingBytecodeToCashAddress(
-      signedAuthKey.output.lockingBytecode,
-      wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-      { tokenSupport: true },
-    ),
+    to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,
     token: signedAuthKeyTokenDetails,
   }

@@ -2,13 +2,13 @@ import { RpcWebSocketClient } from 'rpc-websocket-client';
 import { getStablehedgeBackend } from './api';
 
 interface StablehedgeRPCOptions {
-  chipnet?: boolean
+  chipnet?: boolean | undefined
   reconnectionOpts?: {
-    enable?: boolean
-    baseInterval?: number
-    exponentialBackoff?: number
-    maxAttempts?: number
-  }
+    enable?: boolean | undefined
+    baseInterval?: number | undefined
+    exponentialBackoff?: number | undefined
+    maxAttempts?: number | undefined
+  } | undefined
 }
 
 // Ideally this will be a singleton class
