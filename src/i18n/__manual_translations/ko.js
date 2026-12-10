@@ -206,4 +206,6 @@ export default {
   TopUps: "충전",
   OverTheCounter: "매장 구매",
   OnHold: "보류 중",
+  SwapFromOtherCryptos: "다른 암호화폐에서 교환",
+  BuyFromP2PSellers: "P2P 판매자에게 구매",
 }

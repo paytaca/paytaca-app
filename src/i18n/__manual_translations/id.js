@@ -186,4 +186,6 @@ export default {
   TopUps: "Isi Ulang",
   OverTheCounter: "Pembelian langsung",
   OnHold: "Ditahan",
+  SwapFromOtherCryptos: "Tukar dari kripto lain",
+  BuyFromP2PSellers: "Beli dari penjual P2P",
 }

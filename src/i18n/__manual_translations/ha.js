@@ -190,4 +190,6 @@ export default {
   TopUps: "Ƙarin kuɗi",
   OverTheCounter: "Siyayya kai tsaye",
   OnHold: "A jira",
+  SwapFromOtherCryptos: "Musanya daga wasu kripto",
+  BuyFromP2PSellers: "Saya daga masu sayar da P2P",
 }

@@ -533,6 +533,8 @@ const words = [
     ConfirmingReservation: 'Confirming reservation',
     ReservedAmount: 'Reserved Amount',
     GetBCH: 'Get BCH',
+    SwapFromOtherCryptos: 'Swap from other cryptos',
+    BuyFromP2PSellers: 'Buy from P2P sellers',
     AboutWorkHippo: 'About WorkHippo',
     Contact: 'Contact',
     AboutPurelyPeer: 'About PurelyPeer',

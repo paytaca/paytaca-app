@@ -503,7 +503,7 @@ function retryFetch () {
 }
 
 .content-container-ss {
-  min-width: 320px;
+  min-width: min(320px, 100%);
   max-width: 700px;
   margin: 0 auto;
   padding-top: 8px;

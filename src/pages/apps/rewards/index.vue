@@ -560,7 +560,7 @@
     <q-card
       class="q-pa-md pt-card text-bow br-15"
       :class="getDarkModeClass(darkMode)"
-      style="min-width: 320px; max-width: 80dvw;"
+      style="min-width: min(320px, 100%); max-width: 80dvw;"
     >
       <q-card-section class="q-pt-sm q-pb-md">
         <div class="column items-center text-center q-gutter-y-md">

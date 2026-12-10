@@ -486,8 +486,7 @@ import confetti from 'canvas-confetti'
 import { NativeAudio } from '@capacitor-community/native-audio'
 import { Capacitor } from '@capacitor/core'
 import AudioMode from 'src/utils/audio-mode'
-import html2canvas from 'html2canvas'
-import SaveToGallery from 'src/utils/save-to-gallery'
+import { captureElementAsImage, saveImageBlob } from 'src/utils/image-export'
 import { parseAttributesToGroups, parseAttributeToBadge } from 'src/utils/tx-attributes'
 import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
 import { parseHedgePositionData } from 'src/wallet/anyhedge/formatters'
@@ -2324,14 +2323,7 @@ export default {
           throw new Error('Receipt element has zero dimensions')
         }
 
-        const canvas = await html2canvas(wrapper, {
-          backgroundColor: '#ffffff',
-          scale: 4,
-          logging: false,
-          useCORS: true,
-          allowTaint: true,
-          windowWidth: wrapper.offsetWidth,
-          windowHeight: wrapper.offsetHeight,
+        const blob = await captureElementAsImage(wrapper, {
           onclone: (clonedDoc) => {
             const cloned = clonedDoc.querySelector('.receipt-wrapper')
             if (cloned) {
@@ -2340,128 +2332,33 @@ export default {
             }
           }
         })
-
-        if (document.body.contains(wrapper)) {
-          document.body.removeChild(wrapper)
-        }
-
-        const canvasToBlob = async (cvs, mimeType, q) => {
-          try {
-            return await new Promise(resolve => {
-              cvs.toBlob(resolve, mimeType, q)
-            })
-          } catch {
-            return null
-          }
-        }
-
-        const compressImage = async (canvas) => {
-          let blob = await canvasToBlob(canvas, 'image/png')
-          if (!blob) {
-            try {
-              const dataUrl = canvas.toDataURL('image/png')
-              const byteString = atob(dataUrl.split(',')[1])
-              const ab = new ArrayBuffer(byteString.length)
-              const ia = new Uint8Array(ab)
-              for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i)
-              blob = new Blob([ab], { type: 'image/png' })
-            } catch {
-              return null
-            }
-          }
-          if (blob.size > 300000) {
-            blob = await canvasToBlob(canvas, 'image/jpeg', 0.92)
-          }
-          if (blob && blob.size > 300000) {
-            const maxDimension = 1600
-            const ratio = Math.min(maxDimension / canvas.width, maxDimension / canvas.height, 1)
-            const newWidth = Math.floor(canvas.width * ratio)
-            const newHeight = Math.floor(canvas.height * ratio)
-            const resizedCanvas = document.createElement('canvas')
-            resizedCanvas.width = newWidth
-            resizedCanvas.height = newHeight
-            const resizedCtx = resizedCanvas.getContext('2d')
-            resizedCtx.imageSmoothingEnabled = true
-            resizedCtx.imageSmoothingQuality = 'high'
-            resizedCtx.drawImage(canvas, 0, 0, newWidth, newHeight)
-            blob = await canvasToBlob(resizedCanvas, 'image/jpeg', 0.90) || blob
-          }
-          if (blob && blob.size > 300000) {
-            const maxDimension = 1400
-            const ratio = Math.min(maxDimension / canvas.width, maxDimension / canvas.height, 1)
-            const newWidth = Math.floor(canvas.width * ratio)
-            const newHeight = Math.floor(canvas.height * ratio)
-            const resizedCanvas = document.createElement('canvas')
-            resizedCanvas.width = newWidth
-            resizedCanvas.height = newHeight
-            const resizedCtx = resizedCanvas.getContext('2d')
-            resizedCtx.imageSmoothingEnabled = true
-            resizedCtx.imageSmoothingQuality = 'high'
-            resizedCtx.drawImage(canvas, 0, 0, newWidth, newHeight)
-            blob = await canvasToBlob(resizedCanvas, 'image/jpeg', 0.88) || blob
-          }
-          return blob
-        }
-
-        const blob = await compressImage(canvas)
-        if (!blob) throw new Error('Failed to create receipt image blob: canvas export returned null')
-
-        const shortTxId = this.transactionId.substring(0, 8)
-        const filename = `receipt-${shortTxId}.jpg`
-        const isMobile = Capacitor.getPlatform() !== 'web'
-
-        if (isMobile) {
-          const base64Data = await new Promise((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => {
-              try {
-                if (typeof reader.result !== 'string') return reject(new Error('FileReader result is not a string'))
-                const data = reader.result.split(',')[1]
-                if (!data) return reject(new Error('Failed to extract base64 data'))
-                resolve(data)
-              } catch (e) { reject(e) }
-            }
-            reader.onerror = (event) => reject(reader.error || event)
-            reader.onabort = () => reject(new Error('FileReader aborted'))
-            reader.readAsDataURL(blob)
-          })
-          try {
-            await SaveToGallery.saveImage({ base64Data, filename })
-            this.$q.notify({
-              message: this.$t('ReceiptSavedToPhotos', {}, 'Receipt saved to Photos'),
-              color: 'positive', icon: 'check_circle', position: 'top', timeout: 2000
-            })
-          } catch (error) {
-            console.error('[SaveReceipt] Error saving to photos:', error)
-            this.$q.notify({
-              message: this.$t('ErrorSavingReceipt', {}, 'Error saving receipt. Please ensure photo library permissions are granted.'),
-              color: 'negative', icon: 'error', position: 'top', timeout: 3000
-            })
-          }
-        } else {
-          const url = URL.createObjectURL(blob)
-          const link = document.createElement('a')
-          link.href = url
-          link.download = filename
-          document.body.appendChild(link)
-          link.click()
-          document.body.removeChild(link)
-          URL.revokeObjectURL(url)
-          this.$q.notify({
-            message: this.$t('ReceiptSaved', {}, 'Receipt saved'),
-            color: 'positive', icon: 'download', position: 'top', timeout: 2000
-          })
-        }
-      } catch (error) {
         if (wrapper && document.body.contains(wrapper)) {
           document.body.removeChild(wrapper)
         }
+        if (!blob) throw new Error('Failed to create receipt image blob: canvas export returned null')
+
+        const shortTxId = this.transactionId.substring(0, 8)
+        const destination = await saveImageBlob(blob, `receipt-${shortTxId}.jpg`)
+
+        this.$q.notify({
+          message: destination === 'gallery'
+            ? this.$t('ReceiptSavedToPhotos', {}, 'Receipt saved to Photos')
+            : this.$t('ReceiptSaved', {}, 'Receipt saved'),
+          color: 'positive',
+          icon: destination === 'gallery' ? 'check_circle' : 'download',
+          position: 'top',
+          timeout: 2000
+        })
+      } catch (error) {
         console.error('Error saving receipt:', error)
         this.$q.notify({
           message: this.$t('ErrorSavingReceipt', {}, 'Error saving receipt'),
           color: 'negative', icon: 'error', position: 'top', timeout: 2000
         })
       } finally {
+        if (wrapper && document.body.contains(wrapper)) {
+          document.body.removeChild(wrapper)
+        }
         this.savingReceipt = false
       }
     },
@@ -2916,7 +2813,7 @@ export default {
 .date-prominent { text-align: center; font-size: 16px; font-weight: 500; }
 .date-prominent.dark { color: rgba(255,255,255,0.85); }
 .date-prominent:not(.dark) { color: rgba(0,0,0,0.85); }
-.content-container-ss { min-width: 320px; max-width: 700px; margin: 0 auto; padding-top: 8px; }
+.content-container-ss { min-width: min(320px, 100%); max-width: 700px; margin: 0 auto; padding-top: 8px; }
 .section-block-ss { margin-top: 12px; }
 .date-block-ss { opacity: 0.9; }
 

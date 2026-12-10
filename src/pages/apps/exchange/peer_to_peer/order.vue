@@ -497,7 +497,7 @@
     
     
     <q-dialog :model-value="paymentDetailsReminderRequired" persistent>
-      <q-card class="q-pa-sm text-bow br-15" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: 90vw;">
+      <q-card class="q-pa-sm text-bow br-15" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: min(90vw, 100%);">
         <q-card-section class="text-h6">
           {{ $t('CheckYourPaymentDetails', {}, 'Check your payment details') }}
         </q-card-section>

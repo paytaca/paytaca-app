@@ -1,13 +1,18 @@
 <template>
   <q-dialog
     ref="dialogRef"
-    full-width
+    seamless
     position="top"
     transition-show="fade"
     transition-hide="fade"
     @hide="onDialogHide"
   >
-    <q-card class="br-15 q-mt-xl q-mx-md balance-mode-dialog-card" :class="getDarkModeClass(darkMode)">
+    <span
+      class="balance-mode-backdrop"
+      aria-hidden="true"
+      @click="onDialogCancel"
+    />
+    <q-card class="br-15 balance-mode-dialog-card" :class="getDarkModeClass(darkMode)">
       <div class="row no-wrap items-center q-pl-lg q-pr-sm q-pt-md q-pb-none">
         <div class="text-bold q-space q-mt-sm pt-label" :class="getDarkModeClass(darkMode)">
           {{ $t('BalanceModeTitle', {}, 'Balance') }}
@@ -72,15 +77,25 @@ export default {
     ...useDialogPluginComponent.emits
   ],
   setup () {
-    const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
+    const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
     return {
       dialogRef,
       onDialogHide,
-      onDialogOK
+      onDialogOK,
+      onDialogCancel
     }
+  },
+  mounted () {
+    document.addEventListener('keydown', this.onKeydown)
+  },
+  beforeUnmount () {
+    document.removeEventListener('keydown', this.onKeydown)
   },
   methods: {
     getDarkModeClass,
+    onKeydown (event) {
+      if (event.key === 'Escape') this.onDialogCancel()
+    },
     onSelect (value) {
       this.onDialogOK(value)
     }
@@ -89,11 +104,35 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.balance-mode-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100%;
+  border-radius: 0;
+  pointer-events: all;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+body.q-ios-padding .q-dialog__inner--top > .balance-mode-dialog-card,
+body.q-safe-area-padding .q-dialog__inner--top > .balance-mode-dialog-card {
+  padding-top: 0 !important;
+}
+
 .balance-mode-dialog-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   max-width: 400px;
   margin-left: auto;
   margin-right: auto;
-  
+  margin-top: calc(max(env(safe-area-inset-top, 0px), var(--q-safe-area-top, 0px), var(--safe-area-inset-top, 0px), var(--pt-android-statusbar, 0px)) + 48px);
+  margin-bottom: 24px;
+
   // Add more margin on mobile devices
   @media (max-width: 600px) {
     margin-left: 16px;

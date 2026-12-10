@@ -1,6 +1,6 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide" persistent>
-    <q-card class="br-15 pt-card-2 text-bow" :class="getDarkModeClass(darkMode)" style="width: 500px; max-width: 90vw;">
+    <q-card class="br-15 pt-card-2 text-bow" :class="getDarkModeClass(darkMode)" style="width: 500px; max-width: min(90vw, 100%);">
       <div class="row no-wrap items-center justify-center q-pl-md sticky-header">
         <div class="text-h6 q-space q-mt-sm">
           <div>{{ storeData?.id ? $t('EditStore') : $t('AddStore') }}</div>

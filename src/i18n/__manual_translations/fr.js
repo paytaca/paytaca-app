@@ -189,4 +189,6 @@ export default {
   OverTheCounter: "Achat en magasin",
   OnHold: "En attente",
   ReadOnlyAddressSubscriptionFailed: "Échec de l'abonnement aux adresses {network}. Certains soldes ou historiques peuvent être manquants.",
+  SwapFromOtherCryptos: "Échanger avec d'autres crypto-monnaies",
+  BuyFromP2PSellers: "Acheter à des vendeurs P2P",
 }

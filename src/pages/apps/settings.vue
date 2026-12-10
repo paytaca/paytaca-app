@@ -52,7 +52,7 @@
                 <q-item-section>
                   <q-item-label :class="{ 'text-blue-5': darkMode }" caption>{{ $t('MasterFingerprint') }}</q-item-label>
                   <q-item-label class="pt-label" :class="getDarkModeClass(darkMode)" style="word-wrap: break-word;">
-                    {{ walletMasterFingerprint || $t('Empty', {}, '(empty)') }}
+                    {{ walletMasterFingerprint || $t('NotSet', {}, 'Not set') }}
                   </q-item-label>
                 </q-item-section>
               </q-item>
@@ -94,7 +94,7 @@
               <q-item :disable="!pinStatus" clickable v-ripple @click="setNewPin">
                   <q-item-section>
                       <q-item-label class="pt-setting-menu" :class="getDarkModeClass(darkMode)">
-                        {{ $t('ChangePin') }} {{ !pinStatus ? $t('(disabled)') : '' }}
+                        {{ $t('ChangePin') }} {{ !pinStatus ? $t('Disabled', {}, 'disabled') : '' }}
                       </q-item-label>
                   </q-item-section>
                   <q-item-section avatar>
