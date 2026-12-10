@@ -89,8 +89,8 @@
                   </div>
                 </div>
                 <div class="action-content">
-                  <div class="text-subtitle1 q-mb-xs">{{ $t('ImportReadOnlyWallet') || 'Read-only wallet (XPub)' }}</div>
-                  <div class="text-body2 q-mt-xs">{{ $t('ImportReadOnlyWalletDescription') || 'Watch an existing wallet from its public key' }}</div>
+                  <div class="text-subtitle1 q-mb-xs">{{ $t('ImportReadOnlyWallet', {}, 'Read-only Wallet') }}</div>
+                  <div class="text-body2 q-mt-xs">{{ $t('ImportReadOnlyWalletDescription', {}, 'Setup a read-only wallet from extended public key') }}</div>
                 </div>
               </div>
             </transition>
@@ -475,7 +475,7 @@
             :class="getDarkModeClass(darkMode)"
             @click="backToWalletOptions()"
           />
-          <div class="text-subtitle1 text-center text-bow step-title col" :class="getDarkModeClass(darkMode)">{{ $t('ImportReadOnlyWallet') || 'Read-only wallet (XPub)' }}</div>
+          <div class="text-subtitle1 text-center text-bow step-title col" :class="getDarkModeClass(darkMode)">{{ $t('ImportReadOnlyWallet', {}, 'Read-only Wallet') }}</div>
           <q-btn flat round dense class="invisible" style="margin-top: -6px;" />
         </div>
         <div class="send-option-card pt-card" :class="getDarkModeClass(darkMode)">
@@ -529,7 +529,7 @@
               :error-message="$t('WalletNameTaken', {}, 'Wallet name is already taken')"
               bg-color="white"
             />
-            <q-label class="q-block q-mb-sm">Extended Public Key (xpub)</q-label>
+            <q-label class="q-block q-mb-sm">{{ $t('ExtendedPublicKeyXpub', {}, 'Extended Public Key (xpub)') }}</q-label>
             <q-input
               type="textarea"
               v-model="xpub"
@@ -541,7 +541,7 @@
               bg-color="white"
               @update:model-value="readOnlyScanIncomplete = false"
             />
-            <q-label class="q-block q-mb-xs q-mt-md">Master Fingerprint</q-label>
+            <q-label class="q-block q-mb-xs q-mt-md">{{ $t('MasterFingerprint', {}, 'Master Fingerprint') }}</q-label>
             <div class="text-caption q-mb-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
               {{ $t('MasterFingerprintHint', {}, 'Required if you want to be able to generate unsigned transactions on this device.') }}
             </div>
@@ -553,7 +553,7 @@
               bg-color="white"
             />
             <template v-if="readOnlyDerivationPath">
-              <q-label class="q-block q-mb-xs q-mt-md">Derivation Path</q-label>
+              <q-label class="q-block q-mb-xs q-mt-md">{{ $t('DerivationPath', {}, 'Derivation Path') }}</q-label>
               <q-input
                 :model-value="readOnlyDerivationPath"
                 disable
@@ -565,7 +565,7 @@
 
         <q-btn
           rounded
-          :label="$t('ImportReadOnlyWallet') || 'Import read-only wallet'"
+          :label="$t('ImportReadOnlyWalletButton', {}, 'Import read-only wallet')"
           class="q-mt-lg full-width primary-cta bg-grad"
           @click="initCreateWallet()"
           :disable="!xpub || walletNameTaken || readOnlyScanIncomplete"
@@ -1607,7 +1607,7 @@ export default {
             this.walletRestoreInProgress = false
           } catch (error) {
             console.error('Error creating read-only wallet:', error)
-            this.walletRestoreError = this.$t('ErrorCreatingReadOnlyWallet') || 'Failed to add read-only wallet. Please try again.'
+            this.walletRestoreError = this.$t('ErrorCreatingReadOnlyWallet', {}, 'Failed to add read-only wallet. Please try again.')
             this.walletRestoreInProgress = false
           }
           return
@@ -1780,7 +1780,7 @@ export default {
         this._getXpubNetwork = getXpubNetwork
       }
       const trimmed = (this.xpub || '').trim()
-      if (!trimmed) return { valid: false, error: this.$t('PasteXpubPlaceholder') || 'Enter an xpub' }
+      if (!trimmed) return { valid: false, error: this.$t('PasteXpubPlaceholder', {}, 'Enter an xpub') }
       if (!this._isValidXpub(trimmed)) {
         return { valid: false, error: this.$t('InvalidXpubFormat') || 'Invalid xpub format' }
       }

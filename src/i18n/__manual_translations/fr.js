@@ -188,4 +188,6 @@ export default {
   TopUps: "Recharges",
   OverTheCounter: "Achat en magasin",
   OnHold: "En attente",
+  SwapFromOtherCryptos: "Échanger avec d'autres crypto-monnaies",
+  BuyFromP2PSellers: "Acheter à des vendeurs P2P",
 }

@@ -31,7 +31,7 @@ export default {
   },
   computed: {
     backnavpath () {
-      return this.$route.query.from === 'get-bch' ? { name: 'app-get-bch' } : '/apps'
+      return this.$route.query.from === 'home' ? { name: 'transaction-index' } : '/apps'
     }
   },
   methods: {

@@ -255,7 +255,7 @@
 
     <!-- Allow All Merchants Confirmation Dialog -->
     <!-- <q-dialog v-model="showAllowAllMerchantsDialog" persistent>
-      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold" :class="textColor">
@@ -280,7 +280,7 @@
 
     <!-- Spend Limit Dialog -->
     <q-dialog v-model="showMutateAuthDialog">
-      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold" :class="textColor">

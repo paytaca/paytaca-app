@@ -2,7 +2,7 @@
   <div id="app-container" class="workhippo-page text-bow" :class="getDarkModeClass(darkMode)">
     <header-nav 
       title="WorkHippo"
-      backnavpath="/apps/get-bch"
+      backnavpath="/apps"
     />
     
     <div class="content-container q-pa-lg">

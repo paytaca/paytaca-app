@@ -804,7 +804,7 @@ export default {
     margin-left: auto;
     margin-right: auto;
     width: 220px;
-    max-width: 90vw;
+    max-width: min(90vw, 100%);
   }
   
   .qr-stream {

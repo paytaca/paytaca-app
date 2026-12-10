@@ -305,13 +305,16 @@ export default {
     },
     setupListener () {
       const vm = this
+      if (!vm.address) return
       const wsURL = getWatchtowerWebsocketUrl(vm.isChipnet)
-      const url = `${wsURL}/watch/bch/${this.address}/`
-      vm.$connect(url)
-      vm.$options.sockets.onmessage = async function (message) {
+      const url = `${wsURL}/watch/bch/${vm.address}/`
+      vm.watchtowerSocket?.close?.()
+      const socket = new WebSocket(url)
+      vm.watchtowerSocket = socket
+      socket.onmessage = async function (message) {
         const data = JSON.parse(message.data)
-        if (this.incomingTransactions.indexOf(data.txid) === -1) {
-          this.incomingTransactions.push(data.txid)
+        if (vm.incomingTransactions.indexOf(data.txid) === -1) {
+          vm.incomingTransactions.push(data.txid)
           
           // Redirect to transaction details page for all received transactions
           if (data.txid) {
@@ -350,7 +353,8 @@ export default {
 
   async unmounted () {
     await self.wakeLock.release()
-    this.$disconnect()
+    this.watchtowerSocket?.close?.()
+    this.watchtowerSocket = null
   }
 }
 </script>

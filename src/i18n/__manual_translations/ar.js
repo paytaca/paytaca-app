@@ -270,4 +270,6 @@ export default {
   OverTheCounter: "الشراء المباشر",
   OnHold: "قيد الانتظار",
   PaytacaElite: "Paytaca النخبة",
+  SwapFromOtherCryptos: "المبادلة من عملات مشفرة أخرى",
+  BuyFromP2PSellers: "الشراء من بائعي P2P",
 }

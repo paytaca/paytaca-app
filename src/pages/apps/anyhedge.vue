@@ -29,6 +29,29 @@
       />
     </q-tabs>
 
+    <q-banner
+      v-if="creationCutoffReached"
+      class="br-15 q-mx-md q-mb-md q-mt-sm pt-card text-bow"
+      :class="getDarkModeClass(darkMode)"
+    >
+      <template v-slot:avatar>
+        <q-icon name="info" color="warning" />
+      </template>
+      <div class="text-body2 text-weight-medium">{{ $t('AnyHedgeNewContractsUnavailable') }}</div>
+      <div class="text-caption q-mt-xs">{{ $t('AnyHedgeNewContractsUnavailableInfo') }}</div>
+      <q-btn
+        flat
+        dense
+        no-caps
+        size="sm"
+        icon-right="open_in_new"
+        :label="$t('LearnMore')"
+        href="https://www.bchbull.com/retirement-faq"
+        target="_blank"
+        class="q-mt-xs q-px-none"
+      />
+    </q-banner>
+
     <q-card
       class="br-15 q-mx-md q-mb-md q-mt-sm pt-card text-bow"
       :class="getDarkModeClass(darkMode)"
@@ -82,7 +105,7 @@
                 </template>
               </div>
               <q-btn
-                v-if="!showCreateHedgeForm"
+                v-if="!creationCutoffReached && !showCreateHedgeForm"
                 icon="add"
                 padding="xs"
                 round
@@ -95,7 +118,7 @@
         </q-card-section>
 
         <q-slide-transition>
-          <q-card-section v-if="showCreateHedgeForm" style="border-top: 1px solid gray">
+          <q-card-section v-if="showCreateHedgeForm && !creationCutoffReached" style="border-top: 1px solid gray">
             <CreateHedgeForm
               ref="createHedgeFormRef"
               :wallet="wallet"
@@ -124,7 +147,7 @@
                 </div>
               </div>
               <q-btn
-                v-if="!showCreateLongForm"
+                v-if="!creationCutoffReached && !showCreateLongForm"
                 icon="add"
                 padding="xs"
                 round
@@ -136,7 +159,7 @@
           </div>
         </q-card-section>
         <q-slide-transition>
-          <q-card-section v-if="showCreateLongForm" style="border-top: 1px solid gray">
+          <q-card-section v-if="showCreateLongForm && !creationCutoffReached" style="border-top: 1px solid gray">
             <CreateHedgeForm
               ref="createHedgeFormRef"
               position="long"
@@ -342,6 +365,7 @@ import { bus } from 'src/wallet/event-bus'
 import { getMnemonic, Wallet } from '../../wallet'
 import { anyhedgeBackend, connectWebsocketUpdates, generalProtocolLPBackend } from '../../wallet/anyhedge/backend'
 import { formatUnits, ellipsisText, parseHedgePositionData, parseHedgePositionOffer, formatPositionOfferStatus, resolvePositionOfferColor } from '../../wallet/anyhedge/formatters'
+import { isNewContractCreationDisabled, NEW_CONTRACT_CUTOFF_TIMESTAMP } from '../../wallet/anyhedge/retirement'
 import { ref, computed, markRaw, onMounted, inject, onUnmounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useQuasar, scroll } from 'quasar'
@@ -370,6 +394,9 @@ const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const denomination = computed(() => $store.getters['global/denomination'])
 const theme = computed(() => $store.getters['global/theme'])
 const selectedAccountType = ref('short')
+
+const creationCutoffReached = ref(isNewContractCreationDisabled())
+let creationCutoffTimeout = null
 
 const hedgesDrawerRef = ref()
 const hedgesListRef = ref()
@@ -936,6 +963,26 @@ function fetchLongOffers(pagination) {
 
 // long positions
 const showCreateLongForm = ref(false)
+
+watch(creationCutoffReached, (reached) => {
+  if (!reached) return
+  showCreateHedgeForm.value = false
+  showCreateLongForm.value = false
+})
+
+function scheduleCreationCutoffCheck () {
+  clearTimeout(creationCutoffTimeout)
+  creationCutoffTimeout = null
+  creationCutoffReached.value = isNewContractCreationDisabled()
+  if (creationCutoffReached.value) return
+  const delay = Math.min(
+    NEW_CONTRACT_CUTOFF_TIMESTAMP - Date.now() + 1000,
+    0x7FFFFFFF,
+  )
+  creationCutoffTimeout = setTimeout(scheduleCreationCutoffCheck, Math.max(delay, 1000))
+}
+onMounted(() => scheduleCreationCutoffCheck())
+onUnmounted(() => clearTimeout(creationCutoffTimeout))
 const longAccount = ref({ wallet_hash: '' })
 const fetchingLongAccount = ref(false)
 const showAddLiquidityForm = ref(false)

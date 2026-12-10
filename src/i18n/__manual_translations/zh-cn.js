@@ -214,4 +214,6 @@ export default {
   OverTheCounter: "线下购买",
   OnHold: "搁置中",
   PaytacaElite: "Paytaca 精英",
+  SwapFromOtherCryptos: "从其他加密货币交换",
+  BuyFromP2PSellers: "从 P2P 卖家购买",
 }
