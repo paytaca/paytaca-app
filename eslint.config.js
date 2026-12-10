@@ -68,7 +68,7 @@ export default [
 
       'no-unused-vars': 'warn',
       'no-empty': ['error', { allowEmptyCatch: true }],
-      'no-useless-escape': 'warn',
+      'no-useless-escape': 'error',
       'no-control-regex': 'off',
       'getter-return': ['error', { allowImplicit: true }],
       'no-self-compare': 'error',

@@ -41,7 +41,7 @@ function getOAuthDomain() {
     const url = new URL(baseURL)
     return url.hostname
   } catch (e) {
-    const match = baseURL.match(/https?:\/\/([^\/]+)/)
+    const match = baseURL.match(/https?:\/\/([^/]+)/)
     return match ? match[1] : 'localhost'
   }
 }

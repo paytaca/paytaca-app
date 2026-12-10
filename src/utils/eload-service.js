@@ -39,7 +39,7 @@ function getOAuthDomain() {
 		return url.hostname
 	} catch (e) {
 		// Fallback: extract hostname from string
-		const match = baseURL.match(/https?:\/\/([^\/]+)/)
+		const match = baseURL.match(/https?:\/\/([^/]+)/)
 		return match ? match[1] : 'localhost'
 	}
 }
