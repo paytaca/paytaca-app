@@ -4,7 +4,7 @@ import { binToHex, hexToBin, sha256, encodeDataPush } from '@bitauth/libauth'
 import { requestManager } from 'src/utils/request-manager'
 import type { LiquidityPool } from './mixed-route'
 
-type GuanacoPool = Extract<LiquidityPool, { version: 'guanaco-v1' }>
+export type GuanacoPool = Extract<LiquidityPool, { version: 'guanaco-v1' }>
 type GuanacoSnapshot = Partial<Record<'network' | 'state' | 'pools' | 'offset' | 'total' | 'snapshot', unknown>>
 type GuanacoRow = Partial<Record<'category' | 'protocol' | 'version' | 'feeLevel' | 'owner' | 'txid' | 'vout' | 'satoshis' | 'tokenAmount' | 'lockingBytecode', unknown>> | null | undefined
 
@@ -62,7 +62,7 @@ export async function fetchGuanacoPools (category: string | undefined, signal?: 
   if (category !== undefined && (typeof category !== 'string' || !/^[0-9a-f]{64}$/.test(category))) throw new Error('Invalid token category')
   const params: { category: string | undefined, protocol: string, limit: number, offset: number, snapshot?: string } = { category, protocol: 'guanaco', limit: 500, offset: 0 }
   const seen = new Set<string>()
-  const pools: LiquidityPool[] = []
+  const pools: GuanacoPool[] = []
   let total: number | undefined
   let totalSatoshis = 0n
   do {

@@ -1,7 +1,7 @@
 import { addressPayloadHash, addressToPkHash, pubkeyToAddress, toTokenAddress, wifToPubkey } from "src/utils/crypto";
 import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { buildPoolV0UnlockingBytecode, ExchangeLab } from "@cashlab/cauldron";
-import { Contract, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from "cashscript";
+import { Contract, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder, type ContractUnlocker } from "cashscript";
 import { calculateDust, getOutputSize } from "cashscript/dist/utils";
 import { hexToBin } from "bitauth-libauth-v3";
 import { binToHex, lockingBytecodeToCashAddress } from "@bitauth/libauth";
@@ -10,22 +10,31 @@ import { apiPoolToMicroPool, cauldronManageArtifactWithPkh } from "./utils";
 import { verifyBuiltSwap } from './transact'
 import { bytecodeToAsm } from '@cashscript/utils'
 import { fetchGuanacoPools, guanacoScript, guanacoPoolLock, cauldronApiAxios } from "./api";
+import type { Output as CashlabOutput, OutputTokenComponent, SpendableCoinP2PKH } from '@cashlab/common';
+
+type FundingCoin = SpendableCoinP2PKH<CashlabOutput>
+type TokenFundingCoin = SpendableCoinP2PKH<CashlabOutput & { token: OutputTokenComponent }>
+export type WalletPoolPosition = {
+  dex?: string | undefined
+  feeLevel?: number | undefined
+  pkh: string
+  token_id: string
+  sats: number | string
+  token_amount: number | string
+  new_utxo_txid: string
+  new_utxo_n: number
+}
 
 const exlab = new ExchangeLab()
-export function pkhashToPoolAddress(pkh, feeLevel) {
+export function pkhashToPoolAddress(pkh: string, feeLevel?: number) {
   const poolV0Parameters = { withdraw_pubkey_hash: hexToBin(pkh) }
   const lockingBytecode = feeLevel === undefined ? exlab.generatePoolV0LockingBytecode(poolV0Parameters) : guanacoPoolLock(pkh, feeLevel)
   const result = lockingBytecodeToCashAddress(lockingBytecode, 'bitcoincash', { tokenSupport: false })
-  if (result?.error) throw result?.error
+  if (typeof result !== 'string') throw result.error
   return result
 }
 
-/**
- * @param {String} address 
- * @param {String} [tokenId]
- * @returns {Promise<import("./pool").MicroPool[]>}
- */
-export async function fetchWalletPools(address, tokenId, dex = 'cauldron') {
+export async function fetchWalletPools(address: string, tokenId?: string, dex = 'cauldron') {
   const pkhash = addressPayloadHash(address)
   if (dex === 'guanaco') {
     const pools = await fetchGuanacoPools(tokenId)
@@ -35,7 +44,7 @@ export async function fetchWalletPools(address, tokenId, dex = 'cauldron') {
       new_utxo_txid: binToHex(pool.outpoint.txhash), new_utxo_n: pool.outpoint.index,
     }))
   }
-  const params = { pkh: pkhash }
+  const params: { pkh: string, token?: string } = { pkh: pkhash }
   if (tokenId) params.token = tokenId
   const path = 'cauldron/pool/active'
   const response = await cauldronApiAxios.get(path, { params })
@@ -48,16 +57,16 @@ export async function fetchWalletPools(address, tokenId, dex = 'cauldron') {
 
 
 
-/**
- * @param {Object} opts 
- * @param {String} opts.tokenId
- * @param {BigInt} opts.tokens
- * @param {BigInt} opts.satoshis
- * @param {String} opts.ownerAddress
- * @param {import("./pool").MicroPool} [opts.existingPool]
- * @param {import('@cashlab/common').SpendableCoin[]} opts.spendableCoins
- */
-export function createPoolTransaction(opts) {
+export function createPoolTransaction(opts: {
+  dex?: string | undefined
+  feeLevel?: number | undefined
+  tokenId: string
+  tokens: bigint
+  satoshis: bigint
+  ownerAddress: string
+  existingPool?: WalletPoolPosition | undefined
+  spendableCoins: FundingCoin[]
+}) {
   const exlab = new ExchangeLab()
   const ownerPkHash = addressToPkHash(opts.ownerAddress)
   const poolV0Parameters = { withdraw_pubkey_hash: hexToBin(ownerPkHash) }
@@ -67,7 +76,7 @@ export function createPoolTransaction(opts) {
   if (typeof opts.tokens !== 'bigint' || opts.tokens > 0x7fffffffffffffffn ||
     typeof opts.satoshis !== 'bigint' || opts.satoshis > 2100000000000000n || opts.tokens <= 0n || opts.satoshis <= 0n) throw new Error('Pool deposits must be positive')
   if (guanaco && opts.existingPool) throw new Error('A new Guanaco position requires a new output')
-  const lockingBytecode = guanaco ? guanacoPoolLock(ownerPkHash, opts.feeLevel) : exlab.generatePoolV0LockingBytecode(poolV0Parameters)
+  const lockingBytecode = guanaco ? guanacoPoolLock(ownerPkHash, opts.feeLevel!) : exlab.generatePoolV0LockingBytecode(poolV0Parameters)
   const provider = new ElectrumNetworkProvider('mainnet')
 
   const balancer = { inputSats: 0n, outputSats: 0n, txSize: 10n }
@@ -112,7 +121,7 @@ export function createPoolTransaction(opts) {
   balancer.txSize += BigInt(getOutputSize(opReturnOutput))
   builder.addOutput(opReturnOutput)
 
-  const tokenCoins = opts.spendableCoins.filter(coin => {
+  const tokenCoins = opts.spendableCoins.filter((coin): coin is TokenFundingCoin => {
     return coin?.output?.token?.token_id === opts?.tokenId
   })
   const bchCoins = opts.spendableCoins.filter(coin => !coin.output?.token?.token_id)
@@ -138,7 +147,7 @@ export function createPoolTransaction(opts) {
 
   if (tokensToFund < 0n) {
     const tokenChangeOutput = {
-      to: toTokenAddress(opts?.ownerAddress),
+      to: toTokenAddress(opts?.ownerAddress)!,
       amount: 800n,
       token: {
         category: opts?.tokenId,
@@ -178,7 +187,7 @@ export function createPoolTransaction(opts) {
   return binToHex(verifyBuiltSwap(builder).txbin)
 }
 
-function constructPoolCreationOpReturn(pkhash, guanaco) {
+function constructPoolCreationOpReturn(pkhash: string, guanaco: boolean) {
   // 'SUMMON' text converted from utf8 to hex, 06 is byte length prefix
   const op_prefix = guanaco ? '064755414e4143' : '0653554d4d4f4e'
   const opReturnData = '6a' + op_prefix + '14' + pkhash
@@ -192,7 +201,7 @@ function constructPoolCreationOpReturn(pkhash, guanaco) {
  */
 export class PoolWithdrawalNeedsBch extends Error {}
 
-export function generateWithdrawPoolTx(pool, wif, funding = []) {
+export function generateWithdrawPoolTx(pool: WalletPoolPosition, wif: string, funding: FundingCoin[] = []) {
   const template = new SignatureTemplate(wif)
   const provider = new ElectrumNetworkProvider('mainnet')
   
@@ -200,10 +209,10 @@ export function generateWithdrawPoolTx(pool, wif, funding = []) {
   const artifact = cauldronManageArtifactWithPkh(pool.pkh)
   if (addressToPkHash(pubkeyToAddress(wifToPubkey(wif))) !== pool.pkh) throw new Error('Pool owner does not match wallet')
   if (pool.dex === 'guanaco') {
-    artifact.bytecode = bytecodeToAsm(guanacoScript(pool.pkh, pool.feeLevel))
+    artifact.bytecode = bytecodeToAsm(guanacoScript(pool.pkh, pool.feeLevel!))
   }
   const contract = new Contract(artifact, [], { provider, contractType: 'p2sh32'})
-  const unlocker = contract.unlock.managePool(template.getPublicKey(), template)
+  const unlocker = contract.unlock.managePool!(template.getPublicKey(), template) as ContractUnlocker
   const inputSize = calculateInputSize(unlocker)
 
   const builder = new TransactionBuilder({ provider })
@@ -215,7 +224,7 @@ export function generateWithdrawPoolTx(pool, wif, funding = []) {
   }, unlocker)
 
   const address = pubkeyToAddress(wifToPubkey(wif))
-  const tokenAddress = toTokenAddress(address)
+  const tokenAddress = toTokenAddress(address)!
   const tokenOutput = {
     to: tokenAddress,
     amount: 1000n,
@@ -248,25 +257,21 @@ export function generateWithdrawPoolTx(pool, wif, funding = []) {
   return binToHex(verifyBuiltSwap(builder).txbin)
 }
 
-/**
- * @typedef {Object} PoolHistoryTransaction
- * @property {String} k
- * @property {Number} sats
- * @property {Number} token_amount
- * @property {Number} timestamp
- * @property {String} txid
- * 
- * 
- * @typedef {Object} PoolHistory
- * @property {String} owner_pkh
- * @property {String} token_id
- * @property {PoolHistoryTransaction[]} history
- * 
- * @param {String} poolId 
- * @param {Number} [startTimestamp]
- * @returns {Promise<PoolHistory>}
- */
-export async function fetchPoolHistory(poolId, startTimestamp) {
+export type PoolHistoryTransaction = {
+  k: string
+  sats: number
+  token_amount: number
+  timestamp: number
+  txid: string
+}
+
+export type PoolHistory = {
+  owner_pkh: string
+  token_id: string
+  history: PoolHistoryTransaction[]
+}
+
+export async function fetchPoolHistory(poolId: string, startTimestamp?: number): Promise<PoolHistory> {
   const params = {
     start: startTimestamp || undefined,
   }
@@ -274,19 +279,15 @@ export async function fetchPoolHistory(poolId, startTimestamp) {
     .then(response => response.data)
 }
 
-/**
- * @param {PoolHistoryTransaction} record 
- * @param {PoolHistoryTransaction} [prevRecord]
- */
-export function parsePoolHistoryTransaction(record, prevRecord) {
-  let type
+export function parsePoolHistoryTransaction(record: PoolHistoryTransaction, prevRecord?: PoolHistoryTransaction) {
+  let type: 'initial' | 'add-liquidity' | 'withdraw-liquidity' | 'token-sell' | 'token-buy' | undefined
   if (!prevRecord) type = 'initial'
 
   const k = BigInt(record.k)
 
-  let satsChange
-  let tokenChange
-  let prevK
+  let satsChange: number | undefined
+  let tokenChange: number | undefined
+  let prevK: bigint | undefined
   if (prevRecord) {
     prevK = BigInt(prevRecord.k)
     satsChange = record.sats - prevRecord.sats
