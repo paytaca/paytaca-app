@@ -76,7 +76,7 @@ export default [
       'no-template-curly-in-string': 'error',
       'no-throw-literal': 'error',
       'array-callback-return': ['error', { allowImplicit: true }],
-      'no-useless-catch': 'warn',
+      'no-useless-catch': 'error',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',

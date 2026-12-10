@@ -449,18 +449,14 @@ export class TapToPayV1 extends TapToPay {
         
         let result
 
-        try {
-            // Build the transaction
-            const txHex = tx.build()
-            cardLogger.log('[mutate] Built transaction hex:', txHex)
+        // Build the transaction
+        const txHex = tx.build()
+        cardLogger.log('[mutate] Built transaction hex:', txHex)
 
-            if (broadcast) {
-                result = await this.broadcastTransaction(txHex)
-            } else {
-                result = { success: true, txHex }
-            }
-        } catch (error) {
-            throw error
+        if (broadcast) {
+            result = await this.broadcastTransaction(txHex)
+        } else {
+            result = { success: true, txHex }
         }
 
         cardLogger.log('[mutate] Transaction result:', result)
@@ -542,19 +538,14 @@ export class TapToPayV1 extends TapToPay {
         tx.addOutputs(outputs)
 
         let result
-        try {
-            // Build the transaction
-            const txHex = tx.build()
-            cardLogger.log('[sweep] Built transaction hex:', txHex)
+        // Build the transaction
+        const txHex = tx.build()
+        cardLogger.log('[sweep] Built transaction hex:', txHex)
 
-            if (broadcast) {
-                result = await this.broadcastTransaction(txHex)
-            } else {
-                result = { success: true, txHex }
-            }
-
-        } catch (error) {
-            throw error
+        if (broadcast) {
+            result = await this.broadcastTransaction(txHex)
+        } else {
+            result = { success: true, txHex }
         }
 
         cardLogger.log('[sweep] Sweep result:', result)

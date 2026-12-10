@@ -105,24 +105,20 @@ class AuthNftService {
             .addOutputs(outputs)
             
         let result
-        try {
-            // Build the transaction
-            const txHex = tx.build()
-            cardLogger.log('Built transaction hex:', txHex)
+        // Build the transaction
+        const txHex = tx.build()
+        cardLogger.log('Built transaction hex:', txHex)
 
-            if (opts?.broadcast) {
-                const txResult = await watchtower.BCH.broadcastTransaction(txHex)
-                cardLogger.log('Transaction broadcast result:', txResult.data)
-                result = { 
-                    success: txResult.data.success, 
-                    txid: txResult.data.txid, 
-                    category: categoryId 
-                }
-            } else {
-                result = { success: true, txHex }
+        if (opts?.broadcast) {
+            const txResult = await watchtower.BCH.broadcastTransaction(txHex)
+            cardLogger.log('Transaction broadcast result:', txResult.data)
+            result = { 
+                success: txResult.data.success, 
+                txid: txResult.data.txid, 
+                category: categoryId 
             }
-        } catch (error) {
-            throw error
+        } else {
+            result = { success: true, txHex }
         }
 
         return result
