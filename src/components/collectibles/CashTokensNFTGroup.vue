@@ -123,7 +123,6 @@ import { CashNonFungibleToken, getBcmrBackend } from "src/wallet/cashtokens";
 import { Wallet } from "src/wallet"
 import { useStore } from "vuex";
 import { computed, onMounted, ref, watch } from "vue";
-import ProgressLoader from 'components/ProgressLoader'
 import LimitOffsetPagination from 'components/LimitOffsetPagination.vue';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import noImage from 'src/assets/no-image.svg'

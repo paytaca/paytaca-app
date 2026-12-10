@@ -6,8 +6,8 @@ import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { getCurrentWalletStorageKey, getWalletStorageKey, getWalletHash } from 'src/utils/wallet-storage'
 import { requestManager } from 'src/utils/request-manager'
 
-import { compressEncryptedMessage, encryptMessage, compressEncryptedImage, encryptImage } from 'src/marketplace/chat/encryption'
-import { decompressEncryptedMessage, decryptMessage, decompressEncryptedImage, decryptImage } from 'src/marketplace/chat/encryption'
+import { compressEncryptedMessage, encryptMessage } from 'src/marketplace/chat/encryption'
+import { decompressEncryptedMessage, decryptMessage } from 'src/marketplace/chat/encryption'
 import { privToPub } from 'src/exchange/chat/keys'
 
 const TOKEN_STORAGE_KEY_PREFIX = 'memo-auth-key'

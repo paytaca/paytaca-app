@@ -398,7 +398,7 @@
 
 <script>
 // import { createCardLogic, CardStorage } from './createCard.js'
-import { getMerchantList, getMerchantsByCity } from 'src/services/card/merchants'
+import { getMerchantsByCity } from 'src/services/card/merchants'
 import { geolocationManager } from 'src/boot/geolocation'
 import GeolocateBtn from 'src/components/GeolocateBtn.vue'
 import PinLocationDialog from 'src/components/PinLocationDialog.vue';

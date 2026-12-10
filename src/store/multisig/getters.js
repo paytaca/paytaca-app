@@ -1,6 +1,6 @@
 import { hashTransaction, binToHex, cashAddressToLockingBytecode } from 'bitauth-libauth-v3'
 import { extractMValue, getLockingBytecode, getWalletHash, Pst } from 'src/lib/multisig'
-import { ProprietaryFields, Psbt } from 'src/lib/multisig/psbt'
+import { Psbt } from 'src/lib/multisig/psbt'
 
 export function getSettings (state) {
   return state.settings

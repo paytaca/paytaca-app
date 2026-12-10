@@ -48,9 +48,8 @@ import { useI18n } from 'vue-i18n'
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 
 const { t: $t } = useI18n()
-import { binToBase64, binToHex, utf8ToBin } from "bitauth-libauth-v3";
 import { UR, UREncoder, URDecoder } from "@ngraveio/bc-ur";
-import { cborEncode, cborDecode } from "@ngraveio/bc-ur/dist/cbor";
+import { cborEncode } from "@ngraveio/bc-ur/dist/cbor";
 // Props
 const props = defineProps({
   wallet: Object,

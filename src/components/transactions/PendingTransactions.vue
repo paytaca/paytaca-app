@@ -161,13 +161,10 @@
 	</div>
 </template>
 <script>
-import { Order, Storefront } from 'src/marketplace/objects'
+import { Order } from 'src/marketplace/objects'
 import { backend as marketBackend, getSignerData } from 'src/marketplace/backend'
 import { wifToPublicKey } from 'src/utils/bch-keys'
 import { backend } from 'src/exchange/backend'
-import { getWalletByNetwork } from 'src/wallet/chipnet'
-import { wallet } from 'src/exchange/wallet'
-import { bus } from 'src/wallet/event-bus.js'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 export default {

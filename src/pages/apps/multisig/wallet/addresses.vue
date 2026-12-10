@@ -98,7 +98,6 @@ import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 import CopyButton from 'components/CopyButton.vue'
 import WalletReceiveDialog from 'components/multisig/WalletReceiveDialog.vue'
 import { CashAddressNetworkPrefix } from 'bitauth-libauth-v3'
-import { WatchtowerNetwork, WatchtowerNetworkProvider } from 'src/lib/multisig/network'
 
 const $store = useStore()
 const $q = useQuasar()

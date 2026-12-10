@@ -217,7 +217,7 @@
 </template>
 <script setup>
 import { Cart, Collection, Product, Review } from 'src/marketplace/objects'
-import { backend, getCachedBackend } from 'src/marketplace/backend'
+import { getCachedBackend } from 'src/marketplace/backend'
 import { roundRating } from 'src/marketplace/utils'
 import { debounce, useQuasar } from 'quasar'
 import { useStore } from 'vuex'

@@ -1,7 +1,7 @@
 
 import { cardLogger } from 'src/utils/debug-logger.js'
 import { SignatureTemplate, Contract, TransactionBuilder, Network, ElectrumNetworkProvider } from 'cashscript';
-import { DUST_LIMIT, P2PKH_DUST, TX_FEE } from '../constants.js';
+import { DUST_LIMIT, P2PKH_DUST } from '../constants.js';
 import { binToHex } from '@bitauth/libauth';
 import { pubkeyToPkHash } from '../utils.js';
 import { decodeCommitment, encodeCommitment, encodeMerchantHash } from '../auth-nft.js';
@@ -17,10 +17,8 @@ import Watchtower from 'watchtower-cash-js'
 const watchtower = new Watchtower()
 
 import { 
-    encodeOwnershipCommitment, 
     decodeOwnershipCommitment,
-    encodeLinkingCommitment,
-    decodeLinkingCommitment
+    encodeLinkingCommitment
 } from '../utils.js';
 
 // /**

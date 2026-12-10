@@ -156,7 +156,7 @@
   </q-card>
 </template>
 <script setup>
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from "vue-router";
 import PeerInfo from './PeerInfo.vue'

@@ -1,6 +1,5 @@
-import { deleteMnemonic, deleteMnemonicByHash, clearCachedWallets } from './../../wallet'
+import { clearCachedWallets } from './../../wallet'
 import { deleteAuthToken as deleteP2PExchangeAuthToken } from 'src/exchange/auth'
-import { removeWalletName } from 'src/utils/wallet-name-cache'
 import { clearLiftBalanceCache } from 'src/utils/subscription-utils'
 
 /**

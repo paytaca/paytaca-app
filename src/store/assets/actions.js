@@ -1,10 +1,8 @@
-import { getMnemonic, Wallet } from '../../wallet'
 import { axiosInstance } from '../../boot/axios'
 import { convertIpfsUrl, getBcmrBackend } from 'src/wallet/cashtokens'
 import {
   getWatchtowerApiUrl,
-  getBlockChainNetwork,
-  getWalletByNetwork
+  getBlockChainNetwork
 } from 'src/wallet/chipnet'
 import Watchtower from 'watchtower-cash-js'
 

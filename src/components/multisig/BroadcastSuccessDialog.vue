@@ -54,8 +54,6 @@
   </q-dialog>
 </template>
 <script setup>
-import { useStore } from 'vuex'
-import { ref, onMounted, computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { getExplorerLink } from 'src/utils/send-page-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'

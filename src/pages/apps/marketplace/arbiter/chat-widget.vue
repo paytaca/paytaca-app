@@ -103,7 +103,7 @@
 </template>
 <script setup>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils';
-import { ChatIdentity, ChatMember, ChatMessage, ChatSession } from 'src/marketplace/objects';
+import { ChatIdentity, ChatMember, ChatSession } from 'src/marketplace/objects';
 import { arbiterBackend, parseWif } from 'src/marketplace/arbiter';
 import { formatDateRelative } from 'src/marketplace/utils';
 import { useDialogPluginComponent } from 'quasar';

@@ -530,8 +530,6 @@ import { parseAttributesToGroups } from 'src/utils/tx-attributes'
 import { JSONPaymentProtocol } from 'src/wallet/payment-uri'
 import { extractStablehedgeTxData } from 'src/wallet/stablehedge/history-utils'
 import * as memoService from 'src/utils/memo-service'
-import { compressEncryptedMessage, encryptMessage, compressEncryptedImage, encryptImage } from 'src/marketplace/chat/encryption'
-import { ref } from 'vue'
 import { hexToRef } from 'src/utils/reference-id-utils'
 
 

@@ -1,4 +1,4 @@
-import { AnyHedgeManager, SettlementType } from '@generalprotocols/anyhedge'
+import { AnyHedgeManager } from '@generalprotocols/anyhedge'
 import { AnyHedgeArtifacts } from '@generalprotocols/anyhedge-contracts';
 import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import { capitalize } from 'vue'
@@ -106,7 +106,7 @@ export function ellipsisText (value, config) {
  * 
  * @typedef {Object} SettlementAPI
  * @property {String} spending_transaction
- * @property {SettlementType} settlement_type
+ * @property {import('@generalprotocols/anyhedge').SettlementType} settlement_type
  * @property {Number} short_satoshis
  * @property {Number} long_satoshis
  * @property {String} oracle_pubkey

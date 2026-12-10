@@ -27,11 +27,10 @@
 
 <script>
 import { updateCssThemeColors } from './utils/theme-utils'
-import { getDarkModeClass } from './utils/theme-darkmode-utils'
 import { getMnemonic, Wallet } from './wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { useStore } from "vuex"
-import { is, useQuasar } from 'quasar'
+import { useQuasar } from 'quasar'
 import { computed, watchEffect } from "vue"
 import Watchtower from 'watchtower-cash-js'
 import { checkWatchtowerStatus } from './utils/watchtower-status'

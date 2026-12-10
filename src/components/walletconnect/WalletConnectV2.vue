@@ -203,7 +203,7 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, onUnmounted, ref, onBeforeMount, watchEffect, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, onBeforeMount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
@@ -215,11 +215,8 @@ import {
   parseSessionRequest,
   signBchTransaction,
   signMessage,
-  setPendingDialog,
   clearPendingDialog,
-  startPollingForCancellationRequest,
-  stopPollingForCancellationRequest,
-  cancelPendingRequestsForTopic
+  stopPollingForCancellationRequest
 } from 'src/wallet/walletconnect2'
 import { convertCashAddress, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadLibauthHdWallet } from 'src/wallet'

@@ -536,8 +536,7 @@ import {
   convertToBCH,
   customNumberFormatting,
   formatWithLocale,
-  getDenomDecimals,
-  getLocaleSeparators
+  getDenomDecimals
 } from 'src/utils/denomination-utils'
 import {
   parseKey,

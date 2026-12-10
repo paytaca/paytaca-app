@@ -119,20 +119,17 @@ function flushPendingReadReceipts (state, commit) {
     }
   }
 }
-import { getMnemonic, getMnemonicByHash } from 'src/wallet'
+import { getMnemonicByHash } from 'src/wallet'
 import { decode as nip19Decode } from 'nostr-tools/nip19'
 import * as relayService from 'src/services/nostr-chat'
 import Watchtower from 'watchtower-cash-js'
 import { getAuthHeaders, clearToken } from 'src/utils/watchtower-oauth'
 import {
   encryptFile,
-  encryptBytes,
   captureAndEncryptVideoThumbnail,
-  decryptFile,
   createKind15FileMessage,
   wrapKind15FileMessage,
   uploadToBlossom,
-  downloadFromBlossom,
   parseKind15FileMessage,
   base64ToHex,
 } from 'src/wallet/nostr-media'

@@ -4,17 +4,13 @@ import { defaultSpendLimitSats } from './constants';
 import { TapToPayV2 as TapToPay } from './contract/tap-to-pay';
 import { backend } from './backend';
 import { loadWallet } from '../wallet';
-import { loadCardUser } from './user';
 import { 
-  createCardActivationAttempt,
   saveCardActivationAttempt, 
   updateCardActivationAttempt, 
   getCardActivationAttempt,
   clearCardActivationAttempt,
   CardActivationStatus
 } from './storage';
-
-import { encodeCommitment } from 'src/services/card/auth-nft';
 
 export class Card {
   constructor(data) {

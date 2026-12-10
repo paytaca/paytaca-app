@@ -1,8 +1,7 @@
 import axios from 'axios'
 import { binToHex, decodeTransactionBCH, hexToBin } from '@bitauth/libauth'
-import { AnyHedgeManager, ContractData, encodeExtendedJson } from '@generalprotocols/anyhedge'
+import { AnyHedgeManager, encodeExtendedJson } from '@generalprotocols/anyhedge'
 import Watchtower from 'watchtower-cash-js'
-import { Wallet } from '../index'
 import { generalProtocolLPBackend, generalProtocolLPAuthToken, anyhedgeBackend } from './backend'
 import { castBigIntSafe, getContractAccessKeys, getContractStatus, txHexToHash } from './utils'
 import { encodePrivateKeyWif } from '@bitauth/libauth'
@@ -193,7 +192,7 @@ export async function calculateGeneralProtocolsLPFee(intent, pubkeys, priceData,
 /**
  * 
  * @param {Number} amount 
- * @param {Wallet} wallet 
+ * @param {import('../index').Wallet} wallet 
  * @param {Object} addressSet
  * @param {String} addressSet.receiving
  * @param {String} addressSet.change
@@ -226,7 +225,7 @@ export async function getOrFindUtxo(amount, wallet, addressSet) {
 /**
  * 
  * @param {Number} amount 
- * @param {Wallet} wallet 
+ * @param {import('../index').Wallet} wallet 
  */
 async function createUtxo(amount, recipient, changeAddress, wallet) {
   const response = {
@@ -293,7 +292,7 @@ export async function searchUtxo(amount, walletHash) {
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {'short' | 'long'} position 
  */
 export function splitContractFees(contractData, position) {
@@ -316,7 +315,7 @@ export function splitContractFees(contractData, position) {
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {'short' || 'long'} position
  * @param {*} liquidityProviderFeeInSatoshis 
  * @returns 
@@ -415,7 +414,7 @@ export function calculateFundingAmounts(contractData, position, liquidityProvide
 
 /**
  * @param {Object} data
- * @param {ContractData} data.contractData
+ * @param {import('@generalprotocols/anyhedge').ContractData} data.contractData
  * @param {'short' | 'long'} data.position 
  * @param {Number} [data.liquidityFee]
  * @returns 
@@ -484,7 +483,7 @@ export function calculateContractFundingWithFees(data) {
  * 
  * @param {Object} contractData 
  * @param {'short' | 'long'} position 
- * @param {Wallet} wallet 
+ * @param {import('../index').Wallet} wallet 
  * @param {Object} addressSet
  * @param {String} addressSet.receiving
  * @param {String} addressSet.change

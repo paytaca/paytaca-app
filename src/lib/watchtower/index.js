@@ -1,6 +1,6 @@
 import axios from 'axios'
 import WatchtowerSdk from 'watchtower-cash-js'
-import { secp256k1, decodePrivateKeyWif, binToHex, instantiateSha256 } from '@bitauth/libauth'
+import { secp256k1, binToHex, instantiateSha256 } from '@bitauth/libauth'
 import { privateKeyToCashAddress } from 'src/wallet/walletconnect2/tx-sign-utils'
 import { toP2pkhTestAddress } from '../../utils/address-utils'
 

@@ -183,7 +183,6 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { ref } from 'vue'
 import { bus } from 'src/wallet/event-bus.js'
 import { backend } from 'src/exchange/backend'
-import { wallet } from 'src/exchange/wallet'
 
 export default {
   setup () {

@@ -396,7 +396,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useStore } from 'vuex';
 import { getAssetDenomination } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import DragSlide from '../drag-slide.vue'
 
 // dialog plugins requirement
 defineEmits([

@@ -808,7 +808,7 @@
 import { backend } from 'src/marketplace/backend'
 import { Checkout, Rider, Payment, Location } from 'src/marketplace/objects'
 import { TransactionListener, asyncSleep } from 'src/wallet/transaction-listener'
-import { errorParser, formatTimestampToText, getISOWithTimezone, round } from 'src/marketplace/utils'
+import { errorParser, formatTimestampToText, round } from 'src/marketplace/utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { Wallet, loadWallet } from 'src/wallet'
 import { Device } from '@capacitor/device';

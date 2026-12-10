@@ -252,10 +252,7 @@ import CardSettings from 'src/components/card/CardSettings.vue'
 import OrderCard from 'src/components/card/OrderCard.vue'
 import ActivateCardForm from 'src/components/card/ActivateCardForm.vue'
 import JourneyStepper from 'src/components/card/JourneyStepper.vue'
-import { satoshiToBch } from 'src/exchange'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { loadCardUser } from 'src/services/card/user'
-import { Card } from 'src/services/card/card'
 import { cardLogger } from 'src/utils/debug-logger.js'
 
 export default {

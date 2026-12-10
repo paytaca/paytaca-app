@@ -52,7 +52,6 @@ import { debounce, useDialogPluginComponent } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useStore } from 'vuex';
 import { computed, getCurrentInstance, inject, markRaw, onMounted, ref, watch } from 'vue';
-import { geolocationManager } from 'src/boot/geolocation';
 
 // dialog plugins requirement
 defineEmits([

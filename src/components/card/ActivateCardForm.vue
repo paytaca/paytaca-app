@@ -258,7 +258,6 @@ import { loadCardUser } from 'src/services/card/user';
 import QrScanner from 'src/components/qr-scanner.vue';
 import ResumeActivateCardDialog from 'src/components/card/ResumeActivateCardDialog.vue';
 import ActivateCardAttemptMixin from 'src/mixins/card/activate-card-mixin';
-import { clearCardActivationAttempt } from 'src/services/card/storage';
 
 export default {
   name: 'ActivateCardForm',

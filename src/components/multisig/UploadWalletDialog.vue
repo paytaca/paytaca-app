@@ -42,12 +42,11 @@ Instead of exporting the multisig wallet as a file for manual sharing, you can u
 </template>
 <script setup>
 import { useStore } from 'vuex'
-import { ref, onMounted, computed } from 'vue'
+import { ref, computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 // import { useStore } from 'vuex'
 import { useMultisigHelpers } from 'src/composables/multisig/helpers'
-import { shortenString } from 'src/lib/multisig'
 
 const props = defineProps({
   multisigWallet: Object,

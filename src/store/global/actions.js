@@ -4,11 +4,10 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import Watchtower from 'watchtower-cash-js'
 import { decodePrivateKeyWif } from '@bitauth/libauth'
 import WatchtowerExtended from '../../lib/watchtower'
-import { deleteAuthToken } from 'src/exchange/auth'
 import { decryptWalletName } from 'src/marketplace/chat/encryption'
 import { saveWalletName, getWalletName, removeWalletName } from 'src/utils/wallet-name-cache'
 import * as eloadServiceAPI from 'src/utils/eload-service'
-import { loadLibauthHdWallet, loadWallet, deleteMnemonic, getMnemonic, getMnemonicByHash, deleteMnemonicByHash, deleteAllWalletData, deleteDuplicateWalletData, computeWalletHash, clearCachedWallet } from '../../wallet'
+import { loadLibauthHdWallet, loadWallet, deleteMnemonic, getMnemonic, getMnemonicByHash, deleteAllWalletData, deleteDuplicateWalletData, clearCachedWallet } from '../../wallet'
 import { getVaultIndexByWalletHashAsync, addDeletedWalletHash } from 'src/utils/wallet-storage'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { privateKeyToCashAddress } from '../../wallet/walletconnect2/tx-sign-utils'
@@ -389,8 +388,6 @@ export async function syncCurrentWalletToVault(context) {
     { root: true }
   )
 }
-
-import { migrateGlobalToWalletSpecific } from 'src/utils/wallet-migration'
 
 /**
  * Switch wallet by wallet hash or index

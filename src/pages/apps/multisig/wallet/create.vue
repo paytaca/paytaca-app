@@ -194,12 +194,10 @@ import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import HeaderNav from 'components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { shortenString, MultisigWallet, getMasterFingerprint } from 'src/lib/multisig'
+import { MultisigWallet } from 'src/lib/multisig'
 import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 import LocalWalletsSelectionDialog from 'components/multisig/LocalWalletsSelectionDialog.vue'
 import { useTieredLimitGate } from 'src/composables/useTieredLimitGate'
-import { loadWallet } from 'src/wallet'
-import { binToHex } from 'bitauth-libauth-v3'
 import QrScanner from 'src/components/qr-scanner.vue'
 
 const $store = useStore()

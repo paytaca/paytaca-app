@@ -184,7 +184,7 @@
 <script>
 import HeaderNav from '../../components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { loadWallet, getMnemonic } from 'src/wallet'
+import { loadWallet } from 'src/wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
 import { buildReadOnlyCursorUpdate } from 'src/utils/readonly-wallet-cursors'
