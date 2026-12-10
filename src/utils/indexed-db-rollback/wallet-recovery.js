@@ -296,7 +296,7 @@ export function resetAssetsList(index) {
     }
 
     // this will autofill of earlier indices since indices might skip due to previously deleted wallets
-    for(var i = vault.length; i <= index; i++) {
+    for(let i = vault.length; i <= index; i++) {
         if (vault[i]) continue
         store.commit('assets/updateVault', { index: i, asset: emptyAssetsList() })
     }
@@ -531,7 +531,7 @@ async function recoverWallet(index, save=false, previousActiveWallet=null) {
     }
 
     const vault = store.getters['global/getVault'];
-    for (var i = vault.length; i <= index; i++) {
+    for (let i = vault.length; i <= index; i++) {
         if (vault[i]) continue
         const emptyWalletSnapshot = getEmptyWalletSnapshot()
         store.commit('global/updateWalletSnapshot', {

@@ -522,7 +522,7 @@ export default {
 
       try {
         // added iterator 'ctr' to cap index to 50
-        for (var i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastBCHIndex && ctr < 50; i++, ctr++) {
+        for (let i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastBCHIndex && ctr < 50; i++, ctr++) {
           await getWalletByNetwork(wallet, 'bch').getNewAddressSet(i)
           resubscriptionInfo.lastIndex = i
         }
@@ -552,7 +552,7 @@ export default {
 
       try {
         // added iterator 'ctr' to cap index to 50
-        for (var i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastSLPIndex && ctr < 50; i++, ctr++) {
+        for (let i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastSLPIndex && ctr < 50; i++, ctr++) {
           await wallet.SLP.getNewAddressSet(i)
           resubscriptionInfo.lastIndex = i
         }

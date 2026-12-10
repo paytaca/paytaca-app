@@ -1912,7 +1912,7 @@ export default {
       }
     },
     checkCauldronPoolsForFallback() {
-      for (var index = 0; index < this.inputExtras.length; index++) {
+      for (let index = 0; index < this.inputExtras.length; index++) {
         const status = this.getPoolTrackerStatus(index);
         if (!status) continue;
 

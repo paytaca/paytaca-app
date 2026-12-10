@@ -209,7 +209,7 @@ export default {
       const encryptedBytes = aesjs.utils.hex.toBytes(encryptedHex)
       const aesCtr = new aesjs.ModeOfOperation.ctr(key)
       const decryptedBytes = aesCtr.decrypt(encryptedBytes)
-      var decryptedText = aesjs.utils.utf8.fromBytes(decryptedBytes)
+      let decryptedText = aesjs.utils.utf8.fromBytes(decryptedBytes)
       return decryptedText
     },
     claimGift (giftCodeHash) {

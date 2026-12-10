@@ -143,7 +143,7 @@ export function updateAssetImageUrl (state, data) {
   }
   if (!Array.isArray(assets)) return
 
-  for (var i = 0; i < assets.length; i++) {
+  for (let i = 0; i < assets.length; i++) {
     if (assets[i] && assets[i].id === data.assetId) {
       if (assets[i].logo !== data.imageUrl) {
         assets[i].logo = data.imageUrl

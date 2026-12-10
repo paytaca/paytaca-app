@@ -110,7 +110,7 @@ function toggleRearrangedSeedphraseWord(word='', fromShuffledPhrase=true) {
 const matched = computed(() => {
   if (rearrangedSeedphrase.value.length !== seedPhrase.value.length) return false
 
-  for (var i = 0; i < seedPhrase.value.length; i++) {
+  for (let i = 0; i < seedPhrase.value.length; i++) {
     if (seedPhrase.value[i] !== rearrangedSeedphrase.value[i]) return false
   }
   return true

@@ -77,6 +77,7 @@ export default [
       'no-throw-literal': 'error',
       'array-callback-return': ['error', { allowImplicit: true }],
       'no-useless-catch': 'error',
+      'no-var': 'error',
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
@@ -123,6 +124,17 @@ export default [
     ],
     rules: {
       'vue/no-mutating-props': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/wallet/cauldron/transact.js',
+      'src/wallet/stablehedge/short-proposal.js',
+      'src/wallet/stablehedge/transaction.js',
+    ],
+    rules: {
+      'no-var': 'warn'
     }
   },
 
