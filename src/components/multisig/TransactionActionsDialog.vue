@@ -66,7 +66,7 @@ import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { useI18n } from 'vue-i18n'
 const { t: $t } = useI18n()
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef } = useDialogPluginComponent()
 const $emit = defineEmits ([
   'deleteTx',
   'exportPst',

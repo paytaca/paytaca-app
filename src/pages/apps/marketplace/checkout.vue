@@ -1258,10 +1258,6 @@ function fetchCheckout() {
   })
 }
 
-function saveCart() {
-  $store.dispatch('marketplace/saveCart', checkout.value.cart)
-}
-
 const updateBchPricePromise = ref()
 function updateBchPrice(opts={age: 60 * 1000, abortIfCompleted: true }) {
   if (!updateBchPricePromise.value) {

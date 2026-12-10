@@ -264,13 +264,6 @@ const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
 const initialized = ref(false)
-function resetPage() {
-  storefronts.value = []
-  storefrontsPagination.value = { count: 0, limit: 0, offset: 0 }
-  orders.value = []
-  ordersPagination.value = { count: 0, limit: 0, offset: 0 }
-  initialized.value = false
-}
 
 
 // add delay to get loadAppPromise from MarketplaceLayout to initialize

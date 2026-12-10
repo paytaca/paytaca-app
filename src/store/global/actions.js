@@ -17,7 +17,6 @@ import { backend as posBackend, authToken } from 'src/wallet/pos'
 import { toTokenAddress } from 'src/utils/crypto'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 
-const DEFAULT_BALANCE_MAX_AGE = 60 * 1000
 const watchtower = new Watchtower()
 
 // Cache Watchtower last-address-index lookups to avoid spamming the endpoint.

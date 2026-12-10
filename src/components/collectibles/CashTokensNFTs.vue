@@ -157,9 +157,6 @@ onMounted(() => {
   fetchNftGroups()
 })
 
-const viewType = ref('grid')
-const groupedView = computed(() => viewType.value === 'list')
-
 const fetchingNftGroups = ref(false)
 const nftGroups = ref([])
 

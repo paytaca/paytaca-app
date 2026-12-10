@@ -95,7 +95,7 @@
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { computed, ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import HeaderNav from 'components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
@@ -106,7 +106,6 @@ const $store = useStore()
 const $q = useQuasar()
 const { t: $t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const { multisigNetworkProvider, multisigCoordinationServer, resolveXprvOfXpub, resolveMnemonicOfXpub } = useMultisigHelpers()
 
 const loading = ref(false)

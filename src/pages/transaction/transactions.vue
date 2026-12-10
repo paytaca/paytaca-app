@@ -490,7 +490,6 @@ export default {
 		// Update selected asset from query parameter
 		await this.updateSelectedAssetFromQuery()
 		
-		const walletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
 
 		// register user
 		await updateOrCreateKeypair(false)

@@ -90,7 +90,6 @@ async function login() {
     })
 }
 
-const lastNonce = ref({ pubkey: '', nonce: '', expiresAt: 0 })
 async function loginProcess() {
   const authKeyResp = await getAuthKey({
     wif: loginInput.value, 

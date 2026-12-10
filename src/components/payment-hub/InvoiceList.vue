@@ -72,11 +72,10 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['clear-search'])
+defineEmits(['clear-search'])
 
 const $store = useStore()
 const $q = useQuasar()
-const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => $store.getters['global/isChipnet'])
 
 const { hub, initHub } = usePaymentHubCore()

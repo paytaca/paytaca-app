@@ -245,7 +245,7 @@ export default {
       const vm = this
       const shiftId = vm.shiftData.id
 
-      const response = await vm.$axios.post(
+      await vm.$axios.post(
         vm.baseUrl + '/ramp/expire',
         {
           shift_id: shiftId

@@ -879,7 +879,6 @@ async function saveConnectedApp (session) {
       // If not found in mapping, try to get address_path from Watchtower API and derive WIF
       if (!wif) {
         try {
-          const isChipnet = $store.getters['global/isChipnet']
           const wallet = $store.getters['global/getWallet']('bch')
           const walletHash = wallet?.walletHash
           const addressInfo = await fetchAddressInfoFromWatchtower(accountWCPrefixRemoved, walletHash)

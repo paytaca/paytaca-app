@@ -129,7 +129,7 @@ const updateKey = ref(0) // for force update purposes
 
 const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
 
 const innerVal = ref(props.modelValue)
 watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
@@ -150,7 +150,6 @@ watch(() => [props.cartItem], () => {
   originalQuantity.value = Number(props.cartItem?.quantity)
 })
 
-const quantityChanged = computed(() => quantity.value !== originalQuantity.value)
 
 const cartOptions = computed(() => {
   return props.cartItem?.properties?.schema || props.cartItem?.variant?.product?.cartOptions

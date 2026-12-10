@@ -130,12 +130,6 @@ function updateQrFrame() {
     }, 0)
     decoder.value.receivePart(part);
     testDecodingIndex.value = testDecodingIndex.value + 1
-    if (decoder.value.isComplete()) {
-      const ur = decoder.value.resultUR()
-      const originalData = Buffer.from(ur.cbor)
-      // console.log('DECODED DATA', binToBase64(originalData))
-      // console.log('decode cbor', cborDecode(ur.cbor))
-    }
   } catch (error) {
     console.error("Error generating QR frame:", error);
   }

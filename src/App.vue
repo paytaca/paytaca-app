@@ -208,13 +208,11 @@ export default {
       vm.pauseListener = await CapacitorApp.addListener('pause', () => {
         // Get current route and wallet state
         const currentRoute = vm.$router.currentRoute.value.path
-        const currentWalletIndex = vm.$store.getters['global/getWalletIndex']
         
         // SECURITY: Immediately show privacy overlay to prevent sensitive content in app preview
         // This overlay appears SYNCHRONOUSLY before OS takes the app switcher snapshot
         // The lock screen navigation happens after, but this overlay ensures the preview is protected
         const lockAppEnabled = vm.$store.getters['global/lockApp']
-        const currentUnlockState = vm.$store.getters['global/isUnlocked']
         
         // Wallet backup routes have their own authentication (PIN/biometric) separate from app lock
         // They should not be interrupted by app lock logic, as they handle their own security
@@ -266,7 +264,6 @@ export default {
       vm.resumeListener = await CapacitorApp.addListener('resume', () => {
         // Get current route and wallet state
         const currentRoute = vm.$router.currentRoute.value.path
-        const currentWalletIndex = vm.$store.getters['global/getWalletIndex']
         const lockAppEnabled = vm.$store.getters['global/lockApp']
         
         // Check unlock state using multiple methods to avoid race conditions

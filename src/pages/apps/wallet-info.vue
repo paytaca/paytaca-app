@@ -271,7 +271,6 @@ export default {
       try {
         const walletIndex = vm.$store.getters['global/getWalletIndex']
         const wallet = await loadWallet('BCH', walletIndex)
-        const isChipnet = vm.$store.getters['global/isChipnet']
         const bchWallet = getWalletByNetwork(wallet, 'bch')
         const walletHash = bchWallet.walletHash
 

@@ -172,7 +172,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useStore } from 'vuex'
-import { useQuasar, useDialogPluginComponent, openURL } from 'quasar'
+import { useDialogPluginComponent, openURL } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { PaymentHub } from 'src/wallet/payment-hub'
 import { loadWallet } from 'src/wallet'
@@ -202,7 +202,6 @@ defineEmits([
 
 const { dialogRef, onDialogHide } = useDialogPluginComponent()
 const $store = useStore()
-const $q = useQuasar()
 
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
@@ -313,11 +312,6 @@ function openExplorer(txid) {
 function openPaymentUrl(url) {
   if (url) openURL(url)
 }
-
-const isExpired = computed(() => {
-  if (!invoice.value?.expires) return false
-  return new Date(invoice.value.expires) < new Date()
-})
 </script>
 
 <style lang="scss" scoped>

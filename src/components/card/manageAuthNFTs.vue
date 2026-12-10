@@ -1138,13 +1138,6 @@ export default {
         return;
       }
       
-      const locationData = {
-        displayLocation: this.displayLocation,
-        timestamp: new Date().toISOString()
-      };
-      
-      const cardId = String(this.card.id);
-      
       // CardStorage.setCardProperty(cardId, 'merchantLocation', locationData);
       
       // Verify it was saved

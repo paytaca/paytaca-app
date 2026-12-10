@@ -178,7 +178,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { useQuasar, useFormChild } from 'quasar'
+import { useFormChild } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useStore } from 'vuex'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
@@ -200,12 +200,10 @@ const props = defineProps({
   unserializedSchemaData: Array,
 })
 
-const $q = useQuasar()
 const $store = useStore()
 const $t = useI18n().t
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
-const loading = ref(false)
 const showPreview = ref(false)
 const selectedFieldIndex = ref(-1)
 const currentTab = computed(() => {

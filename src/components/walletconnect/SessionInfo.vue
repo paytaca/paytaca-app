@@ -160,7 +160,6 @@ import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from "vue-router";
 import PeerInfo from './PeerInfo.vue'
-import { shortenAddressForDisplay } from '../../utils/address-utils'
 import { toTokenAddress } from 'src/utils/crypto';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { useStore } from 'vuex'
@@ -298,19 +297,6 @@ const rawAddress = computed(() => {
   return ''
 })
 
-const formattedCashAddress = computed(() => {
-  if (rawAddress.value) {
-    return shortenAddressForDisplay(rawAddress.value)
-  }
-  return ''
-})
-
-const formattedTokenAddress = computed(() => {
-  if (rawAddress.value) {
-    return shortenAddressForDisplay(toTokenAddress(rawAddress.value))
-  }
-  return ''
-})
 
 // Computed that depends on address dialog state
 const displayAddress = computed(() => {

@@ -137,7 +137,7 @@ const props = defineProps({
 const $store = useStore()
 const darkMode = computed(() => $store?.state?.darkmode?.darkmode)
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef } = useDialogPluginComponent()
 
 const innerVal = ref(props?.modelValue)
 watch(() => [props.modelValue], () => innerVal.value = props.modelValue)

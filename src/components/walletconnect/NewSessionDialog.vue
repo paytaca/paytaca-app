@@ -53,7 +53,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 const sessionURL = ref()
 
-const props = defineProps({
+defineProps({
   darkMode: Boolean,
 })
 

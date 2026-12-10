@@ -76,7 +76,7 @@ defineEmits([
   ...useDialogPluginComponent.emits
 ])
 
-const { dialogRef, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogCancel } = useDialogPluginComponent()
 
 const fee = computed(() => {
   return Big(props.pst?.getSatsFee() || 0).div(1e8).toString()

@@ -342,16 +342,6 @@ async function fetchAllHistories () {
   }
 }
 
-function extractCategoryFromAssetId (assetId) {
-  if (!assetId) return ''
-  if (assetId === 'bch' || assetId.startsWith('bch')) return ''
-  const parts = assetId.split('/')
-  if (parts.length === 2 && (parts[0] === 'ct' || parts[0] === 'slp')) {
-    return parts[1]
-  }
-  return ''
-}
-
 async function attachAssetToHistory (history) {
   const assetId = history._assetId
   if (!assetId) return

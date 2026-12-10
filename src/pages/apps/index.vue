@@ -1027,8 +1027,6 @@ export default {
     }
   },
   created () {
-    const currentTheme = this.$store.getters['global/theme']
-    const themedIconPath = ''
 
     try {
       if (this.$router.resolve({name: 'apps-sandbox'})) {

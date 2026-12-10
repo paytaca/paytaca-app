@@ -375,7 +375,7 @@ export default {
       if (state === 'focus') {
         vm.showSearch = true
 
-        const x = setTimeout(() => {
+        setTimeout(() => {
           vm.$refs.inputRef.focus()
         }, 200)
       } else {

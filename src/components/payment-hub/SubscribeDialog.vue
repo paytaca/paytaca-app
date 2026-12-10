@@ -158,7 +158,7 @@ const $store = useStore()
 const $q = useQuasar()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
-const { initHub, hub } = usePaymentHubCore()
+const { initHub } = usePaymentHubCore()
 const { getPeriodText, satsToBchDisplay, getTotalCostPerCycle, showBlocksInfo } = useSubscriptionUtils();
 const { formatAmount } = usePaymentHubUtils();
 
@@ -170,7 +170,6 @@ const isLoading = ref(false)
 const planDetails = ref(null)
 const showQrScanner = ref(false)
 const qrUploadRef = ref(null)
-const isChipnet = computed(() => $store.getters['global/isChipnet'])
 
 const subscriptionFormData = ref({})
 const subscriptionFormErrors = ref([])

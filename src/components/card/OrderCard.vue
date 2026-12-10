@@ -254,7 +254,7 @@ export default {
       this.done = false
       this.resetSteps()
 
-      const keyPair = await getOrCreateKeyPair()
+      await getOrCreateKeyPair()
 
       const address = `${this.address.street} ${this.address.city} ${this.address.state} ${this.address.zip} ${this.address.country}`.trim().replace(/\s+/g, ' ')
 
@@ -269,7 +269,7 @@ export default {
 
       await this.submitOrder(payload)
 
-      const decryptedAddress = await decryptAddressPayload(payload, privateKey)
+      await decryptAddressPayload(payload, privateKey)
       // for (const step of this.steps) {
       //   step.status = 'active'
       //   await this.delay(1500)

@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n';
 import { capitalize, computed, toValue } from "vue";
 
 
-import { Store } from "src/store";
 import { useStablehedgeDashboard } from "./dashboard";
 
 /**
@@ -17,7 +16,6 @@ import { useStablehedgeDashboard } from "./dashboard";
  * @param {RedemptionContractApiData | RedemptionContractApiRef} redemptionContractDataOrRef
  */
 export function useStablehedgeDashboardWithCharts(redemptionContractDataOrRef) {
-  const $store = Store
   const { t: $t } = useI18n()
 
   const dashboardComposables = useStablehedgeDashboard(redemptionContractDataOrRef)
@@ -25,7 +23,6 @@ export function useStablehedgeDashboardWithCharts(redemptionContractDataOrRef) {
     denomination,
     decimals,
 
-    redemptionContractMarketInfo,
     parsedTreasuryContractBalance,
 
     volumeSummaryData,

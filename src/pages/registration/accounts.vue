@@ -2242,7 +2242,6 @@ export default {
       // Create vault entry for restore flow using wallet data from createWallets()
       // This allows settings to be saved during step 3
       const wallet = new Wallet(this.mnemonic)
-      const walletHash = wallet.BCH.walletHash
       
       // Build wallet structure from newWalletSnapshot
       const walletStructure = {

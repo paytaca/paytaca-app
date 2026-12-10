@@ -167,7 +167,6 @@ export default defineComponent({
     watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
     watch(innerVal, () => $emit('update:modelValue', innerVal.value))
 
-    const isChipnet = computed(() => $store.getters['global/isChipnet'])
     const explorerLink = computed(() => {
       const txid = props.record?.txid
       return getExplorerLink(txid || '')

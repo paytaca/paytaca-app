@@ -83,7 +83,7 @@ function flushRoomTouch (dispatch, roomId) {
   }
 }
 
-function flushAllRoomTouches (dispatch) {
+function _flushAllRoomTouches (dispatch) {
   for (const roomId of Object.keys(_roomTouchPending)) {
     flushRoomTouch(dispatch, roomId)
   }
@@ -140,12 +140,6 @@ import { Store } from 'src/store'
 
 const isDev = process.env.NODE_ENV !== 'production'
 const debug = (...args) => { if (isDev) console.log('[Nostr]', ...args) }
-
-function fetchMemberDisplayNames (dispatch, memberPubKeys) {
-  for (const pk of memberPubKeys) {
-    dispatch('fetchPublishedDisplayName', { pubKeyHex: pk }).catch(() => {})
-  }
-}
 
 // Per-recipient cache of kind:10050 relay-preference fetches. Each send was
 // previously issuing a `pool.querySync` per recipient before publishing the
@@ -1427,7 +1421,7 @@ export async function setShowActiveStatus ({ commit, dispatch, getters, rootGett
 
     const isChipnet = rootGetters['global/isChipnet']
     const baseUrl = isChipnet ? 'https://chipnet.watchtower.cash' : 'https://watchtower.cash'
-    const authHeaders = await getAuthHeaders()
+    await getAuthHeaders()
 
     async function doPost () {
       const headers = await getAuthHeaders()

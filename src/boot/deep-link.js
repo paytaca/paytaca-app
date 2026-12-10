@@ -73,7 +73,7 @@ export default boot(({ router, /* store */ }) => {
     } else if (['ethereum:', 'paytaca:'].indexOf(url.protocol) >= 0) {
       const query = { assetId: 'bch', paymentUrl: String(url) }
       try {
-        const parsedPaymentUri = parsePaymentUri(
+        parsePaymentUri(
           String(url),
           { chain: url.protocol === 'ethereum:' ? 'smart' : 'main' },
         )

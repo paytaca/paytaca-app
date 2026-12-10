@@ -403,7 +403,7 @@ defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
 
 const store = useStore()
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
@@ -473,7 +473,6 @@ function onSliderSwipe() {
   setTimeout(() => onDialogOK(), 150)
 }
 
-const expandContractValues = ref(false)
 const contractValues = computed(() => {
   const data = {
     priceValue: 0,

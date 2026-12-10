@@ -2636,7 +2636,7 @@ export default {
 
       // This function actually modifies the passed parameters: recipients, inputExtras
       // And returns it
-      const { recipients, inputExtras, tradeResults, tradeErrors } = prepareSendWithCauldron(
+      const { tradeResults, tradeErrors } = prepareSendWithCauldron(
         this.asset,
         this.recipients,
         this.inputExtras,

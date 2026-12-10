@@ -326,10 +326,6 @@ export default {
     		// Navigate to WizardConnect app page
     		this.$router.push({ name: 'app-wizard-connect' })
     	} else if (type === 'exchange') {
-    		const params = {
-    			order: transactionID,
-    			redirect: true
-    		}
     		this.$router.push({ name: 'exchange', query: { order_id: transactionID, source: 'home' } })
     	} else if (type === 'marketplace') {
     		this.$router.push({ name: 'app-marketplace-order', params: { orderId: transactionID } })

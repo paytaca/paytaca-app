@@ -105,7 +105,6 @@ export default {
     const isPlus = computed(() => store.getters['subscription/isPlusSubscriber'])
     const liftTokenBalance = computed(() => store.getters['subscription/getLiftTokenBalance'])
     const minLiftTokens = computed(() => store.getters['subscription/getMinLiftTokens'])
-    const currentWalletIndex = computed(() => store.getters['global/getWalletIndex'])
     const currentWalletHash = computed(() => {
       try {
         const wallet = store.getters['global/getWallet']('bch')

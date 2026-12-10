@@ -594,7 +594,7 @@ export default {
         return
       }
       try {
-        const result = await card.mutateGlobalAuthToken(mutation)
+        await card.mutateGlobalAuthToken(mutation)
       } catch(error) {
       }
     },
@@ -610,7 +610,7 @@ export default {
      */
     async mutateMerchantAuthToken(card, mutation) {
       try {
-        const result = await card.mutateMerchantAuthToken(mutation)
+        await card.mutateMerchantAuthToken(mutation)
       } catch(error) {
       }
     },
@@ -628,7 +628,7 @@ export default {
           pubkey: merchant.pubkey
         }
       }
-      const { mintResult, issueResult } = await card.issueMerchantAuthToken(mintParams)
+      await card.issueMerchantAuthToken(mintParams)
     },
   },
 

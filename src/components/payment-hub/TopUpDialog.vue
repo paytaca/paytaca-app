@@ -102,7 +102,7 @@ const props = defineProps({
 
 defineEmits([...useDialogPluginComponent.emits])
 
-const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
+const { dialogRef, onDialogHide } = useDialogPluginComponent()
 const $store = useStore()
 const $router = useRouter()
 const { t: $t } = useI18n()
@@ -245,27 +245,4 @@ async function sendTopup() {
   }
 }
 
-
-function onConfirm() {
-  const bchAmount = totalBchFormatted.value
-  const contractAddress = props.subscription.contract_address || ''
-
-  // Embed amount as BIP21 URI parameter so the send page's onScannerDecode parses it
-  const addressWithAmount = bchAmount && parseFloat(bchAmount) > 0
-    ? `${contractAddress}?amount=${bchAmount}`
-    : contractAddress
-
-  const route = $router.resolve({
-    path: '/apps/payment-hub-subscriptions/',
-    query: { subId: props.subscription?.id }
-  })
-  const query = {
-    address: addressWithAmount,
-    assetId: 'bch',
-    backPath: route.fullPath,
-  }
-
-  onDialogOK()
-  $router.push({ name: 'transaction-send', query })
-}
 </script>

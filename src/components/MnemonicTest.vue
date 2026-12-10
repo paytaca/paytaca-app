@@ -47,16 +47,13 @@
 </template>
 <script setup>
 import { computed, ref, onMounted, watch } from 'vue'
-import { useStore } from 'vuex'
 
-const $store = useStore()
 const $emit = defineEmits(['matched'])
 const props = defineProps({
   mnemonic: String,
 })
 
 const seedPhrase = computed(() => props.mnemonic.trim().split(' '))
-const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
 let shuffledSeedphrase = ref([])
 let rearrangedSeedphrase = ref([])

@@ -41,22 +41,17 @@ Instead of exporting the multisig wallet as a file for manual sharing, you can u
   </q-dialog>
 </template>
 <script setup>
-import { useStore } from 'vuex'
 import { ref, computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 // import { useStore } from 'vuex'
-import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 
 const props = defineProps({
   multisigWallet: Object,
   darkMode: Boolean
 })
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
-const { localWallets } = useMultisigHelpers()
-const selectedWallet = ref()
-const $store = useStore()
+const { dialogRef, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 const selectedSignerEntityIndex = ref()
 const signerEntityIndicesWithXprv = computed(() => {
   return Object.keys(props.multisigWallet?.signers || {}).filter((signerEntityIndex) => {

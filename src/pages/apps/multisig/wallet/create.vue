@@ -213,7 +213,6 @@ const {
 const { ensureCanPerformAction } = useTieredLimitGate()
 const mOptions = ref()
 const nOptions = ref()
-const wallet = ref()
 const step = ref(1)
 
 const name = ref('')

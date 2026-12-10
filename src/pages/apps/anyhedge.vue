@@ -366,9 +366,9 @@ import { getMnemonic, Wallet } from '../../wallet'
 import { anyhedgeBackend, connectWebsocketUpdates, generalProtocolLPBackend } from '../../wallet/anyhedge/backend'
 import { formatUnits, ellipsisText, parseHedgePositionData, parseHedgePositionOffer, formatPositionOfferStatus, resolvePositionOfferColor } from '../../wallet/anyhedge/formatters'
 import { isNewContractCreationDisabled, NEW_CONTRACT_CUTOFF_TIMESTAMP } from '../../wallet/anyhedge/retirement'
-import { ref, computed, markRaw, onMounted, inject, onUnmounted, watch } from 'vue'
+import { ref, computed, markRaw, onMounted, onUnmounted, watch } from 'vue'
 import { useStore } from 'vuex'
-import { useQuasar, scroll } from 'quasar'
+import { useQuasar } from 'quasar'
 import HeaderNav from '../../components/header-nav'
 import LimitOffsetPagination from 'src/components/LimitOffsetPagination.vue'
 import CreateHedgeForm from 'src/components/anyhedge/CreateHedgeForm.vue'
@@ -381,17 +381,13 @@ import { getAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { useI18n } from 'vue-i18n'
 
-const { getScrollTarget, setVerticalScrollPosition } = scroll
-
 // misc
 const DEFAULT_PAGE_SIZE = 10
-const $copyText = inject('$copyText')
 const $q = useQuasar()
 const $t = useI18n().t
 const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const denomination = computed(() => $store.getters['global/denomination'])
-const theme = computed(() => $store.getters['global/theme'])
 const selectedAccountType = ref('short')
 
 const creationCutoffReached = ref(isNewContractCreationDisabled())
@@ -984,10 +980,6 @@ onMounted(() => scheduleCreationCutoffCheck())
 onUnmounted(() => clearTimeout(creationCutoffTimeout))
 const longAccount = ref({ wallet_hash: '' })
 const fetchingLongAccount = ref(false)
-const showAddLiquidityForm = ref(false)
-function updateLongAccount(updatedLongAccount) {
-  longAccount.value = updatedLongAccount
-}
 
 function fetchLongAccounts() {
   const walletHash = wallet.value.BCH.getWalletHash()

@@ -136,7 +136,6 @@ const $emit = defineEmits([
   'openNft',
 ])
 const isDarkMode = computed(() => $store.getters['darkmode/getStatus'])
-const theme = computed(() => $store.getters['global/theme'])
 
 const isChipnet = computed(() => $store.getters['global/isChipnet'])
 const nftDivRef = ref(null)
