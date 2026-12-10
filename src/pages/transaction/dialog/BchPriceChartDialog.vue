@@ -7,7 +7,7 @@
     transition-hide="fade"
     @hide="onDialogHide"
   >
-    <div class="bch-price-chart-backdrop" aria-hidden="true" />
+    <span class="bch-price-chart-backdrop" aria-hidden="true" />
     <q-card
       ref="chartCard"
       class="bch-price-chart-dialog br-15 pt-card text-bow"
@@ -603,14 +603,14 @@ export default {
 
 <style lang="scss" scoped>
 .bch-price-chart-backdrop {
+  display: block;
   position: fixed;
   inset: 0;
   z-index: 0;
   width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
+  height: 100%;
   border-radius: 0;
+  pointer-events: all;
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);

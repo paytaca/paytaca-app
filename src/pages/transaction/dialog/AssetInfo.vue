@@ -1,6 +1,6 @@
 <template>
   <q-dialog ref="dialog" @hide="onDialogHide" persistent seamless class="no-click-outside">
-    <div class="asset-info-backdrop" aria-hidden="true" />
+    <span class="asset-info-backdrop" aria-hidden="true" />
     <q-card
       class="q-dialog-plugin br-15 pt-card text-bow"
       style="padding: 5px 0;"
@@ -761,14 +761,14 @@ export default {
 
 <style lang="scss" scoped>
 .asset-info-backdrop {
+  display: block;
   position: fixed;
   inset: 0;
   z-index: 0;
   width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
+  height: 100%;
   border-radius: 0;
+  pointer-events: all;
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);

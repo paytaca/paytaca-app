@@ -6,7 +6,7 @@
     transition-show="fade"
     transition-hide="fade"
   >
-    <div
+    <span
       class="cash-in-methods-backdrop"
       aria-hidden="true"
       @click="hide"
@@ -103,17 +103,22 @@ export default {
 
 <style lang="scss" scoped>
 .cash-in-methods-backdrop {
+  display: block;
   position: fixed;
   inset: 0;
   z-index: 0;
   width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
+  height: 100%;
   border-radius: 0;
+  pointer-events: all;
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+}
+
+body.q-ios-padding .q-dialog__inner--top > .cash-in-methods-dialog,
+body.q-safe-area-padding .q-dialog__inner--top > .cash-in-methods-dialog {
+  padding-top: 0 !important;
 }
 
 .cash-in-methods-dialog {
@@ -123,7 +128,7 @@ export default {
   max-width: 400px;
   margin-left: auto;
   margin-right: auto;
-  margin-top: calc(max(env(safe-area-inset-top, 0px), var(--pt-android-statusbar, 0px)) + 48px);
+  margin-top: calc(max(env(safe-area-inset-top, 0px), var(--q-safe-area-top, 0px), var(--safe-area-inset-top, 0px), var(--pt-android-statusbar, 0px)) + 48px);
   margin-bottom: 24px;
 
   @media (max-width: 600px) {
