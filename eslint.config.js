@@ -46,6 +46,10 @@ export default [
   ...pluginVue.configs[ 'flat/essential' ],
 
   {
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error'
+    },
+
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -149,6 +153,13 @@ export default [
     ],
     rules: {
       'prefer-const': ['warn', { destructuring: 'all' }]
+    }
+  },
+
+  {
+    files: [ 'src/components/stablehedge/StablehedgeHistory.vue' ],
+    linterOptions: {
+      reportUnusedDisableDirectives: 'warn'
     }
   },
 

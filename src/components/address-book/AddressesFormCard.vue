@@ -136,7 +136,6 @@ export default {
     },
     checkAddressFormat (address) {
       try {
-        // eslint-disable-next-line no-new
         new Address(address)
         return true
       } catch (e) { // NOSONAR - invalid inputs may throw; this is treated as validation failure

@@ -49,13 +49,11 @@ import { Pst } from 'src/lib/multisig'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 const { t: $t } = useI18n()
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   darkMode: Boolean,
   pst: Pst
 })
 
-// eslint-disable-next-line no-undef
 defineEmits([
   ...useDialogPluginComponent.emits
 ])

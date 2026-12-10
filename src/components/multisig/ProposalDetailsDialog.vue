@@ -64,14 +64,12 @@ import Big from 'big.js'
 
 const { t: $t } = useI18n()
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   darkMode: Boolean,
   pst: Pst,
   networkProvider: Object
 })
 
-// eslint-disable-next-line no-undef
 defineEmits([
   ...useDialogPluginComponent.emits
 ])

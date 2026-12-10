@@ -178,7 +178,6 @@ export default {
         document.body.style.setProperty('--pt-android-statusbar', overlaysStatusBar ? `${fallbackPx}px` : '0px')
       } catch (e) {
         // Never block app startup for this.
-        // eslint-disable-next-line no-console
         console.warn('[App] Failed to set android status bar inset:', e)
       }
     },
@@ -230,7 +229,7 @@ export default {
             overlay.style.visibility = 'visible'
             overlay.style.opacity = '1'
             // Force immediate reflow/repaint to ensure overlay is rendered before OS captures snapshot
-            overlay.offsetHeight // eslint-disable-line no-unused-expressions
+            overlay.offsetHeight
           } else {
             console.warn('[App] Privacy overlay element not found in DOM')
           }

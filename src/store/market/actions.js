@@ -9,12 +9,10 @@ async function withRetries (fn, { retries = 3, initialDelayMs = 500 } = {}) {
   let delay = initialDelayMs
   while (attempt < retries) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       return await fn()
     } catch (e) {
       attempt += 1
       if (attempt >= retries) throw e
-      // eslint-disable-next-line no-await-in-loop
       await sleep(delay)
       delay *= 2
     }

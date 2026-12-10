@@ -898,7 +898,6 @@ async function saveConnectedApp (session) {
       if (!wif) {
         await ensureWalletAddressesLoaded()
         const addressWithIndex = walletAddresses.value.find((walletAddress) => {
-          // eslint-disable-next-line eqeqeq
           return walletAddress.address == accountWCPrefixRemoved
         })
         if (addressWithIndex && typeof addressWithIndex.address_index === 'number') {

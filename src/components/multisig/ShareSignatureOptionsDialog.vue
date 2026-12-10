@@ -47,7 +47,6 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 const { t: $t } = useI18n()
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   darkMode: Boolean,
   pst: Pst,
@@ -57,7 +56,6 @@ const props = defineProps({
   }
 })
 
-// eslint-disable-next-line no-undef
 defineEmits([
   ...useDialogPluginComponent.emits
 ])
