@@ -5,7 +5,7 @@
   >
     <q-list :dark="dark" dense separator>
       <q-virtual-scroll :items="filteredPhoneCodeOpts">
-        <template v-slot="{ item: phoneCode, index }">
+        <template v-slot="{ item: phoneCode }">
           <q-item
             clickable
             v-ripple

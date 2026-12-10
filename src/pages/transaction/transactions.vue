@@ -286,13 +286,12 @@
 </template>
 <script>
 import { markRaw } from 'vue'
-import { loadWallet } from 'src/wallet'
 import { cachedLoadWallet } from '../../wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
-import { registerMemoUser, authMemo } from 'src/utils/transaction-memos'
+import { authMemo } from 'src/utils/transaction-memos'
 import { updateOrCreateKeypair } from 'src/exchange/chat/index'
 import { hexToRef, normalizeRefToHex, refToHex } from 'src/utils/reference-id-utils'
 
@@ -484,7 +483,6 @@ export default {
 		TransactionList,
 		StablehedgeHistory,
 		TransactionTimestampSettings,
-		AssetListDialog,
 		AssetInfo,
 		// assetList
 	},
@@ -492,7 +490,6 @@ export default {
 		// Update selected asset from query parameter
 		await this.updateSelectedAssetFromQuery()
 		
-		const walletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
 
 		// register user
 		await updateOrCreateKeypair(false)

@@ -139,7 +139,7 @@ import { getAssetDenomination } from 'src/utils/denomination-utils';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils';
 import { getExplorerLink } from 'src/utils/send-page-utils';
 import { parseStablehedgeHistory } from 'src/wallet/stablehedge/history-utils';
-import { copyToClipboard, useDialogPluginComponent, useQuasar } from 'quasar'
+import { useDialogPluginComponent, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n';
 import { useStore } from 'vuex';
 import { computed, defineComponent, ref, watch, inject } from 'vue'
@@ -167,7 +167,6 @@ export default defineComponent({
     watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
     watch(innerVal, () => $emit('update:modelValue', innerVal.value))
 
-    const isChipnet = computed(() => $store.getters['global/isChipnet'])
     const explorerLink = computed(() => {
       const txid = props.record?.txid
       return getExplorerLink(txid || '')

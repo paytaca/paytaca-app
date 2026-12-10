@@ -10,7 +10,6 @@
 import NoticeBoardDialog from 'src/components/ramp/fiat/dialogs/NoticeBoardDialog.vue'
 import FooterMenu from 'src/components/ramp/fiat/footerMenu.vue'
 import RampLogin from 'src/components/ramp/fiat/RampLogin.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import { bus } from 'src/wallet/event-bus.js'
 import { backend, getBackendWsUrl } from 'src/exchange/backend'
 import { webSocketManager } from 'src/exchange/websocket/manager'
@@ -46,7 +45,6 @@ export default {
   components: {
     FooterMenu,
     RampLogin,
-    ProgressLoader,
     NoticeBoardDialog
   },
   props: {

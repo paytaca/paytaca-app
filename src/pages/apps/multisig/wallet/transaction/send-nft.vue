@@ -397,12 +397,6 @@ const createProposal = async () => {
       targetNftUtxo: watchtowerUtxoToCommonUtxo(selectedNft.value.value)
     }))
     
-    const options = {
-      store: $store,
-      provider: multisigNetworkProvider,
-      coordinationServer: multisigCoordinationServer
-    }
-    
     const proposal = await wallet.value.createProposal({
       creator: creator,
       origin: 'paytaca-wallet',

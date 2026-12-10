@@ -536,8 +536,7 @@ import {
   convertToBCH,
   customNumberFormatting,
   formatWithLocale,
-  getDenomDecimals,
-  getLocaleSeparators
+  getDenomDecimals
 } from 'src/utils/denomination-utils'
 import {
   parseKey,
@@ -591,8 +590,6 @@ export default {
     QrScanner,
     SendPageForm,
     QRUploader,
-    PointsReceivedDialog,
-    LoadingWalletDialog,
     Pin,
     BiometricWarningAttempt,
     SendSuccessPage,
@@ -2639,7 +2636,7 @@ export default {
 
       // This function actually modifies the passed parameters: recipients, inputExtras
       // And returns it
-      const { recipients, inputExtras, tradeResults, tradeErrors } = prepareSendWithCauldron(
+      const { tradeResults, tradeErrors } = prepareSendWithCauldron(
         this.asset,
         this.recipients,
         this.inputExtras,

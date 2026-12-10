@@ -122,7 +122,6 @@
   </q-card-section>
 </template>
 <script setup>
-import { useQuasar } from 'quasar';
 import { formatUnits, formatDate, ellipsisText, parseSettlementMetadata } from 'src/wallet/anyhedge/formatters';
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useStore } from 'vuex';

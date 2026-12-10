@@ -194,14 +194,13 @@ const props = defineProps({
   },
 })
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide } = useDialogPluginComponent()
 const innerVal = ref(props.modelValue)
 watch(innerVal, () => $emit('update:modelValue', innerVal.value))
 watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
 
 const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
-const denomination = computed(() => $store.getters['global/denomination'])
 const $q = useQuasar()
 
 const $copyText = inject('$copyText')

@@ -86,13 +86,13 @@
               :options="deliveryOptions"
               @update:modelValue="() => findRider({ displayDialog: true })"
             >
-              <template v-slot:store_pickup="ctx">
+              <template v-slot:store_pickup>
                 <div>
                   <q-icon name="storefront" size="md"/>
                   <div class="text-caption">Store pickup</div>
                 </div>
               </template>
-              <template v-slot:local_delivery="ctx">
+              <template v-slot:local_delivery>
                 <div>
                   <q-icon name="delivery_dining" size="md"/>
                   <div class="text-caption">Local Delivery</div>
@@ -808,7 +808,7 @@
 import { backend } from 'src/marketplace/backend'
 import { Checkout, Rider, Payment, Location } from 'src/marketplace/objects'
 import { TransactionListener, asyncSleep } from 'src/wallet/transaction-listener'
-import { errorParser, formatTimestampToText, getISOWithTimezone, round } from 'src/marketplace/utils'
+import { errorParser, formatTimestampToText, round } from 'src/marketplace/utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { Wallet, loadWallet } from 'src/wallet'
 import { Device } from '@capacitor/device';
@@ -1256,10 +1256,6 @@ function fetchCheckout() {
   }).finally(() => {
     fetchingCheckout.value = false
   })
-}
-
-function saveCart() {
-  $store.dispatch('marketplace/saveCart', checkout.value.cart)
 }
 
 const updateBchPricePromise = ref()

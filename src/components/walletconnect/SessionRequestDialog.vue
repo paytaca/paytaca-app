@@ -66,7 +66,7 @@
   import SessionInfo from './SessionInfo.vue'
   import JSONRenderer from '../JSONRenderer.vue';
   
-  const props = defineProps({
+  defineProps({
     sessionRequest: Object,
     addressDisplayFormat: String,
     addressDisplayFormatter: {

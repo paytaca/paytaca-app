@@ -184,7 +184,7 @@
 <script>
 import HeaderNav from '../../components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { loadWallet, getMnemonic } from 'src/wallet'
+import { loadWallet } from 'src/wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
 import { buildReadOnlyCursorUpdate } from 'src/utils/readonly-wallet-cursors'
@@ -271,7 +271,6 @@ export default {
       try {
         const walletIndex = vm.$store.getters['global/getWalletIndex']
         const wallet = await loadWallet('BCH', walletIndex)
-        const isChipnet = vm.$store.getters['global/isChipnet']
         const bchWallet = getWalletByNetwork(wallet, 'bch')
         const walletHash = bchWallet.walletHash
 

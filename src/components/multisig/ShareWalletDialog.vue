@@ -28,7 +28,6 @@
   </q-dialog>
 </template>
 <script setup>
-import { ref } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
@@ -37,8 +36,7 @@ defineProps({
   darkMode: Boolean
 })
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
-const selectedWallet = ref()
+const { dialogRef, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 
 </script>
 

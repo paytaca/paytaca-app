@@ -736,7 +736,6 @@ import { getAllAssets } from 'src/store/assets/getters'
 import initialAssetState from 'src/store/assets/state'
 import { encryptWalletName } from 'src/marketplace/chat/encryption'
 
-import ProgressLoader from '../../components/ProgressLoader'
 import pinDialog from '../../components/pin'
 import securityOptionDialog from '../../components/authOption'
 import LanguageSelector from '../../components/settings/LanguageSelector'
@@ -744,12 +743,9 @@ import CountrySelector from '../../components/settings/CountrySelector'
 import CurrencySelector from '../../components/settings/CurrencySelector'
 import ThemeSelectorPreview from 'src/components/registration/ThemeSelectorPreview'
 import ShardsProcess from 'src/components/registration/ShardsProcess'
-import AuthenticationChooser from 'src/components/registration/AuthenticationChooser'
 import ShardsImport from 'src/components/registration/ShardsImport'
 import MnemonicProcessContainer from 'src/components/registration/MnemonicProcessContainer'
 import SeedPhraseContainer from 'src/components/SeedPhraseContainer'
-import Onboarding from 'src/components/registration/Onboarding.vue'
-import Login from 'src/components/registration/Login.vue'
 import { ensureCanPerformActionWithDeps } from 'src/composables/useTieredLimitGate'
 import { isWalletNameTaken, nextReadOnlyWalletName } from 'src/lib/readonly-wallet'
 import RewardsStep from 'src/components/registration/RewardsStep.vue'
@@ -793,7 +789,6 @@ export default {
     }
   },
   components: {
-    ProgressLoader,
     pinDialog,
     securityOptionDialog,
     LanguageSelector,
@@ -801,12 +796,9 @@ export default {
     CurrencySelector,
     ThemeSelectorPreview,
     ShardsProcess,
-    AuthenticationChooser,
     ShardsImport,
     MnemonicProcessContainer,
     SeedPhraseContainer,
-    Onboarding,
-    Login,
     RewardsStep
   },
   data () {
@@ -2250,7 +2242,6 @@ export default {
       // Create vault entry for restore flow using wallet data from createWallets()
       // This allows settings to be saved during step 3
       const wallet = new Wallet(this.mnemonic)
-      const walletHash = wallet.BCH.walletHash
       
       // Build wallet structure from newWalletSnapshot
       const walletStructure = {

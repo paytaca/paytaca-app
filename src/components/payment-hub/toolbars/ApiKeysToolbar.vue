@@ -82,7 +82,7 @@ const $emit = defineEmits([
   'create',
   'set-ordering'
 ])
-const props = defineProps({
+defineProps({
   debounceSearch: { type: Number, required: false },
 })
 

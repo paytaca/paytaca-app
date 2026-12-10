@@ -1,11 +1,7 @@
 import { boot } from 'quasar/wrappers'
 import { initWeb3Wallet, isWalletConnectInitialized } from '../wallet/walletconnect2'
-import { Store } from 'src/store'
 
 export default boot(async (obj) => {
-  const { app } = obj
-  const store = Store
-
   // Initialize WalletConnect v2 at app startup. The relay connection is
   // intentionally global so the socket stays warm, but the `session_request`
   // handler that refreshes the Pending section is scoped to the home page

@@ -87,13 +87,6 @@ const OAUTH_ADDRESS_PATH = "7/0" // Custom branch for Payment Hub identity
 const BCH_DERIVATION_PATH = "m/44'/145'/0'" // Standard BCH derivation path
 
 /**
- * Get the current wallet hash from the store.
- */
-function getWalletHash() {
-  return Store.getters['global/getWallet']('bch')?.walletHash
-}
-
-/**
  * Extract domain from baseURL for OAuth message signing.
  */
 function getOAuthDomain() {

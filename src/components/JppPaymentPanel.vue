@@ -283,11 +283,6 @@ function formatRecipientFiatAmount(amount) {
   return parseFiatCurrency(fiatAmount, String(currentSendPageCurrency.value()).toUpperCase())
 }
 
-const isNFT = computed(() => {
-  return props.jpp?.nfts?.length > 0 || 
-         props.jpp?.parsed?.outputs?.some(output => output?.token?.nft)
-})
-
 const isExpired = computed(() => {
   if (!props.jpp) return false
   // Check if JPP has expired getter

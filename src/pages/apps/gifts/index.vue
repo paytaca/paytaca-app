@@ -656,22 +656,17 @@ export default {
             }
             
             // Append new gifts (don't overwrite existing ones)
-            const beforeCount = Object.keys(this.fetchedGifts).length
-            const existingHashes = new Set(Object.keys(this.fetchedGifts))
-            let addedCount = 0
             const skippedHashes = []
             const newHashes = []
             
           transformedGifts.forEach(gift => {
               if (!this.fetchedGifts[gift.hash]) {
                 this.fetchedGifts[gift.hash] = gift
-                addedCount++
                 newHashes.push(gift.hash.substring(0, 8))
               } else {
                 skippedHashes.push(gift.hash.substring(0, 8))
               }
             })
-            const afterCount = Object.keys(this.fetchedGifts).length
           } else {
             // Replace gifts - clear first if not appending
             this.fetchedGifts = {}

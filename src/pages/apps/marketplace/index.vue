@@ -253,7 +253,6 @@ import { bus } from 'src/wallet/event-bus'
 import { useQuasar } from 'quasar'
 import { useStore } from 'vuex'
 import { computed, ref, onMounted, watch, nextTick, onActivated, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
 import HeaderNav from 'src/components/header-nav.vue'
 import SessionLocationWidget from 'src/components/marketplace/SessionLocationWidget.vue'
 import MarketplaceHeaderMenu from 'src/components/marketplace/MarketplaceHeaderMenu.vue'
@@ -265,13 +264,6 @@ const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
 const initialized = ref(false)
-function resetPage() {
-  storefronts.value = []
-  storefrontsPagination.value = { count: 0, limit: 0, offset: 0 }
-  orders.value = []
-  ordersPagination.value = { count: 0, limit: 0, offset: 0 }
-  initialized.value = false
-}
 
 
 // add delay to get loadAppPromise from MarketplaceLayout to initialize

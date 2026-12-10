@@ -86,8 +86,7 @@
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useQuasar } from 'quasar'
+import { useRoute } from 'vue-router'
 import HeaderNav from 'components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
@@ -96,15 +95,10 @@ import {
 } from 'src/lib/multisig'
 import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 import CopyButton from 'components/CopyButton.vue'
-import WalletReceiveDialog from 'components/multisig/WalletReceiveDialog.vue'
-import { CashAddressNetworkPrefix } from 'bitauth-libauth-v3'
-import { WatchtowerNetwork, WatchtowerNetworkProvider } from 'src/lib/multisig/network'
 
 const $store = useStore()
-const $q = useQuasar()
 const { t: $t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const { 
   cashAddressNetworkPrefix,
   multisigNetworkProvider,
@@ -132,18 +126,6 @@ const wallet = computed(() => {
   return null
 })
 
-
-const showWalletReceiveDialog = () => {
-  const addressPrefix = $store.getters['global/isChipnet'] ? CashAddressNetworkPrefix.testnet : CashAddressNetworkPrefix.mainnet
-  $q.dialog({
-    component: WalletReceiveDialog,
-    componentProps: {
-      darkMode: darkMode.value,
-      multisigWallet: wallet.value,
-      cashAddressNetworkPrefix: addressPrefix
-    }
-  })
-}
 
 const loadAddresses = () => {
     console.log(wallet.value)

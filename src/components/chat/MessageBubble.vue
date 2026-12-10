@@ -259,10 +259,6 @@ import {
   saveThumbnailToDB,
 } from 'src/utils/chat-cache'
 
-function bytesToHex(bytes) {
-  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
 export default {
   name: 'MessageBubble',
   components: { PdfViewerDialog },

@@ -43,7 +43,6 @@ import QrScanner from 'src/components/qr-scanner.vue'
 import { computed, ref, onMounted, watch } from 'vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils';
 import { useStore } from 'vuex';
-import { useI18n } from 'vue-i18n';
 
 export default {
     name: 'EncryptionPubkeyScanner',
@@ -63,7 +62,6 @@ export default {
         const showQrScanner = ref(false)
         const isScanning = ref(false)
         const $store = useStore()
-        const { t: $t } = useI18n()
 
         const paddedPosId = computed(() => {
             return String(props.posId).padStart(6, '0')

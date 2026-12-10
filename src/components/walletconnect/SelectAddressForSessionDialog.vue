@@ -152,7 +152,6 @@ import { useStore } from 'vuex'
 import { shortenAddressForDisplay } from 'src/utils/address-utils'
 import { convertCashAddress } from 'src/wallet/chipnet'
 import { useI18n } from 'vue-i18n'
-import PeerInfo from './PeerInfo.vue'
 
 const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 const $store = useStore()

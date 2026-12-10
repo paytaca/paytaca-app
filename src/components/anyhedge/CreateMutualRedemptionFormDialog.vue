@@ -181,7 +181,7 @@ defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide } = useDialogPluginComponent()
 
 const DUST = computed(() => 546 / 10 ** 8)
 // misc
@@ -485,12 +485,5 @@ async function createMutualRedemption() {
       loading.value = false
       loadingMsg.value = ''
     })
-}
-
-async function generateMutualRefund() {
-  const privkey = await getPrivateKey(props?.contract, props?.viewAs, props?.wallet)
-  if (!privkey) throw new Error('Unable to find resolve private key for contract')
-  signMutualRefund(props?.contract, privkey).then(console.log).catch(console.error)
-  signMutualEarlyMaturation(props?.contract, privkey, 11400).then(console.log).catch(console.error)
 }
 </script>

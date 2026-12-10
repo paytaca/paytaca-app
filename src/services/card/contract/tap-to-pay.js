@@ -1,7 +1,7 @@
 
 import { cardLogger } from 'src/utils/debug-logger.js'
 import { SignatureTemplate, Contract, TransactionBuilder, Network, ElectrumNetworkProvider } from 'cashscript';
-import { DUST_LIMIT, P2PKH_DUST, TX_FEE } from '../constants.js';
+import { DUST_LIMIT, P2PKH_DUST } from '../constants.js';
 import { binToHex } from '@bitauth/libauth';
 import { pubkeyToPkHash } from '../utils.js';
 import { decodeCommitment, encodeCommitment, encodeMerchantHash } from '../auth-nft.js';
@@ -17,10 +17,8 @@ import Watchtower from 'watchtower-cash-js'
 const watchtower = new Watchtower()
 
 import { 
-    encodeOwnershipCommitment, 
     decodeOwnershipCommitment,
-    encodeLinkingCommitment,
-    decodeLinkingCommitment
+    encodeLinkingCommitment
 } from '../utils.js';
 
 // /**
@@ -487,7 +485,6 @@ export class TapToPayV1 extends TapToPay {
             throw new Error('Owner public key hash does not match the contract\'s owner public key hash')
         }
 
-        let sweepResult = {}
         const { 
             cumulativeValue: sweepAmount, 
             utxos: bchUtxos
@@ -954,7 +951,6 @@ export class TapToPayV2 extends TapToPay {
         const contract = this.getContract()
         const ownerSig = new SignatureTemplate(ownerWif)
         const ownerPk = binToHex(ownerSig.getPublicKey())
-        const ownerPkh = pubkeyToPkHash(ownerPk)
 
         // Get the ownership owner token UTXO
         // Get the ownership category token UTXO

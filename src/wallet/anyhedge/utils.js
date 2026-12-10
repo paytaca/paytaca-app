@@ -2,8 +2,6 @@ import axios from 'axios'
 import { wifToPublicKey } from 'src/utils/bch-keys'
 import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256, hexToBin } from '@bitauth/libauth';
 import { IncorrectWIFError, decodeExtendedJson } from '@generalprotocols/anyhedge'
-import { ContractData } from '@generalprotocols/anyhedge';
-import { Wallet } from '../index'
 
 /**
  * Generate signature and pubkey needed to access the contract in a settlement service
@@ -34,7 +32,7 @@ import { Wallet } from '../index'
  * @param {String} signature 
  * @param {String} publicKey
  * @param {{ serviceScheme: String, serviceDomain: String, servicePort: Number, authenticationToken: String }} managerConfig 
- * @returns {ContractData}
+ * @returns {import('@generalprotocols/anyhedge').ContractData}
  */
 export async function getContractStatus(contractAddress, signature, publicKey, managerConfig) {
     const url = new URL(`${managerConfig.serviceScheme}://${managerConfig.serviceDomain}:${managerConfig.servicePort}/api/v2/contractStatus`)
@@ -70,9 +68,9 @@ export function checkPrivAndPubkey(privkey, pubkey) {
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {'short' | 'long'} position 
- * @param {Wallet} wallet
+ * @param {import('../index').Wallet} wallet
  */
 export async function getPrivateKey(contractData, position, wallet) {
     // accessed properties are from when 

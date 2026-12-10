@@ -16,7 +16,7 @@ export class MultisigWorker {
     
 
     this.worker.onmessage = (event) => {
-      const { id, result, error, success, final } = event.data
+      const { id, error, success, final } = event.data
       
       const pending = this.pendingRequests.get(id)
       // console.log('EVENT DATA RECEIVED', event.data, result.final === false && pending.onProgress)

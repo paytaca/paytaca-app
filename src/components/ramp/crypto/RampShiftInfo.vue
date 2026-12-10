@@ -124,7 +124,6 @@
 </template>
 
 <script>
-import RampDepositInfo from './RampDepositInfo.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { iconSrc } from 'src/utils/encoding';
 import { formatWithLocale } from 'src/utils/denomination-utils'
@@ -149,9 +148,6 @@ export default {
       type: String,
       default: 'confirmation'
     }
-  },
-  components: {
-    RampDepositInfo
   },
   methods: {
     iconSrc,

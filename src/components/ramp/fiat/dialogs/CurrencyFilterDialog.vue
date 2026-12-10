@@ -32,7 +32,7 @@
       </q-card-section>
       <q-card-section class="q-pt-none fiat-list-container">
         <q-virtual-scroll :items="filteredList">
-          <template v-slot="{ item: currency, index }">
+          <template v-slot="{ item: currency }">
             <q-item clickable @click="onOKClick(currency)">
               <q-item-section v-if="typeof currency === 'string'">
                 {{ $t('AllCurrencies') }}

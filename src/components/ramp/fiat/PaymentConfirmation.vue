@@ -374,7 +374,6 @@ import { bchToFiat, formatCurrency, satoshiToBch } from 'src/exchange'
 import { resizeImage, base64ImageToFile, dataUrlToFile } from 'src/marketplace/chat/attachment'
 import RampDragSlide from './dialogs/RampDragSlide.vue'
 import AppealForm from './dialogs/AppealForm.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import AttachmentDialog from 'src/components/ramp/fiat/dialogs/AttachmentDialog.vue'
 import NoticeBoardDialog from './dialogs/NoticeBoardDialog.vue'
 
@@ -428,7 +427,6 @@ export default {
   components: {
     RampDragSlide,
     AppealForm,
-    ProgressLoader,
     AttachmentDialog,
     NoticeBoardDialog
   },
@@ -639,12 +637,11 @@ export default {
 
       const maxRetries = 3
       const maxAttempts = 1 + maxRetries
-      let lastErr = null
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
           vm.uploadProofProgressByMethodId = { ...vm.uploadProofProgressByMethodId, [paymentMethodId]: 0 }
-          const resp = await backend.post(
+          await backend.post(
             '/ramp-p2p/order/payment/upload-by-method/',
             formData,
             {
@@ -685,7 +682,6 @@ export default {
           vm.uploadingProof = Object.values(vm.uploadingProofByMethodId).some(v => v)
           return
         } catch (error) {
-          lastErr = error
           const retryable = vm.shouldRetryUpload(error)
           const msg = error?.response?.data?.error || error?.response?.data?.detail || error?.message || 'Upload failed'
           vm.uploadProofErrorByMethodId = { ...vm.uploadProofErrorByMethodId, [paymentMethodId]: msg }

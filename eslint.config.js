@@ -6,6 +6,14 @@ import pluginQuasar from '@quasar/app-webpack/eslint'
 // the following is optional, if you want prettier too:
 import prettierSkipFormatting from '@vue/eslint-config-prettier/skip-formatting'
 
+const noUnusedVarsOptions = {
+  args: 'none',
+  caughtErrors: 'none',
+  varsIgnorePattern: '^_',
+  destructuredArrayIgnorePattern: '^_',
+  ignoreRestSiblings: true,
+}
+
 export default [
   {
     /**
@@ -66,7 +74,7 @@ export default [
     rules: {
       'prefer-promise-reject-errors': 'off',
 
-      'no-unused-vars': 'warn',
+      'no-unused-vars': ['error', noUnusedVarsOptions],
       'no-empty': ['error', { allowEmptyCatch: true }],
       'no-useless-escape': 'warn',
       'no-control-regex': 'off',
@@ -78,8 +86,8 @@ export default [
       'array-callback-return': ['error', { allowImplicit: true }],
       'no-useless-catch': 'warn',
       'vue/multi-word-component-names': 'off',
-      'vue/no-unused-components': 'warn',
-      'vue/no-unused-vars': 'warn',
+      'vue/no-unused-components': 'error',
+      'vue/no-unused-vars': 'error',
       'vue/no-reserved-keys': 'warn',
       'vue/no-undef-components': ['error', {
         ignorePatterns: [
@@ -123,6 +131,18 @@ export default [
     ],
     rules: {
       'vue/no-mutating-props': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/components/stablehedge/StablehedgeHistory.vue',
+      'src/pages/apps/paytacapos-admin/merchant.vue',
+      'src/wallet/payment-uri.js',
+      'src/wallet/walletconnect2/index.js',
+    ],
+    rules: {
+      'no-unused-vars': ['warn', noUnusedVarsOptions]
     }
   },
 

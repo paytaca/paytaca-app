@@ -52,7 +52,6 @@ import { debounce, useDialogPluginComponent } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { useStore } from 'vuex';
 import { computed, getCurrentInstance, inject, markRaw, onMounted, ref, watch } from 'vue';
-import { geolocationManager } from 'src/boot/geolocation';
 
 // dialog plugins requirement
 defineEmits([
@@ -60,7 +59,7 @@ defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
 
 const $store = useStore()
 const $t = useI18n().t

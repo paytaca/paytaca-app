@@ -158,7 +158,7 @@ import { useRoute, useRouter } from 'vue-router'
 import headerNav from 'src/components/header-nav'
 import axios from 'axios'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { parseAssetDenomination, parseFiatCurrency, formatWithLocale } from 'src/utils/denomination-utils'
+import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink } from 'src/utils/send-page-utils'
 import { hexToRef as hexToRefUtil } from 'src/utils/reference-id-utils'
@@ -340,16 +340,6 @@ async function fetchAllHistories () {
       setTimeout(() => fetchAllHistories(), 1000 * retryCount.value)
     }
   }
-}
-
-function extractCategoryFromAssetId (assetId) {
-  if (!assetId) return ''
-  if (assetId === 'bch' || assetId.startsWith('bch')) return ''
-  const parts = assetId.split('/')
-  if (parts.length === 2 && (parts[0] === 'ct' || parts[0] === 'slp')) {
-    return parts[1]
-  }
-  return ''
 }
 
 async function attachAssetToHistory (history) {

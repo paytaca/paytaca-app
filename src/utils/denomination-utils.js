@@ -1,4 +1,3 @@
-import { i18n } from 'src/boot/i18n'
 import { Store } from 'src/store'
 import { convertToTokenAmountWithDecimals } from 'src/wallet/chipnet'
 

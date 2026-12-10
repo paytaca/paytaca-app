@@ -427,7 +427,7 @@ export class Wallet {
     cardLogger.log('Starting UTXO consolidation process...');
     
     const receivingAddress = this.address(); // Use the wallet's own address for consolidation
-    const { cumulativeValue, groupedUtxos, changeAddress } = await this.getFundingUtxos(amountSats); // Get UTXOs up to the specified amount
+    const { cumulativeValue, groupedUtxos } = await this.getFundingUtxos(amountSats); // Get UTXOs up to the specified amount
     // cardLogger.log('cumulativeValue:', cumulativeValue);
     // cardLogger.log('UTXOs found for consolidation:', groupedUtxos);
 

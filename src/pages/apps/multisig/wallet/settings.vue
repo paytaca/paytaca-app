@@ -325,7 +325,7 @@ import { MultisigWallet, shortenString } from 'src/lib/multisig'
 import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 import CopyButton from 'src/components/CopyButton.vue'
 import { generateCoordinatorServerIdentityFromMnemonic } from 'src/lib/multisig/coordination'
-import { getWeb3Wallet as wcGetWalletKit, disconnectAllSessions as wcDisconnectAllSessions, disconnectAllSessions } from 'src/wallet/walletconnect2'
+import { getWeb3Wallet as wcGetWalletKit } from 'src/wallet/walletconnect2'
 import { getSdkError } from '@walletconnect/utils'
 
 const { t: $t } = useI18n()

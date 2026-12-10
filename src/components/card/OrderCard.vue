@@ -125,7 +125,7 @@
 
       <div class="full-width" style="max-width: 400px;">
         <div
-          v-for="(step, index) in steps"
+          v-for="step in steps"
           :key="step.key"
           class="row items-center q-mb-sm q-py-sm q-px-md br-10"
           :class="step.status === 'done' ? ($q.dark.isActive ? 'bg-positive-dark' : 'bg-positive-light') : step.status === 'active' ? ($q.dark.isActive ? 'bg-primary-dark' : 'bg-primary-light') : ''"
@@ -254,7 +254,7 @@ export default {
       this.done = false
       this.resetSteps()
 
-      const keyPair = await getOrCreateKeyPair()
+      await getOrCreateKeyPair()
 
       const address = `${this.address.street} ${this.address.city} ${this.address.state} ${this.address.zip} ${this.address.country}`.trim().replace(/\s+/g, ' ')
 
@@ -269,7 +269,7 @@ export default {
 
       await this.submitOrder(payload)
 
-      const decryptedAddress = await decryptAddressPayload(payload, privateKey)
+      await decryptAddressPayload(payload, privateKey)
       // for (const step of this.steps) {
       //   step.status = 'active'
       //   await this.delay(1500)

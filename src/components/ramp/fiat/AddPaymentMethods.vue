@@ -92,7 +92,7 @@
         <!-- Profile view grouped by currency -->
         <div v-if="type === 'Profile' && groupedPaymentMethods.length > 0">
           <q-card
-            v-for="(group, gi) in groupedPaymentMethods"
+            v-for="group in groupedPaymentMethods"
             :key="group.currency"
             class="q-mb-md group-card"
             flat
@@ -245,7 +245,6 @@
 import HeaderNav from 'src/components/header-nav.vue'
 import MiscDialogs from './dialogs/MiscDialogs.vue'
 import PaymentMethodForm from './dialogs/PaymentMethodForm.vue'
-import ProgressLoader from '../../ProgressLoader.vue'
 import SelectPaymentMethods from './dialogs/SelectPaymentMethods.vue'
 import CurrencyFilterDialog from './dialogs/CurrencyFilterDialog.vue'
 import { bus } from 'src/wallet/event-bus.js'
@@ -255,7 +254,6 @@ import { backend, p2pErrorMessage } from 'src/exchange/backend'
 export default {
   components: {
     MiscDialogs,
-    ProgressLoader,
     PaymentMethodForm,
     SelectPaymentMethods,
     HeaderNav
