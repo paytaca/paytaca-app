@@ -1,6 +1,7 @@
 <template>
   <q-dialog
     ref="dialogRef"
+    backdrop-filter="blur(6px)"
     full-width
     position="top"
     transition-show="fade"

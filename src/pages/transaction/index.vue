@@ -161,11 +161,22 @@
                         flat
                         no-caps
                         dense
-                        class="bch-card-add-btn text-white"
-                        @click.stop="goToGetBch"
+                        class="bch-card-add-btn"
+                        @click.stop="openCashInMethods"
                       >
-                        <q-icon name="add" size="14px" />
-                        <span class="bch-card-add-btn-label">{{ $t('CashIn', {}, 'Cash In') }}</span>
+                        <span class="bch-card-add-btn-plus" aria-hidden="true">
+                          <svg viewBox="0 0 10 10">
+                            <path d="M5 2.2V7.8M2.2 5H7.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                          </svg>
+                        </span>
+                        <span
+                          ref="bchAddBtnLabel"
+                          class="bch-card-add-btn-label"
+                          :class="{ 'is-overflowing': bchAddLabelOverflowing }"
+                          :style="bchAddLabelStyle"
+                        >
+                          <span class="bch-card-add-btn-label-text">{{ $t('GetBCH', {}, 'Get BCH') }}</span>
+                        </span>
                         <q-tooltip>{{ $t('GetBCH', {}, 'Get BCH') }}</q-tooltip>
                       </q-btn>
                     </q-card-section>
@@ -231,6 +242,11 @@
             @open-full-chart="showBchPriceChart()"
           ></asset-info>
           <bch-price-chart-dialog ref="bch-price-chart"></bch-price-chart-dialog>
+          <cash-in-methods-dialog
+            ref="cash-in-methods"
+            :crypto-swap-enabled="!isChipnet"
+            @select="onSelectCashInMethod"
+          ></cash-in-methods-dialog>
           <!-- Cards without drag scroll on mobile -->
           <template v-if="$q.platform.is.mobile">
             <asset-cards
@@ -287,7 +303,7 @@
             </div>
           </div>
 
-          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" class="q-pt-md" style="margin-bottom: 10px;">
+          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" class="q-mt-md" style="margin-bottom: 10px;">
             <div class="text-center">
               <q-btn
                 outline
@@ -492,6 +508,7 @@ import MultiWalletDropdown from 'src/components/transactions/MultiWalletDropdown
 import packageInfo from '../../../package.json'
 import versionUpdate from './dialog/versionUpdate.vue'
 import BalanceModeDialog from './dialog/BalanceModeDialog.vue'
+import CashInMethodsDialog from 'src/components/cash-in/CashInMethodsDialog.vue'
 import NotificationButton from 'src/components/notifications/NotificationButton.vue'
 import AssetOptions from 'src/components/asset-options.vue'
 import PendingTransactions from 'src/components/transactions/PendingTransactions.vue'
@@ -535,7 +552,8 @@ export default {
     AssetOptions,
     PendingTransactions,
     LatestTransactions,
-    AddNewAsset
+    AddNewAsset,
+    CashInMethodsDialog
   },
   directives: {
     dragscroll
@@ -576,6 +594,8 @@ export default {
       assetClickTimer: null,
       assetClickCounter: 0 ,
       loadingBchPrice: false,
+      bchAddLabelOverflowing: false,
+      bchAddLabelShift: 0,
       bchBalanceMode: localStorage.getItem('bchBalanceMode') || 'bch-only',
       favoriteTokenIds: [], // Store favorite token IDs for synchronous access (deprecated, kept for compatibility)
       allTokensFromAPI: [], // Store all tokens fetched from API with balances (includes favorites)
@@ -600,6 +620,12 @@ export default {
   watch: {
     online(newValue, oldValue) {
       this.onConnectivityChange(newValue)
+    },
+    '$i18n.locale' () {
+      this.$nextTick(() => {
+        this.measureBchAddLabel()
+        this._bindBchAddLabelMeasure()
+      })
     },
     lastBackupTimestamp (newValue, oldValue) {
       // Auto-start the home tour only after backup reminder is no longer needed.
@@ -660,6 +686,14 @@ export default {
 
   computed: {
     ...mapState('global', ['online']),
+    bchAddLabelStyle () {
+      if (!this.bchAddLabelOverflowing || !this.bchAddLabelShift) return null
+      const duration = Math.min(12, Math.max(3, Math.abs(this.bchAddLabelShift) / 20))
+      return {
+        '--marquee-shift': `${this.bchAddLabelShift}px`,
+        '--marquee-duration': `${duration.toFixed(1)}s`
+      }
+    },
     isMarketUpdating () {
       return Boolean(this.$store.getters['market/isUpdatingPrices'])
     },
@@ -1183,6 +1217,48 @@ export default {
       window.addEventListener('scroll', this._homeTourOnScroll, true)
     },
 
+    measureBchAddLabel () {
+      const el = this.$refs.bchAddBtnLabel
+      const text = el?.querySelector?.('.bch-card-add-btn-label-text')
+      if (!el || !text) {
+        this.bchAddLabelOverflowing = false
+        this.bchAddLabelShift = 0
+        return
+      }
+      const available = el.clientWidth
+      const needed = text.getBoundingClientRect().width
+      const overflowing = available > 0 && needed > available + 0.5
+      this.bchAddLabelOverflowing = overflowing
+      this.bchAddLabelShift = overflowing ? -(Math.ceil(needed - available) + 2) : 0
+    },
+
+    _bindBchAddLabelMeasure () {
+      this._unbindBchAddLabelMeasure()
+      if (typeof ResizeObserver === 'undefined') {
+        this._bchAddLabelOnResize = () => this.measureBchAddLabel()
+        window.addEventListener('resize', this._bchAddLabelOnResize)
+        this.measureBchAddLabel()
+        return
+      }
+      const el = this.$refs.bchAddBtnLabel
+      const text = el?.querySelector?.('.bch-card-add-btn-label-text')
+      if (!el || !text) return
+      const observer = new ResizeObserver(() => this.measureBchAddLabel())
+      observer.observe(el)
+      observer.observe(text)
+      this._bchAddLabelObserver = observer
+      this.measureBchAddLabel()
+    },
+
+    _unbindBchAddLabelMeasure () {
+      this._bchAddLabelObserver?.disconnect()
+      this._bchAddLabelObserver = null
+      if (this._bchAddLabelOnResize) {
+        window.removeEventListener('resize', this._bchAddLabelOnResize)
+        this._bchAddLabelOnResize = null
+      }
+    },
+
     _homeTourUnbindListeners () {
       if (!this._homeTourListenersBound) return
       this._homeTourListenersBound = false
@@ -1617,8 +1693,15 @@ export default {
     goToCauldronDex () {
       this.$router.push({ name: 'app-cauldron' })
     },
-    goToGetBch () {
-      this.$router.push({ name: 'app-get-bch' })
+    openCashInMethods () {
+      this.$refs['cash-in-methods']?.show()
+    },
+    onSelectCashInMethod (method) {
+      if (method === 'swap') {
+        this.$router.push({ name: 'app-cash-in-swap' })
+      } else {
+        this.$router.push({ name: 'p2p-store', query: { from: 'home' } })
+      }
     },
     onBchCardTouchHold (event) {
       if (event?.target?.closest?.('.bch-card-add-btn')) return
@@ -2647,6 +2730,7 @@ export default {
 
   unmounted () {
     this._unmounted = true
+    this._unbindBchAddLabelMeasure()
     bus.off('handle-push-notification', this.handleOpenedNotification)
     if (this.backupAlertTimeout) {
       clearTimeout(this.backupAlertTimeout)
@@ -2841,6 +2925,7 @@ export default {
         // Auto-run home tour only after backup is confirmed.
         this._maybeAutoStartHomeTourAfterBackup()
       }
+      this.$nextTick(() => this._bindBchAddLabelMeasure())
     } catch (error) {
       console.error('Error in mounted hook:', error)
       // Ensure loading state is reset even on error
@@ -2998,24 +3083,98 @@ export default {
 
     .bch-card-add-btn {
       flex: 0 0 auto;
-      min-height: 20px;
-      height: 20px;
-      padding: 0 7px;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      min-height: 21px;
+      padding: 1px 5px;
       font-size: 10px;
-      line-height: 1;
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      border-radius: 10px;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.15;
+      color: #1c2833;
+      background: #fff;
+      border: none;
+      border-radius: 11px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
 
-      .q-icon {
-        font-size: 12px;
-        margin-right: 3px;
+      &:hover,
+      &:focus-visible {
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+      }
+
+      &:active {
+        transform: scale(0.96);
+      }
+
+      :deep(.q-btn__content) {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .bch-card-add-btn-plus {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: rgba(28, 40, 51, 0.1);
+
+        svg {
+          display: block;
+          width: 8px;
+          height: 8px;
+          overflow: visible;
+        }
       }
 
       .bch-card-add-btn-label {
-        font-size: 10px;
-        line-height: 1;
+        display: block;
+        flex: 0 1 auto;
+        width: auto;
+        min-width: 0;
+        overflow: hidden;
+        text-align: left;
+        font-size: 10.5px;
+        line-height: 1.15;
         white-space: nowrap;
+
+        &.is-overflowing .bch-card-add-btn-label-text {
+          animation: bch-add-btn-marquee var(--marquee-duration, 4s) ease-in-out infinite alternate;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .bch-card-add-btn-label.is-overflowing {
+          text-overflow: ellipsis;
+        }
+
+        .bch-card-add-btn-label.is-overflowing .bch-card-add-btn-label-text {
+          animation: none;
+        }
+      }
+
+      .bch-card-add-btn-label-text {
+        display: inline-block;
+        white-space: nowrap;
+      }
+    }
+
+    @keyframes bch-add-btn-marquee {
+      from {
+        transform: translateX(0);
+      }
+      to {
+        transform: translateX(var(--marquee-shift, 0px));
       }
     }
 
@@ -3027,10 +3186,11 @@ export default {
 
     .bch-card-icon {
       flex: 0 0 auto;
+      flex-wrap: nowrap;
       width: clamp(84px, 24vw, 104px);
       min-width: 84px;
       height: 100%;
-      gap: 4px;
+      gap: 10px;
       align-items: center !important;
       justify-content: center !important;
     }

@@ -552,6 +552,11 @@ export default {
     margin-left: 0px;
     margin-right: 0px;
     padding-right: 20px;
+
+    &:empty {
+      margin-top: 0;
+      margin-bottom: 0;
+    }
     
     /* Hide scrollbar for Chrome, Safari and Opera */
     &::-webkit-scrollbar {

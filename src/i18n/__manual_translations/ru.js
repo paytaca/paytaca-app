@@ -208,4 +208,6 @@ export default {
   OverTheCounter: "Покупка в магазине",
   OnHold: "В ожидании",
   PaytacaElite: "Paytaca Элита",
+  SwapFromOtherCryptos: "Обмен с других криптовалют",
+  BuyFromP2PSellers: "Купить у P2P-продавцов",
 }

@@ -2,7 +2,7 @@
   <div id="app-container" class="accept-bch-payments-page text-bow" :class="getDarkModeClass(darkMode)">
     <header-nav 
       :title="$t('AcceptBCHPayments', {}, 'Accept BCH Payments')"
-      backnavpath="/apps/get-bch"
+      backnavpath="/apps"
     />
     
     <div class="content-container q-pa-lg">

@@ -182,4 +182,6 @@ export default {
   TopUps: "Opwaarderingen",
   OverTheCounter: "Aankoop in de winkel",
   OnHold: "In afwachting",
+  SwapFromOtherCryptos: "Wissel van andere cryptovaluta",
+  BuyFromP2PSellers: "Koop bij P2P-verkopers",
 }
