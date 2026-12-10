@@ -136,19 +136,13 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
     throw error
   }
 
-  if (response.asset.chain === 'smart' && response.outputs.length > 1) {
-    const error = new Error('Smart chain must only have 1 output')
-    error.name = 'InvalidOutputCount'
-    throw error
-  }
-
   return response
 }
 
 /**
  * 
  * @param {String} paramValue 
- * @returns {{ chain: 'main' | 'smart', assetId: String }}
+ * @returns {{ chain: 'main', assetId: String }}
  */
 function resolvePaymentUriAssetParam(paramValue='') {
   if (paramValue.startsWith('slp/')) return  { chain: 'main', assetId: paramValue }
