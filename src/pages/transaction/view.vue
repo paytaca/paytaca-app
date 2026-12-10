@@ -74,7 +74,7 @@
           </q-item>
           <q-item v-if="tokenCategories?.length > 0" dense>
             <q-item-section>
-              <q-item-label class="section-label">{{ $t('Assets', {}, 'Assets') }}</q-item-label>
+              <q-item-label class="section-label">{{ $t('TransactionAssets', {}, 'Assets') }}</q-item-label>
             </q-item-section>
           </q-item>
           <template v-for="category in tokenCategories" :key="category">
@@ -94,12 +94,12 @@
               </q-item-section>
               <q-item-section side top class="q-gutter-y-sm">
                 <div class="flex no-wrap items-center q-gutter-x-xs">
-                  <span class="text-caption q-mr-xs">[{{ $t('Input', {}, 'Input') }}]</span>
+                  <span class="text-caption q-mr-xs">[{{ $t('TransactionInput', {}, 'Input') }}]</span>
                   <span class="coin-amount">{{ formatTokenAmount(tokenTotalInputs[category], tokenMeta[category]?.decimals) }}</span>
                   <q-icon name="token" size="xs" />
                 </div>
                 <div v-if="BigInt(tokenDebit[category] || 0) > 0n" class="flex no-wrap items-center text-red q-gutter-x-xs">
-                  <span class="text-caption text-bow">[{{ $t('Debit', {}, 'Debit') }}]</span>
+                  <span class="text-caption text-bow">[{{ $t('TransactionDebit', {}, 'Debit') }}]</span>
                   <span class="coin-amount">- {{ formatTokenAmount(tokenDebit[category], tokenMeta[category]?.decimals) }}</span>
                   <q-icon name="token" size="xs" />
                 </div>

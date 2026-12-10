@@ -52,7 +52,7 @@
                 <q-item-section>
                   <q-item-label :class="{ 'text-blue-5': darkMode }" caption>{{ $t('MasterFingerprint') }}</q-item-label>
                   <q-item-label class="pt-label" :class="getDarkModeClass(darkMode)" style="word-wrap: break-word;">
-                    {{ walletMasterFingerprint || $t('Empty', {}, '(empty)') }}
+                    {{ walletMasterFingerprint || $t('NotSet', {}, 'Not set') }}
                   </q-item-label>
                 </q-item-section>
               </q-item>

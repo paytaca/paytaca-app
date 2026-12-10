@@ -93,6 +93,23 @@
             </q-menu>
           </q-btn>
         </div>
+        <q-banner
+          v-if="showPosPersonalNotice"
+          dense
+          rounded
+          class="pt-card-2 text-bow q-mx-md q-mt-sm"
+          :class="getDarkModeClass(darkMode)"
+        >
+          <template v-slot:avatar>
+            <q-icon name="storefront" color="primary" size="xs" />
+          </template>
+          <div class="text-caption">
+            {{ $t('PosPersonalReceiveNotice', {}, 'Receiving to your personal wallet. Pick a POS device in the Receive for menu so payments are counted for your store.') }}
+          </div>
+          <template v-slot:action>
+            <q-btn flat dense round icon="close" size="sm" @click="dismissPosPersonalNotice" />
+          </template>
+        </q-banner>
         <div v-if="asset && asset.id ==='bch'" class="row flex-center">
           <div class="row flex-center" style="margin-top: 20px;">
             <q-img @click="isCt = false" src="bitcoin-cash-circle.svg" height="35px" width="35px" />
@@ -328,7 +345,8 @@ export default {
       selectedPosMerchant: null, // null means receiving for Personal
       selectedPosDevice: null,
       posPaymentIndex: null,
-      posAddressIndex: null
+      posAddressIndex: null,
+      posPersonalNoticeDismissed: false
     }
   },
   props: {
@@ -436,6 +454,11 @@ export default {
       const deviceName = this.selectedPosDevice?.name || 'POSID'
       const paddedId = padPosId(this.selectedPosDevice?.posid)
       return `${merchantName} · ${deviceName} #${paddedId}`
+    },
+    showPosPersonalNotice () {
+      return this.showPosSelector &&
+        !this.selectedPosDevice &&
+        !this.posPersonalNoticeDismissed
     }
   },
   methods: {
@@ -471,9 +494,26 @@ export default {
             devices: devices.filter(device => device?.merchantId === merchant.id)
           }))
           .filter(option => option.devices.length > 0)
+
+        try {
+          this.posPersonalNoticeDismissed = localStorage.getItem(this.posPersonalNoticeDismissKey(walletHash)) === 'true'
+        } catch {}
       } catch (error) {
         console.error('Error fetching merchant POS options:', error)
       }
+    },
+
+    posPersonalNoticeDismissKey (walletHash) {
+      return `posPersonalReceiveNoticeDismissed:${walletHash}`
+    },
+
+    dismissPosPersonalNotice () {
+      this.posPersonalNoticeDismissed = true
+      const walletHash = this.getWallet('bch')?.walletHash
+      if (!walletHash) return
+      try {
+        localStorage.setItem(this.posPersonalNoticeDismissKey(walletHash), 'true')
+      } catch {}
     },
 
     /**

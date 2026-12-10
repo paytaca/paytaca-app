@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 
@@ -27,11 +28,18 @@ public class PushNotificationSettingsPlugin extends Plugin {
     // Mirrors FirebaseInstanceId's own validation. Configuration that fails it
     // throws inside the push plugin on registration and kills the process.
     private static final Pattern API_KEY_FORMAT = Pattern.compile("\\AA[\\w-]{38}\\z");
+    private static final String LOG_TAG = "PaytacaPush";
+    private static boolean unconfiguredLogged = false;
 
     @PluginMethod()
     public void isPushConfigured(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("configured", hasValidFirebaseOptions());
+        boolean configured = hasValidFirebaseOptions();
+        if (!configured && !unconfiguredLogged) {
+            unconfiguredLogged = true;
+            Log.w(LOG_TAG, "Push notifications disabled: Firebase options are missing or malformed (google-services.json)");
+        }
+        ret.put("configured", configured);
         call.resolve(ret);
     }
 
