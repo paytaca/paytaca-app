@@ -2,7 +2,25 @@ import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { SignatureTemplate, utils } from "cashscript"
 import { cashScriptOutputToLibauthOutput, createSighashPreimage, getOutputSize, publicKeyToP2PKHLockingBytecode } from "cashscript/dist/utils";
 import { binToHex, cashAddressToLockingBytecode, encodeTransactionBCH, hexToBin } from "@bitauth/libauth";
+import type { Output as LibauthOutput, TransactionBCH } from "@bitauth/libauth";
+import type { Output as CashscriptOutput, TokenDetails, Utxo as CashscriptUtxo } from "cashscript";
 import { P2PKH_INPUT_SIZE } from "src/utils/cashscript-utils";
+
+export type TemplateUtxo = CashscriptUtxo & { template?: SignatureTemplate }
+
+interface UnlockP2PKHOptions {
+  template: SignatureTemplate
+  inputIndex: number
+  transaction: TransactionBCH
+  sourceOutputs: LibauthOutput[]
+}
+
+export interface P2PKHUnlockResult {
+  signature: Uint8Array
+  pubkey: Uint8Array
+  hashtype: number
+  inputScript: Uint8Array
+}
 
 /**
  * @param {Object} opts
@@ -12,7 +30,10 @@ import { P2PKH_INPUT_SIZE } from "src/utils/cashscript-utils";
  * @param {import("@bitauth/libauth").Output[]} opts.sourceOutputs
  * @param {Boolean} [opts.includeSignature]
  */
-export function unlockP2PKH(opts) {
+export function unlockP2PKH(opts: UnlockP2PKHOptions & { includeSignature: true }): P2PKHUnlockResult
+export function unlockP2PKH(opts: UnlockP2PKHOptions & { includeSignature?: false | undefined }): Uint8Array
+export function unlockP2PKH(opts: UnlockP2PKHOptions & { includeSignature?: boolean | undefined }): P2PKHUnlockResult | Uint8Array
+export function unlockP2PKH(opts: UnlockP2PKHOptions & { includeSignature?: boolean | undefined }): P2PKHUnlockResult | Uint8Array {
   const template = opts?.template;
   const transaction = opts?.transaction
   const sourceOutputs = opts?.sourceOutputs
@@ -38,7 +59,8 @@ export function unlockP2PKH(opts) {
  * @param {Uint8Array} opts.pubkey
  * @param {Uint8Array} opts.signature
  */
-export function mockSignatureTemplate(opts) {
+export function mockSignatureTemplate(opts: { hashType: number, pubkey: Uint8Array, signature: Uint8Array }) {
+  // @ts-expect-error placeholder signer, as on master: getPublicKey and generateSignature are replaced below
   const template = new SignatureTemplate({}, opts?.hashType)
   template.getPublicKey = () => opts?.pubkey
   template.generateSignature = () => opts?.signature
@@ -53,8 +75,11 @@ export function mockSignatureTemplate(opts) {
  * @param {import("cashscript").Utxo[]} tx.inputs
  * @param {import("cashscript").Recipient[]} tx.outputs
  */
-export function cashscriptTxToLibauth(contractAddress, tx) {
-  const transaction = {
+export function cashscriptTxToLibauth(
+  contractAddress: string,
+  tx: { version?: number, locktime: number, inputs: TemplateUtxo[], outputs: CashscriptOutput[] },
+) {
+  const transaction: TransactionBCH = {
     version: tx?.version || 2,
     locktime: tx?.locktime,
     inputs: tx?.inputs?.map(input => {
@@ -68,23 +93,23 @@ export function cashscriptTxToLibauth(contractAddress, tx) {
     outputs: tx?.outputs?.map(cashScriptOutputToLibauthOutput),
   }
 
-  let contractBytecode
-  const sourceOutputs = tx?.inputs?.map(input => {
+  let contractBytecode: Uint8Array | undefined
+  const sourceOutputs: LibauthOutput[] = tx?.inputs?.map(input => {
     const pubkey = input?.template?.getPublicKey?.();
     const sourceBytecode = pubkey ? publicKeyToP2PKHLockingBytecode(pubkey) : null;
 
     // lazy loading contractAddress' bytecode
     if (!sourceBytecode && !contractBytecode) {
-      contractBytecode = cashAddressToLockingBytecode(contractAddress)
-      if (typeof contractBytecode === 'string') throw new Error(contractBytecode)
-      contractBytecode = contractBytecode.bytecode
+      const decodedContractAddress = cashAddressToLockingBytecode(contractAddress)
+      if (typeof decodedContractAddress === 'string') throw new Error(decodedContractAddress)
+      contractBytecode = decodedContractAddress.bytecode
     }
 
     const sourceOutput = {
       to: sourceBytecode || contractBytecode,
       amount: BigInt(input?.satoshis),
       token: input?.token,
-    }
+    } as CashscriptOutput
 
     return cashScriptOutputToLibauthOutput(sourceOutput);
   })
@@ -92,7 +117,13 @@ export function cashscriptTxToLibauth(contractAddress, tx) {
   return { transaction, sourceOutputs }
 }
 
-export class TransactionBalancer {
+export class TransactionBalancer<U extends TemplateUtxo = TemplateUtxo> {
+  declare inputs: U[]
+  declare outputs: CashscriptOutput[]
+  declare inputSizeCalculator: ((utxo: U) => number | undefined) | undefined
+  declare feePerByte: number
+  declare locktime: number
+
   /**
    * @callback InputSizeCalculator
    * @param {import("cashscript").UnlockableUtxo} utxo
@@ -101,7 +132,7 @@ export class TransactionBalancer {
    * @param {Object} opts
    * @param {InputSizeCalculator} opts.inputSizeCalculator
    */
-  constructor(opts) {
+  constructor(opts?: { inputSizeCalculator?: (utxo: U) => number | undefined }) {
     /** @type {import("cashscript").Utxo[]} */
     this.inputs = []
 
@@ -157,13 +188,13 @@ export class TransactionBalancer {
   }
 
   inputTokens(category='') {
-    return this.inputs.filter(input => input?.token?.category === category)
+    return this.inputs.filter((input): input is U & { token: TokenDetails } => input?.token?.category === category)
       .map(input => input.token.amount)
       .reduce((subtotal, amount) => subtotal + amount, 0n)
   }
 
   outputTokens(category='') {
-    return this.outputs.filter(output => output?.token?.category === category)
+    return this.outputs.filter((output): output is CashscriptOutput & { token: TokenDetails } => output?.token?.category === category)
       .map(output => output.token.amount)
       .reduce((subtotal, amount) => subtotal + amount, 0n)
   }
@@ -181,12 +212,12 @@ export class TransactionBalancer {
 
     transaction.inputs.forEach((input, index) => {
       const unlockingBytecode = unlockP2PKH({
-        template: this.inputs[index].template,
+        template: this.inputs[index]!.template!,
         transaction: transaction,
         sourceOutputs: sourceOutputs,
         inputIndex: index,
       })
-      transaction.inputs[index].unlockingBytecode = unlockingBytecode;
+      input.unlockingBytecode = unlockingBytecode;
     })
 
     return binToHex(encodeTransactionBCH(transaction))
@@ -200,7 +231,7 @@ export class TransactionBalancer {
     })
 
     transaction.inputs.forEach((input, index) => {
-      transaction.inputs[index].unlockingBytecode = new Uint8Array()
+      input.unlockingBytecode = new Uint8Array()
     })
 
     return binToHex(encodeTransactionBCH(transaction))
