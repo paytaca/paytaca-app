@@ -26,7 +26,7 @@
         <q-list separator class="cash-in-methods-list">
           <q-item
             v-if="cryptoSwapEnabled"
-            class="cash-in-method-option"
+            class="cash-in-method-option q-py-md"
             clickable
             v-ripple
             @click="select('swap')"
@@ -45,7 +45,7 @@
           </q-item>
 
           <q-item
-            class="cash-in-method-option"
+            class="cash-in-method-option q-py-md"
             clickable
             v-ripple
             @click="select('p2p')"
@@ -138,6 +138,7 @@ export default {
 
 .cash-in-method-option {
   border-radius: 12px;
+  margin-bottom: 4px;
 
   .icon-container {
     width: 40px;

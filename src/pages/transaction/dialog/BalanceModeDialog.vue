@@ -1,13 +1,18 @@
 <template>
   <q-dialog
     ref="dialogRef"
-    backdrop-filter="blur(6px)"
+    seamless
     full-width
     position="top"
     transition-show="fade"
     transition-hide="fade"
     @hide="onDialogHide"
   >
+    <div
+      class="balance-mode-backdrop"
+      aria-hidden="true"
+      @click="onDialogCancel"
+    />
     <q-card class="br-15 q-mt-xl q-mx-md balance-mode-dialog-card" :class="getDarkModeClass(darkMode)">
       <div class="row no-wrap items-center q-pl-lg q-pr-sm q-pt-md q-pb-none">
         <div class="text-bold q-space q-mt-sm pt-label" :class="getDarkModeClass(darkMode)">
@@ -73,15 +78,25 @@ export default {
     ...useDialogPluginComponent.emits
   ],
   setup () {
-    const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
+    const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
     return {
       dialogRef,
       onDialogHide,
-      onDialogOK
+      onDialogOK,
+      onDialogCancel
     }
+  },
+  mounted () {
+    document.addEventListener('keydown', this.onKeydown)
+  },
+  beforeUnmount () {
+    document.removeEventListener('keydown', this.onKeydown)
   },
   methods: {
     getDarkModeClass,
+    onKeydown (event) {
+      if (event.key === 'Escape') this.onDialogCancel()
+    },
     onSelect (value) {
       this.onDialogOK(value)
     }
@@ -90,7 +105,23 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.balance-mode-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 .balance-mode-dialog-card {
+  position: relative;
+  z-index: 1;
   max-width: 400px;
   margin-left: auto;
   margin-right: auto;
