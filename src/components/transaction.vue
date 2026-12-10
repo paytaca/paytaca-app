@@ -659,6 +659,7 @@ export default {
             case('anyhedge_settlement_tx'):
               return { label: this.$t('SettlementTransaction'), address: attribute?.value }
           }
+          return null
         })
         .filter(Boolean)
       return contracts

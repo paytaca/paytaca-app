@@ -1721,6 +1721,7 @@ export class Pst {
           lockingBytecode: input.sourceOutput.lockingBytecode? Uint8Array.from(Object.values(input.sourceOutput.outpointTransactionHash)): Uint8Array.from([])
         }
       }
+      return preparedInput
     })
 
     const pst = new Pst({

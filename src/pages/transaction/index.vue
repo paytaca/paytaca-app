@@ -777,7 +777,7 @@ export default {
     },
     mainchainAssets() {
       return this.$store.getters['assets/getAssets'].filter(function (item) {
-        if (item && item.id !== 'bch') return item
+        return item && item.id !== 'bch'
       })
     },
     assets () {

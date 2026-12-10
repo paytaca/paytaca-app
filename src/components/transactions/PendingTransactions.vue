@@ -310,15 +310,7 @@ export default {
 			let temp = this.ongoingStatuses
 
 			temp = this.ongoingStatuses
-				.filter(status => {
-					if (type === 'buy') {
-						if (status.value !== 'ESCRW_PN') {
-							return status
-						}
-					} else {
-						return status
-					}
-				})
+				.filter(status => type !== 'buy' || status.value !== 'ESCRW_PN')
 				.map(status => status.value)
 
 			return temp

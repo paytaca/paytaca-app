@@ -1212,10 +1212,11 @@ function updateDeviceSuspension(posDevice, isSuspended) {
       console.error(error)
       let message = ''
       if (Array.isArray(error?.response?.data?.non_field_errors)) {
-        message = error?.response?.data?.non_field_errors.find(errorMsg => {
+        message = error?.response?.data?.non_field_errors.map(errorMsg => {
           if (errorMsg === 'pos device not found') return $t('POSDeviceNotFound', {}, 'POS device not found')
           if (errorMsg === 'pos device is not linked') return $t('POSDeviceIsNotLinked', {}, 'POS device is not linked')
-        })
+          return ''
+        }).find(Boolean)
       } else if (error?.response?.status === 404) {
         message = $t('POSDeviceNotFound', {}, 'POS device not found')
       }
@@ -1459,9 +1460,10 @@ function confirmRemovePosDevice(posDevice) {
           console.error(error)
           let message = ''
           if (Array.isArray(error?.response?.data)) {
-            message = error?.response?.data.find(errorMsg => {
+            message = error?.response?.data.map(errorMsg => {
               if (String(errorMsg).indexOf('device is linked') >= 0) return $t('POSDeviceMustBeUnlinked', {}, 'POS Device must be unlinked')
-            })
+              return ''
+            }).find(Boolean)
           }
 
           if (!message && error?.response?.status === 404) message = $t('POSDeviceNotFound', {}, 'POS device not found')

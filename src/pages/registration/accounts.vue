@@ -1345,11 +1345,11 @@ export default {
         const vault = this.$store.getters['global/getVault']
         
         // Save wallet data from snapshot for new wallet first
-        this.newWalletSnapshot.walletInfo.map(walletInfo => {
+        this.newWalletSnapshot.walletInfo.forEach(walletInfo => {
           this.$store.commit('global/updateWallet', walletInfo)
         })
 
-        this.newWalletSnapshot.xpubKeysInfo.map(xPubInfo => {
+        this.newWalletSnapshot.xpubKeysInfo.forEach(xPubInfo => {
           this.$store.commit('global/updateXPubKey', xPubInfo)
         })
         
