@@ -791,6 +791,16 @@ export default {
 			this.txnPrepareAutoRetryKey = ''
 			this.txnPrepareAutoRetryCount = 0
 		},
+		isLikelyNetworkError (error) {
+			const raw = String(error?.message || error || '').trim().toLowerCase()
+			return (
+				raw.includes('network') ||
+				raw.includes('failed to fetch') ||
+				raw.includes('load failed') ||
+				raw.includes('timeout') ||
+				raw.includes('timed out')
+			)
+		},
 		async applyReorderFromStorage () {
 			const vm = this
 			let snapshot = null

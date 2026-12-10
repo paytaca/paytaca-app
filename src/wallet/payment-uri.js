@@ -839,7 +839,7 @@ export class JSONPaymentProtocol {
       const bchOpt = paymentOptsResp?.data?.paymentOptions?.find(
         paymentOpt => paymentOpt?.chain === "BCH" && paymentOpt?.currency === "BCH"
       )
-      if (!bchOpt) throw JSONPaymentProtocol("Invoice does not accept BCH")
+      if (!bchOpt) throw JsonPaymentProtocolError("Invoice does not accept BCH")
 
       method = 'post'
       data = bchOpt
