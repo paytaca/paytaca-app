@@ -11,65 +11,60 @@
       </template>
     </HeaderNav>
 
-    <div class="pt-card pt-location-search-card br-15 q-my-md q-mx-md q-px-sm q-py-md" :class="getDarkModeClass(darkMode)">
+    <div class="pt-card pt-location-search-card mp-surface-card br-15 q-my-md q-mx-md q-px-sm q-py-md" :class="getDarkModeClass(darkMode)">
       <SessionLocationWidget ref="sessionLocationWidget" />
     </div>
 
     <div
-      class="q-px-md q-pt-xs q-pb-md sticky-below-header"
+      class="q-px-md q-pt-xs q-pb-md sticky-below-header mp-search-wrap"
       :class="$q.platform.is.ios ? 'sticky-below-header--ios' : ''"
     >
       <MarketplaceSearch :customer-coordinates="customerCoordinates"/>
     </div>
 
     <div class="q-pa-sm text-bow" :class="getDarkModeClass(darkMode)">
-      <div class="row items-center q-pa-sm">
-        <div class="text-h5 q-px-xs">Shops</div>
+      <div class="row items-center q-pa-sm mp-section-head">
+        <div class="text-h5 mp-section-title mp-section-title--bar">Shops</div>
         <q-btn
           flat
-          rounded
-          icon="settings"
+          round
+          icon="tune"
           padding="xs"
           size="sm"
-          class="button button-text-primary"
+          class="mp-icon-btn"
           :class="getDarkModeClass(darkMode)"
           @click="() => openStorefrontListOptsForm()"
         />
         <q-space/>
       </div>
-      <div v-if="initialized" class="q-mx-xs q-mb-md row items-center justify-around">
+      <div v-if="initialized" class="mp-filters q-mx-xs q-mb-md">
         <q-btn
-          rounded
-          :outline="shopDeliveryTypeFilter != Checkout.DeliveryTypes.STORE_PICKUP"
-          :color="shopDeliveryTypeFilter == Checkout.DeliveryTypes.STORE_PICKUP ? 'pt-primary1' : ''"
+          class="mp-filter-btn"
+          :class="{ 'mp-filter-btn--active': shopDeliveryTypeFilter == Checkout.DeliveryTypes.STORE_PICKUP }"
           :disable="fetchingStorefronts"
-          padding="xs md"
           no-caps label="Pickup"
           icon="storefront"
-          style="min-width:150px;"
           @click="() => toggleDeliveryType(Checkout.DeliveryTypes.STORE_PICKUP)"
         />
         <q-btn
-          rounded
-          :outline="shopDeliveryTypeFilter != Checkout.DeliveryTypes.LOCAL_DELIVERY"
-          :color="shopDeliveryTypeFilter == Checkout.DeliveryTypes.LOCAL_DELIVERY ? 'pt-primary1' : ''"
+          class="mp-filter-btn"
+          :class="{ 'mp-filter-btn--active': shopDeliveryTypeFilter == Checkout.DeliveryTypes.LOCAL_DELIVERY }"
           :disable="fetchingStorefronts"
-          padding="xs md"
           no-caps label="Delivery"
           icon="delivery_dining"
-          style="min-width:150px;"
           @click="() => toggleDeliveryType(Checkout.DeliveryTypes.LOCAL_DELIVERY)"
         />
       </div>
       <div class="row items-start justify-start q-mb-md" ref="storefrontsContainer">
         <!-- Skeleton loaders -->
         <template v-if="(!initialized || !storefronts.length) && fetchingStorefronts">
-          <div v-for="n in 6" :key="`skeleton-${n}`" class="col-6 col-sm-4 q-pa-xs">
-            <q-card class="pt-card text-bow" :class="getDarkModeClass(darkMode)">
-              <q-skeleton height="200px" />
-              <q-card-section class="q-py-sm">
-                <q-skeleton type="text" width="60%" />
-                <q-skeleton type="text" width="40%" class="q-mt-xs" />
+          <div v-for="n in 6" :key="`skeleton-${n}`" class="col-12 col-sm-6 col-md-4 q-pa-xs">
+            <q-card class="pt-card mp-shop-card" :class="getDarkModeClass(darkMode)">
+              <q-skeleton height="140px" square />
+              <q-card-section class="mp-shop-body">
+                <q-skeleton type="text" width="70%" height="18px" />
+                <q-skeleton type="text" width="45%" height="12px" class="q-mt-sm" />
+                <q-skeleton type="text" width="55%" height="12px" class="q-mt-xs" />
               </q-card-section>
             </q-card>
           </div>
@@ -77,12 +72,14 @@
         
         <!-- Empty state message -->
         <template v-else-if="initialized && !fetchingStorefronts && storefronts.length === 0 && customerCoordinatesValid">
-          <div class="col-12 q-pa-lg text-center" style="min-height: 50vh; display: flex; flex-direction: column; justify-content: center; align-items: center;">
-            <q-icon name="storefront" size="64px" :class="darkMode ? 'text-grey-6' : 'text-grey-4'" class="q-mb-md" />
-            <div class="text-h6 q-mb-sm" :class="getDarkModeClass(darkMode)">
+          <div class="col-12 mp-empty">
+            <div class="mp-empty-icon">
+              <q-icon name="storefront" size="34px" />
+            </div>
+            <div class="mp-empty-title">
               {{ $t('NoShopsInArea', {}, 'No shops in your area yet') }}
             </div>
-            <div class="text-body2" :class="darkMode ? 'text-grey-5' : 'text-grey-7'">
+            <div class="mp-empty-text">
               {{ $t('NoShopsInAreaDescription', {}, 'We\'re working on expanding our network. Check back soon!') }}
             </div>
           </div>
@@ -90,9 +87,9 @@
         
         <!-- Actual storefronts -->
         <template v-else-if="storefronts.length > 0">
-          <div v-for="storefront in storefronts" :key="storefront?.id" class="col-6 col-sm-4 q-pa-xs">
+          <div v-for="storefront in storefronts" :key="storefront?.id" class="col-12 col-sm-6 col-md-4 q-pa-xs">
           <q-card
-            class="pt-card text-bow"
+            class="pt-card mp-shop-card"
             :class="getDarkModeClass(darkMode)"
             @click="
               !storefront?.inPrelaunch
@@ -100,72 +97,76 @@
                 : undefined
             "
           >
-            <q-img 
-              :src="storefront?.imageUrl || noImage" 
-              ratio="1.75"
-              :class="{ 'closed-shop-image': !storefront?.isOpen && !storefront?.inPrelaunch }"
-            >
-              <template v-slot:loading>
-                <q-skeleton height="100%" width="100%" square />
-              </template>
-            </q-img>
-            <q-card-section class="q-py-sm">
-              <div
-                v-if="Number.isFinite(storefront?.ordersReviewSummary?.averageRating)"
-                class="float-right row items-center no-wrap"
-                @click.stop
+            <div class="mp-shop-media">
+              <q-img
+                v-if="storefront?.imageUrl"
+                :src="storefront?.imageUrl"
+                ratio="2.2"
+                class="mp-shop-img"
+                :class="{ 'closed-shop-image': !storefront?.isOpen && !storefront?.inPrelaunch }"
               >
-                <q-rating :model-value="1" readonly max="1" size="1em" color="pt-primary1"/>
-                {{ roundRating(storefront?.ordersReviewSummary?.averageRating) }}
-                <q-menu class="pt-card-2 text-bow q-pa-sm" :class="getDarkModeClass(darkMode)">
-                  <div class="row items-center no-wrap">
-                    <q-rating
-                      readonly
-                      max="5"
-                      :model-value="roundRating(storefront?.ordersReviewSummary?.averageRating, { forceDecimals: false})"
-                      size="1em"
-                      color="pt-primary1"
-                      class="no-wrap"
-                      icon-half="star_half"
-                    />
-                    <div>
-                      {{ roundRating(storefront?.ordersReviewSummary?.averageRating) }}
+                <template v-slot:loading>
+                  <q-skeleton height="100%" width="100%" square />
+                </template>
+              </q-img>
+              <div v-else class="mp-shop-img mp-shop-img--placeholder">
+                <q-icon name="storefront" size="34px" />
+              </div>
+              <div v-if="storefront?.inPrelaunch || storefront?.isStorepickupOnly" class="mp-shop-badges">
+                <span v-if="storefront?.inPrelaunch" class="mp-pill mp-pill--brand">Soon</span>
+                <span v-else class="mp-pill mp-pill--info">Pickup</span>
+              </div>
+            </div>
+            <q-card-section class="mp-shop-body">
+              <div class="mp-shop-title-row">
+                <div class="mp-shop-name">{{ storefront.name }}</div>
+                <div
+                  v-if="Number.isFinite(storefront?.ordersReviewSummary?.averageRating)"
+                  class="mp-shop-rating"
+                  @click.stop
+                >
+                  <q-icon name="star" size="14px" />
+                  <span>{{ roundRating(storefront?.ordersReviewSummary?.averageRating) }}</span>
+                  <span class="mp-shop-rating-count">({{ storefront?.ordersReviewSummary?.count }})</span>
+                  <q-menu class="pt-card-2 text-bow q-pa-sm" :class="getDarkModeClass(darkMode)">
+                    <div class="row items-center no-wrap q-gutter-xs">
+                      <q-rating
+                        readonly
+                        max="5"
+                        :model-value="roundRating(storefront?.ordersReviewSummary?.averageRating, { forceDecimals: false})"
+                        size="1em"
+                        color="pt-primary1"
+                        class="no-wrap"
+                        icon-half="star_half"
+                      />
+                      <div>{{ roundRating(storefront?.ordersReviewSummary?.averageRating) }}</div>
                     </div>
-                  </div>
-                  <div>
-                    ({{ storefront?.ordersReviewSummary?.count }}
-                    {{ storefront?.ordersReviewSummary?.count === 1 ? 'review' : 'reviews' }})
-                  </div>
-                </q-menu>
-              </div>
-              <q-badge v-if="!storefront?.inPrelaunch && !storefront?.isOpen" color="grey" class="q-mr-xs">
-                Closed
-              </q-badge>
-              <q-badge v-if="!storefront?.inPrelaunch && storefront?.isStorepickupOnly" color="info" class="q-mr-xs">
-                Store pickup
-              </q-badge>
-              <div class="ellipsis-3-lines">{{ storefront.name }}</div>
-              <div v-if="!storefront?.isOpen && storefront?.openingTimeText" class="text-caption bottom">
-                {{ storefront?.openingTimeText }}
-              </div>
-              <div v-if="storefront?.location?.formattedCityAddress" class="row items-start text-caption no-wrap">
-                <div><q-icon name="location_on" style="line-height: 90%;"/></div>
-                <div>
-                  {{ storefront?.location?.formattedCityAddress }}
-                  <span v-if="storefront?.distance" class="text-grey">
-                    (~{{ round(storefront?.distance/1000, 2) }} km)
-                  </span>
+                    <div class="text-caption q-mt-xs">
+                      ({{ storefront?.ordersReviewSummary?.count }}
+                      {{ storefront?.ordersReviewSummary?.count === 1 ? 'review' : 'reviews' }})
+                    </div>
+                  </q-menu>
                 </div>
               </div>
-              <q-badge v-if="storefront?.inPrelaunch" color="pt-primary1">
-                <div>Will be live soon!</div>
-                <template v-if="storefront?.launchDate">
-                  <!-- <div>{{ formatDateRelative(storefront?.launchDate) }}</div> -->
-                  <q-menu class="q-pa-sm text-bow pt-card-2" :class="getDarkModeClass(darkMode)">
-                    Live on: {{ formatTimestampToText(storefront?.launchDate) }}
-                  </q-menu>
+              <div class="mp-shop-meta">
+                <span
+                  v-if="!storefront?.inPrelaunch"
+                  class="mp-shop-status"
+                  :class="storefront?.isOpen ? 'is-open' : 'is-closed'"
+                >
+                  {{ storefront?.isOpen ? 'Open' : 'Closed' }}
+                </span>
+                <span v-if="storefront?.inPrelaunch" class="mp-shop-status is-soon">Coming soon</span>
+                <span v-if="!storefront?.isOpen && storefront?.openingTimeText" class="ellipsis">
+                  {{ storefront?.openingTimeText }}
+                </span>
+                <template v-else-if="storefront?.location?.formattedCityAddress">
+                  <span class="ellipsis">{{ storefront?.location?.formattedCityAddress }}</span>
                 </template>
-              </q-badge>
+                <span v-if="storefront?.distance" class="mp-distance">
+                  {{ round(storefront?.distance/1000, 2) }} km
+                </span>
+              </div>
             </q-card-section>
           </q-card>
           </div>
@@ -243,17 +244,15 @@
   </q-pull-to-refresh>
 </template>
 <script setup>
-import noImage from 'src/assets/no-image.svg'
 import { backend } from 'src/marketplace/backend'
 import { Storefront, Checkout, Order } from 'src/marketplace/objects'
-import { formatDateRelative, formatTimestampToText, getISOWithTimezone, round, roundRating } from 'src/marketplace/utils'
+import { formatDateRelative, getISOWithTimezone, round, roundRating } from 'src/marketplace/utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { bus } from 'src/wallet/event-bus'
 import { useQuasar } from 'quasar'
 import { useStore } from 'vuex'
 import { computed, ref, onMounted, watch, nextTick, onActivated, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
 import HeaderNav from 'src/components/header-nav.vue'
 import SessionLocationWidget from 'src/components/marketplace/SessionLocationWidget.vue'
 import MarketplaceHeaderMenu from 'src/components/marketplace/MarketplaceHeaderMenu.vue'
@@ -265,13 +264,6 @@ const $store = useStore()
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
 const initialized = ref(false)
-function resetPage() {
-  storefronts.value = []
-  storefrontsPagination.value = { count: 0, limit: 0, offset: 0 }
-  orders.value = []
-  ordersPagination.value = { count: 0, limit: 0, offset: 0 }
-  initialized.value = false
-}
 
 
 // add delay to get loadAppPromise from MarketplaceLayout to initialize
@@ -680,6 +672,184 @@ table.orders-table td {
   animation: slideInUp 0.4s ease-out;
 }
 
+.mp-surface-card {
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06);
+}
+.mp-search-wrap :deep(.q-field--outlined .q-field__control) {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.65);
+}
+#app-container.dark .mp-search-wrap :deep(.q-field--outlined .q-field__control) {
+  background: rgba(255, 255, 255, 0.04);
+}
+.mp-section-head {
+  padding-bottom: 2px;
+}
+.mp-icon-btn {
+  color: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.03);
+}
+#app-container.dark .mp-icon-btn {
+  color: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.06);
+}
+.mp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.mp-filter-btn {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 0 16px;
+  color: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  font-weight: 500;
+  min-height: 34px;
+  transition: all 0.2s ease;
+}
+#app-container.dark .mp-filter-btn {
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.mp-filter-btn--active {
+  color: #fff !important;
+  background: var(--q-primary, #3b7bf6) !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 16px rgba(59, 123, 246, 0.28);
+}
+.mp-shop-card {
+  overflow: hidden;
+  border-radius: 16px !important;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  cursor: pointer;
+}
+.mp-shop-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.14);
+}
+.mp-shop-media {
+  position: relative;
+  overflow: hidden;
+}
+.mp-shop-img {
+  border-radius: 0;
+}
+.mp-shop-img--placeholder {
+  aspect-ratio: 2.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(59, 123, 246, 0.55);
+  background: linear-gradient(135deg, rgba(59, 123, 246, 0.14), rgba(59, 123, 246, 0.04));
+}
+#app-container.dark .mp-shop-img--placeholder {
+  color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+}
+.mp-shop-img :deep(.q-img__image) {
+  transition: transform 0.35s ease;
+}
+.mp-shop-card:hover .mp-shop-img :deep(.q-img__image) {
+  transform: scale(1.04);
+}
+.mp-shop-badges {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 4px;
+  z-index: 1;
+}
+.mp-shop-body {
+  padding: 12px 14px 14px;
+}
+.mp-shop-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mp-shop-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mp-shop-rating {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b07500;
+  cursor: pointer;
+}
+.mp-shop-rating .q-icon {
+  color: #f5b301;
+}
+.mp-shop-rating-count {
+  font-weight: 400;
+  opacity: 0.6;
+}
+#app-container.dark .mp-shop-rating {
+  color: #f5c451;
+}
+.mp-shop-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.3;
+  opacity: 0.68;
+  min-width: 0;
+}
+.mp-shop-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  opacity: 1;
+}
+.mp-shop-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mp-shop-status.is-open {
+  color: #1d9e57;
+}
+.mp-shop-status.is-closed {
+  color: #9aa4ad;
+}
+.mp-shop-status.is-soon {
+  color: var(--q-primary, #3b7bf6);
+}
+#app-container.dark .mp-shop-status.is-open {
+  color: #4ade80;
+}
+#app-container.dark .mp-shop-status.is-closed {
+  color: #8b96a3;
+}
+.mp-distance {
+  flex: none;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.8;
+}
 /* ==================== ANIMATIONS ==================== */
   @keyframes slideInUp {
     from {

@@ -1,49 +1,52 @@
 <template>
   <q-pull-to-refresh
-    id="app-container"
+    :id="dialogMode ? undefined : 'app-container'"
     class="marketplace-container"
-    :class="getDarkModeClass(darkMode)"
+    :class="[getDarkModeClass(darkMode), { 'mp-product-dialog-shell': dialogMode }]"
     @refresh="refreshPage"
   >
-    <HeaderNav :title="$t('Marketplace')" class="header-nav" />
-    <div class="q-pa-sm q-pt-md" :class="{'text-black': !darkMode }">
-      <div class="row items-center no-wrap q-px-sm">
-        <div class="text-h5">{{ product?.name }}</div>
-        <q-chip v-if="available == false" color="grey" text-color="white" class="q-my-none">
-          {{ $t('Unavailable') }}
-        </q-chip>
+    <HeaderNav v-if="!dialogMode" :title="$t('Marketplace')" class="header-nav" />
+    <q-btn
+      v-else
+      round
+      unelevated
+      icon="close"
+      class="mp-dialog-close"
+      aria-label="Close"
+      @click="$emit('close')"
+    />
+    <div class="q-pa-sm q-pt-md mp-product-page" :class="{'text-black': !darkMode }">
+      <div class="mp-product-head q-px-sm">
+        <div class="mp-product-name">{{ product?.name }}</div>
+        <span v-if="available == false" class="mp-pill mp-pill--muted">{{ $t('Unavailable') }}</span>
         <q-space/>
         <div
           v-if="product?.reviewSummary?.count"
-          class="text-right text-caption text-grey"
+          class="mp-review-summary"
           @click="() => openReviewsDialog = true"
         >
-          <div class="row items-center no-wrap">
-            <q-rating
-              readonly
-              max="5"
-              :model-value="product?.reviewSummary?.averageRating * (5 / 100)"
-              size="1.25em"
-              color="brandblue"
-              class="no-wrap"
-              icon-half="star_half"
-            />
-            <div>
-              {{ roundRating(product?.reviewSummary?.averageRating) }}
-            </div>
-          </div>
-          <div>
-            ({{ product?.reviewSummary?.count }}
-            {{ product?.reviewSummary?.count === 1 ? 'review' : 'reviews' }})
+          <q-rating
+            readonly
+            max="5"
+            :model-value="product?.reviewSummary?.averageRating * (5 / 100)"
+            size="1.1em"
+            color="brandblue"
+            class="no-wrap"
+            icon-half="star_half"
+          />
+          <div class="mp-review-meta">
+            <span class="mp-review-score">{{ roundRating(product?.reviewSummary?.averageRating) }}</span>
+            <span class="mp-review-count">({{ product?.reviewSummary?.count }})</span>
           </div>
         </div>
         <q-btn
           v-else-if="product?.id && canReview"
           flat
-          no-caps label="Rate product"
-          color="grey"
+          no-caps
+          label="Rate product"
+          color="brandblue"
           padding="xs sm"
-          class="q-r-mr-sm"
+          class="mp-link-btn"
           @click="() => rateProduct()"
         />
         <ReviewsListDialog ref="reviewsListDialog" v-model="openReviewsDialog" :product-id="productId">
@@ -82,135 +85,193 @@
         </ReviewsListDialog>
       </div>
       <q-btn
-        v-if="collectionId && collection?.id == collectionId" class="text-subtitle1 q-mx-sm"
+        v-if="collectionId && collection?.id == collectionId"
+        class="mp-collection-link q-ml-sm q-mb-sm"
         no-caps flat padding="none"
         :to="{ name: 'app-marketplace-collection', params: { collectionId: collection?.id } }"
       >
+        <q-icon name="folder_open" size="14px" class="q-mr-xs" />
         {{ collection?.name }}
       </q-btn>
 
       <div class="row items-center justify-center">
         <q-spinner v-if="!initialized && fetchingProduct" size="4em" color="primary"/>
       </div>
-      <div v-if="product?.description" class="q-mx-sm">
-        {{ product?.description  }}
-      </div>
-      <div class="row items-start">
-        <div
-          v-if="selectedVariant?.imageUrl || product?.displayImageUrl"
-          class="col-12 col-sm-8 q-pa-xs"
-        >
-          <q-img
-            :src="selectedVariant?.imageUrl || product?.displayImageUrl"
-            style="max-height:max(50vh, 400px);"
-            class="rounded-borders"
-            @click="() => openImage(
-              selectedVariant?.imageUrl || product?.displayImageUrl,
-              selectedVariant?.imageUrl ? selectedVariant?.name : product?.name,
-            )"
-          />
-        </div>
-        <div class="q-space q-pa-xs">
-          <template v-if="product?.hasVariants">
-            <q-item
-              v-for="(variant, index) in product?.variants" :key="variant?.id"
-              :active="variant === selectedVariant"
-              clickable
-              @click="selectedVariantIndex = index"
+      <div class="row items-start mp-layout">
+        <div class="col-12 col-sm-7 q-pa-xs">
+          <div class="mp-gallery">
+            <q-img
+              v-if="selectedVariant?.imageUrl || product?.displayImageUrl"
+              :src="selectedVariant?.imageUrl || product?.displayImageUrl"
+              ratio="1"
+              class="mp-gallery-img"
+              @click="() => openImage(
+                selectedVariant?.imageUrl || product?.displayImageUrl,
+                selectedVariant?.imageUrl ? selectedVariant?.name : product?.name,
+              )"
             >
-              <q-item-section>
-                <q-item-label>{{ variant?.name }}</q-item-label>
-              </q-item-section>
-              <q-item-section avatar>
-                <q-item-label>
-                  {{ variant?.markupPrice }} {{ currency }}
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-          </template>
-          <template v-else>
-            <div class="text-subtitle1 text-center">{{ selectedVariant?.markupPrice }} {{ currency }}</div>
-          </template>
-          <q-card
-            v-if="product?.cartOptions?.length"
-            class="q-my-sm pt-card"
-            :class="getDarkModeClass(darkMode)"
-          >
-            <q-card-section>
-              <div class="text-subtitle1">Options</div>
+              <template v-slot:loading>
+                <q-skeleton height="100%" width="100%" square />
+              </template>
+            </q-img>
+            <div v-else class="mp-gallery-placeholder">
+              <q-icon name="image" size="40px" />
+            </div>
+            <div
+              v-if="selectedVariant?.imageUrl || product?.displayImageUrl"
+              class="mp-gallery-hint"
+            >
+              <q-icon name="zoom_out_map" size="15px" />
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-sm-5 q-pa-xs">
+          <div class="mp-detail-card">
+            <div class="mp-price-row">
+              <div class="mp-price-big">
+                {{ selectedVariant?.markupPrice }}
+                <span class="mp-price-currency">{{ currency }}</span>
+              </div>
+              <span
+                v-if="requireStocks"
+                class="mp-stock-pill"
+                :class="selectedVariant?.availableStocks ? 'mp-stock-pill--ok' : 'mp-stock-pill--low'"
+              >
+                {{ selectedVariant?.availableStocks ? `In stock: ${selectedVariant?.availableStocks}` : 'No stocks' }}
+              </span>
+            </div>
+            <div v-if="product?.description" class="mp-desc">
+              {{ product?.description }}
+            </div>
+
+            <template v-if="product?.hasVariants">
+              <div class="mp-label">Variants</div>
+              <div class="mp-variants">
+                <button
+                  v-for="(variant, index) in product?.variants" :key="variant?.id"
+                  type="button"
+                  class="mp-variant"
+                  :class="{ 'mp-variant--active': variant === selectedVariant }"
+                  @click="selectedVariantIndex = index"
+                >
+                  <span class="mp-variant-name">{{ variant?.name }}</span>
+                  <span class="mp-variant-price">{{ variant?.markupPrice }} {{ currency }}</span>
+                  <q-icon
+                    v-if="variant === selectedVariant"
+                    name="check_circle"
+                    size="16px"
+                    class="mp-variant-check"
+                  />
+                </button>
+              </div>
+            </template>
+
+            <div v-if="product?.cartOptions?.length" class="mp-subcard">
+              <div class="mp-label">Options</div>
               <JSONFormPreview
                 v-model="cartOptionsFormData"
                 v-model:formDataErrors="cartOptionsFormErrors"
                 :schemaData="product?.cartOptions"
               />
-            </q-card-section>
-          </q-card>
-          <template v-if="product?.addons?.length">
-            <div class="text-h6">Addons</div>
-            <AddonsForm
-              ref="addonsForm"
-              :disable="!available || !activeStorefrontIsActive || cartOptionsHasErrors || savingActiveCart"
-              :addons="product?.addons"
-              :currency="currency"
-              v-model="addonsFormData"
-              :debounce="750"
-            />
-          </template>
-          <div v-if="selectedVariant?.id">
-            <div v-if="requireStocks" class="row items-center q-px-sm">
-              <div>
-                {{ selectedVariant?.availableStocks ? `In stock: ${selectedVariant?.availableStocks}` : 'No stocks' }}
-              </div>
-              <q-space/>
-              <div v-if="!cartItemHasStocks" class="text-red">
-                Not enough stocks
-              </div>
             </div>
-            <q-input
-              v-if="cartItem"
-              :disable="disableAddToCart"
-              label="Quantity"
-              dense outlined
-              :dark="darkMode"
-              type="number"
-              v-model.number="cartItemQuantity"
-              class="q-mt-md"
-              @update:model-value="() => saveActiveCartDebounced()"
-            >
-              <template v-slot:prepend>
-                <q-btn
-                  :disable="disableAddToCart"
-                  flat
-                  padding="xs"
-                  icon="remove"
-                  @click="() => {
-                    cartItemQuantity--;
-                    saveActiveCartDebounced();
-                  }"
-                />
-              </template>
-              <template v-slot:append>
-                <q-btn
-                  :disable="disableAddToCart"
-                  flat
-                  padding="xs"
-                  icon="add"
-                  @click="() => {
-                    cartItemQuantity++;
-                    saveActiveCartDebounced();
-                  }"
-                />
-              </template>
-            </q-input>
-            <q-btn
-              v-else
-              :disable="disableAddToCart"
-              no-caps label="Add to cart"
-              class="full-width q-mt-md button"
-              @click="addSelectedVariantToCart()"
-            />
+
+            <div v-if="product?.addons?.length" class="mp-subcard">
+              <div class="mp-label">Addons</div>
+              <AddonsForm
+                ref="addonsForm"
+                :disable="!available || !activeStorefrontIsActive || cartOptionsHasErrors || savingActiveCart"
+                :addons="product?.addons"
+                :currency="currency"
+                v-model="addonsFormData"
+                :debounce="750"
+              />
+            </div>
+
+            <div v-if="!cartItemHasStocks && requireStocks" class="mp-stock-error">
+              <q-icon name="error_outline" size="14px" />
+              Not enough stocks
+            </div>
+
+            <div v-if="!dialogMode && selectedVariant?.id" class="mp-action">
+              <q-input
+                v-if="cartItem"
+                :disable="disableAddToCart"
+                label="Quantity"
+                dense outlined
+                :dark="darkMode"
+                type="number"
+                v-model.number="cartItemQuantity"
+                class="mp-qty"
+                @update:model-value="() => saveActiveCartDebounced()"
+              >
+                <template v-slot:prepend>
+                  <q-btn
+                    :disable="disableAddToCart"
+                    flat
+                    round
+                    padding="xs"
+                    icon="remove"
+                    @click="() => {
+                      cartItemQuantity--;
+                      saveActiveCartDebounced();
+                    }"
+                  />
+                </template>
+                <template v-slot:append>
+                  <q-btn
+                    :disable="disableAddToCart"
+                    flat
+                    round
+                    padding="xs"
+                    icon="add"
+                    @click="() => {
+                      cartItemQuantity++;
+                      saveActiveCartDebounced();
+                    }"
+                  />
+                </template>
+              </q-input>
+              <q-btn
+                v-else
+                :disable="disableAddToCart"
+                no-caps
+                icon="shopping_bag"
+                :label="$t('AddToCart', {}, 'Add to cart')"
+                class="mp-cta"
+                @click="addSelectedVariantToCart()"
+              />
+            </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <div v-if="dialogMode && selectedVariant?.id" class="mp-dialog-footer">
+      <div class="mp-dialog-footer-inner">
+        <div class="mp-dialog-qty">
+          <q-btn
+            flat round dense
+            icon="remove"
+            :disable="disableAddToCart || !cartItem || cartItemQuantity <= 0"
+            aria-label="Decrease quantity"
+            @click="stepCartItem(-1)"
+          />
+          <span class="mp-dialog-qty-value">{{ cartItemQuantity || 0 }}</span>
+          <q-btn
+            flat round dense
+            icon="add"
+            :disable="disableAddToCart"
+            aria-label="Increase quantity"
+            @click="stepCartItem(1)"
+          />
+        </div>
+        <q-btn
+          no-caps
+          class="mp-dialog-add"
+          :disable="disableAddToCart || hasCartItem"
+          :label="hasCartItem ? 'In cart' : $t('AddToCart', {}, 'Add to cart')"
+          @click="addFromFooter"
+        />
       </div>
     </div>
   </q-pull-to-refresh>
@@ -238,8 +299,10 @@ const cachedBackend = getCachedBackend({ ttl: 30 * 1000 })
 const props = defineProps({
   collectionId: [Number, String],
   productId: [Number, String],
-  variantId: [Number, String]
+  variantId: [Number, String],
+  dialogMode: { type: Boolean, default: false },
 })
+defineEmits(['close'])
 
 const $q = useQuasar()
 const $store = useStore()
@@ -253,6 +316,8 @@ function resetPage() {
   collection.value.raw = null
   initialized.value = false
   productReview.value = null
+  cartOptionsFormData.value = {}
+  addonsFormData.value = []
   if (reviewsListDialog.value?.reviews) reviewsListDialog.value.reviews = []
 }
 
@@ -265,11 +330,6 @@ watch(() => [props.variantId], () => selectVariantFromProps())
 
 const customer = computed(() => $store.getters['marketplace/customer'])
 
-const storefrontId = computed(() => product.value?.storefrontId)
-onActivated(() => {
-  if (!storefrontId.value) return
-  $store.commit('marketplace/setActiveStorefrontId', storefrontId.value)
-})
 const activeStorefront = computed(() => $store.getters['marketplace/activeStorefront'])
 const activeStorefrontIsActive = computed(() => activeStorefront.value?.active)
 
@@ -299,11 +359,27 @@ function fetchProduct() {
   return cachedBackend.get(`products/${props?.productId}/`)
     .then(response => {
       product.value = Product.parse(response?.data)
+      if (product.value.storefrontId) {
+        $store.commit('marketplace/setActiveStorefrontId', product.value.storefrontId)
+      }
       if (!initialized.value) selectVariantFromProps()
+      fetchProductStorefront()
+      return response
     })
     .finally(() => {
       fetchingProduct.value = false
     })
+}
+
+const productStorefront = computed(() => {
+  return $store.getters['marketplace/getStorefront']?.(product.value?.storefrontId)
+})
+function fetchProductStorefront() {
+  const id = product.value?.storefrontId
+  if (!id) return Promise.resolve()
+  if (productStorefront.value?.currency?.code) return Promise.resolve()
+  return backend.get(`connecta/storefronts/${id}/`)
+    .then(response => $store.commit('marketplace/cacheStorefront', response?.data))
 }
 
 const available = computed(() => {
@@ -345,11 +421,12 @@ const cartItem = computed(() => {
 })
 
 const cartItemQuantity = ref(0)
-watch(() => cartItem.value?.quantity, () => cartItemQuantity.value = cartItem.value?.quantity)
+watch(() => cartItem.value?.quantity, () => cartItemQuantity.value = cartItem.value?.quantity || 0)
 watch(cartItemQuantity, () => {
   if (!cartItem.value) return
   cartItem.value.quantity = cartItemQuantity.value
 })
+const hasCartItem = computed(() => Boolean(cartItem.value) && cartItemQuantity.value > 0)
 
 const cartItemHasStocks = computed(() => {
   if (!requireStocks.value) return true
@@ -358,17 +435,17 @@ const cartItemHasStocks = computed(() => {
 })
 
 const savingActiveCart = ref(false)
-async function saveActiveCart() {
+async function saveActiveCart(cart = activeStorefrontCart.value) {
   if (cartOptionsHasErrors.value) return
   try {
     savingActiveCart.value = true
-    await $store.dispatch('marketplace/saveCart', activeStorefrontCart.value)
+    await $store.dispatch('marketplace/saveCart', cart)
   } finally {
     savingActiveCart.value = false
   }
 }
 
-const saveActiveCartDebounced = debounce((...args) => saveActiveCart(...args), 750)
+const saveActiveCartDebounced = debounce((cart) => saveActiveCart(cart), 750)
 
 const disableAddToCart = computed(() => {
   return !available.value ||
@@ -378,7 +455,37 @@ const disableAddToCart = computed(() => {
         savingActiveCart.value ||
         addonsFormError.value?.length > 0
 })
+function stepCartItem(delta) {
+  const cart = activeStorefrontCart.value
+  const item = cart?.items?.find(item => item?.variant?.id == selectedVariant.value?.id)
+  if (!item) {
+    if (delta > 0) addSelectedVariantToCart()
+    return
+  }
+  const nextQuantity = Math.max(0, (cartItemQuantity.value || 0) + delta)
+  cartItemQuantity.value = nextQuantity
+  item.quantity = nextQuantity
+  if (nextQuantity === 0) {
+    const index = cart.items.indexOf(item)
+    if (index >= 0) cart.items.splice(index, 1)
+  }
+  saveActiveCartDebounced(cart)
+}
+function addFromFooter() {
+  const cart = activeStorefrontCart.value
+  const item = cart?.items?.find(item => item?.variant?.id == selectedVariant.value?.id)
+  if (item) {
+    saveActiveCartDebounced.cancel()
+    item.quantity = 1
+    cartItemQuantity.value = 1
+    saveActiveCart(cart)
+    return
+  }
+  addSelectedVariantToCart()
+}
+
 async function addSelectedVariantToCart() {
+  saveActiveCartDebounced.cancel()
   addonsForm.value?.validate?.()
   if (addonsFormError.value?.length > 0) return
   if (cartOptionsHasErrors.value) return
@@ -403,6 +510,7 @@ async function addSelectedVariantToCart() {
         }
       })
     })
+    cartItemQuantity.value = 1
   }
   $store.dispatch('marketplace/saveCart', cart)
 }
@@ -435,6 +543,7 @@ watch(cartOptionsFormData, () => {
   saveActiveCart()
 }, { flush: 'post' })
 function resetCartOptionsFormData() {
+  if (!cartItem.value) return
   cartOptionsFormData.value = cartItem.value?.properties?.data || {}
 }
 
@@ -452,7 +561,16 @@ const addonsFormError = computed(() => {
 const addonsFormData = ref([].map(() => {
   return { addonOptionId: 0, inputValue: '' }
 }))
-watch(selectedVariant, () => addonsForm.value?.resetValidation())
+watch(selectedVariant, () => {
+  addonsForm.value?.resetValidation()
+  if (cartItem.value) {
+    resetCartOptionsFormData()
+    syncAddonsFormData()
+    return
+  }
+  cartOptionsFormData.value = {}
+  addonsFormData.value = []
+})
 watch(() => [product.value?.addons, cartItem.value?.addons], () => syncAddonsFormData())
 watch(addonsFormData, () => {
   if (!cartItem.value) return
@@ -476,6 +594,7 @@ watch(addonsFormData, () => {
 }, { immediate: true })
 
 function syncAddonsFormData() {
+  if (!cartItem.value) return
   if (!Array.isArray(cartItem.value?.addons)) {
     addonsFormData.value = []
     return
@@ -557,22 +676,411 @@ function stopStockAutoUpdate() {
 
 onMounted(() => startStockAutoUpdate())
 onUnmounted(() => stopStockAutoUpdate())
-onActivated(() => startStockAutoUpdate())
+onActivated(() => {
+  startStockAutoUpdate()
+  if (product.value?.storefrontId) {
+    $store.commit('marketplace/setActiveStorefrontId', product.value.storefrontId)
+  }
+})
 onDeactivated(() => stopStockAutoUpdate())
 
 async function refreshPage(done=() => {}) {
   try {
-    await Promise.all([
+    const results = await Promise.allSettled([
       fetchProduct(),
       fetchCollection(),
       fetchReview(),
       reviewsListDialog.value?.fetchReviews?.(),
     ])
+    results.filter(result => result.status === 'rejected')
+      .forEach(result => console.error('Product page refresh failed:', result.reason?.config?.url || result.reason?.message || result.reason))
     selectedVariantIndex.value = 0
   } finally {
-    $store.commit('marketplace/setActiveStorefrontId', product.value?.storefrontId)
+    if (product.value?.storefrontId) {
+      $store.commit('marketplace/setActiveStorefrontId', product.value.storefrontId)
+    }
     initialized.value = true
     done()
   }
 }
 </script>
+<style scoped>
+.mp-product-dialog-shell {
+  height: 100vh;
+  overflow-y: auto;
+  background: #fff;
+}
+.mp-product-dialog-shell.dark {
+  background: #181818;
+}
+.mp-product-dialog-shell .mp-product-page {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+.mp-dialog-close {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: 12px;
+  z-index: 1200;
+  background: #fff !important;
+  color: #111 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+.mp-dialog-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1100;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: #fff;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.mp-dialog-footer-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.mp-product-dialog-shell.dark .mp-dialog-footer {
+  background: #181818;
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+.mp-product-dialog-shell.light .mp-dialog-footer {
+  color: #1a1a1a;
+}
+.mp-dialog-qty {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 999px;
+}
+.mp-product-dialog-shell.dark .mp-dialog-qty {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.mp-dialog-qty-value {
+  min-width: 22px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mp-dialog-add {
+  flex: 1;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--q-primary, #3b7bf6) !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+.mp-dialog-add.q-btn--disabled {
+  opacity: 0.55;
+}
+.mp-product-page {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.mp-product-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mp-product-name {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  flex: 1;
+  min-width: 0;
+}
+.mp-review-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.03);
+}
+.dark .mp-review-summary {
+  background: rgba(255, 255, 255, 0.06);
+}
+.mp-review-meta {
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.mp-review-score {
+  font-weight: 600;
+}
+.mp-review-count {
+  opacity: 0.55;
+}
+.mp-link-btn {
+  font-size: 12px;
+  font-weight: 600;
+}
+.mp-collection-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--q-primary, #3b7bf6);
+  text-transform: none;
+}
+.mp-gallery {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+}
+.mp-gallery-img {
+  border-radius: 18px;
+  cursor: zoom-in;
+}
+.mp-gallery-img :deep(.q-img__image) {
+  transition: transform 0.4s ease;
+}
+.mp-gallery:hover .mp-gallery-img :deep(.q-img__image) {
+  transform: scale(1.03);
+}
+.mp-gallery-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(10, 16, 26, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.mp-gallery-placeholder {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 1px dashed rgba(0, 0, 0, 0.12);
+  color: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.02);
+}
+.dark .mp-gallery-placeholder {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+}
+.mp-detail-card {
+  border-radius: 18px;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.025);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+.dark .mp-detail-card {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.mp-price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mp-price-big {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--q-primary, #3b7bf6);
+}
+.mp-price-currency {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.65;
+}
+.mp-stock-pill {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.mp-stock-pill--ok {
+  color: #0e7a4a;
+  background: rgba(16, 185, 129, 0.14);
+}
+.mp-stock-pill--low {
+  color: #b42318;
+  background: rgba(239, 68, 68, 0.12);
+}
+.dark .mp-stock-pill--ok {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.14);
+}
+.dark .mp-stock-pill--low {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+}
+.mp-desc {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  opacity: 0.72;
+  white-space: pre-line;
+}
+.mp-label {
+  margin: 18px 0 8px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  opacity: 0.45;
+}
+.mp-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mp-variant {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.dark .mp-variant {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.mp-variant:hover {
+  border-color: rgba(0, 0, 0, 0.18);
+}
+.mp-variant--active {
+  border-color: var(--q-primary, #3b7bf6) !important;
+  background: rgba(59, 123, 246, 0.08);
+  box-shadow: 0 0 0 1px var(--q-primary, #3b7bf6) inset;
+}
+.mp-variant-name {
+  flex: 1;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-variant-price {
+  font-weight: 600;
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.mp-variant-check {
+  color: var(--q-primary, #3b7bf6);
+  flex: none;
+}
+.mp-subcard {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  margin-top: 14px;
+}
+.dark .mp-subcard {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+.mp-subcard .mp-label {
+  margin-top: 14px;
+}
+.mp-stock-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #d92d20;
+}
+.mp-action {
+  position: sticky;
+  bottom: 8px;
+  margin-top: 16px;
+}
+.mp-cta {
+  width: 100%;
+  height: 50px;
+  border-radius: 14px;
+  background: var(--q-primary, #3b7bf6) !important;
+  color: #fff !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 22px rgba(59, 123, 246, 0.3);
+}
+.mp-cta :deep(.q-icon) {
+  font-size: 19px;
+  margin-right: 6px;
+}
+.mp-qty :deep(.q-field__control) {
+  border-radius: 14px;
+  height: 50px;
+  background: rgba(255, 255, 255, 0.7);
+}
+.dark .mp-qty :deep(.q-field__control) {
+  background: rgba(255, 255, 255, 0.05);
+}
+.mp-subcard :deep(.control) {
+  margin-bottom: 10px;
+}
+.mp-subcard :deep(.control > label) {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.mp-subcard :deep(input.input),
+.mp-subcard :deep(select),
+.mp-subcard :deep(textarea) {
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 13px;
+  color: inherit;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.8);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.mp-subcard :deep(input.input:focus),
+.mp-subcard :deep(select:focus),
+.mp-subcard :deep(textarea:focus) {
+  border-color: var(--q-primary, #3b7bf6);
+  box-shadow: 0 0 0 3px rgba(59, 123, 246, 0.15);
+}
+.dark .mp-subcard :deep(input.input),
+.dark .mp-subcard :deep(select),
+.dark .mp-subcard :deep(textarea) {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+}
+.mp-subcard :deep(.validation) {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #e5484d;
+}
+</style>
