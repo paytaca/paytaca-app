@@ -595,6 +595,27 @@ export class JSONPaymentProtocol {
       }
     }))
 
+    // Safety net for any token category introduced by an input: keep token
+    // balances non-negative and return any remaining balance as change.
+    const inputTokenCategories = new Set(
+      txBuilder.inputs
+        .filter(input => input?.token?.category)
+        .map(input => input.token.category)
+    )
+    for (const category of inputTokenCategories) {
+      const excessTokens = txBuilder.tokenChange(category)
+      if (excessTokens < 0n) {
+        throw JsonPaymentProtocolError('Not enough token balance')
+      }
+      if (excessTokens > 0n) {
+        txBuilder.outputs.push({
+          to: toTokenAddress(changeAddress),
+          amount: 1000n,
+          token: { category, amount: excessTokens },
+        })
+      }
+    }
+
     const bchUtxos = await this.getUtxosFromWallet(wallet);
     for (const bchUtxo of bchUtxos) {
       if (txBuilder.excessSats >= 0n) break

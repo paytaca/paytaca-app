@@ -358,7 +358,11 @@ const isNFT = computed(() => {
          props.jpp?.parsed?.outputs?.some(output => output?.token?.nft)
 })
 
+const timeLeftMs = ref(null)
+
 const isExpired = computed(() => {
+  // Depend on the countdown so this recomputes as time passes.
+  const timeLeft = timeLeftMs.value
   if (!props.jpp) return false
   // Check if JPP has expired getter
   if (typeof props.jpp.expired === 'boolean') {
@@ -369,7 +373,7 @@ const isExpired = computed(() => {
     const expires = new Date(props.jpp.parsed.expires).getTime()
     return Date.now() > expires
   }
-  return false
+  return timeLeft !== null && timeLeft <= 0
 })
 
 function copyToClipboard(value, message) {
@@ -389,7 +393,6 @@ function txLink(txid) {
 
 const showDragSlide = ref(false)
 const expirationCountdown = ref('')
-const timeLeftMs = ref(null)
 const loadingStateRef = ref(null)
 let countdownInterval = null
 
