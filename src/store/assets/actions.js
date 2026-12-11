@@ -303,8 +303,11 @@ export async function getAssetMetadata (context, assetId) {
 export function reconcileAssetDecimals (context, token) {
   if (!token || !token.id) return
 
-  const decimals = Number(token.decimals)
-  if (!Number.isFinite(decimals)) return
+  const raw = token.decimals
+  if (typeof raw !== 'number' && typeof raw !== 'string') return
+
+  const decimals = Number(raw)
+  if (!String(raw).trim() || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) return
 
   const existing = context.getters.getAsset(token.id)
   const asset = Array.isArray(existing) ? existing[0] : null
