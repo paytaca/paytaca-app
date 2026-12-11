@@ -26,6 +26,7 @@ export class Card {
 
   set raw(data) {
     this._rawData = data;
+    this._cashInPolicy = null;
   }
 
   get raw() {
@@ -49,11 +50,18 @@ export class Card {
   }
 
   get contractRevision() {
-    return this.raw?.contract?.revision;
+    const contract = this.raw?.contract;
+    return this._cashInPolicy?.contract === contract
+      ? this._cashInPolicy.revision
+      : contract?.revision;
   }
 
   get cashInAddress() {
-    return this.raw?.contract?.cash_in_allowed === true ? this.cashAddress : undefined;
+    const contract = this.raw?.contract;
+    const allowed = this._cashInPolicy?.contract === contract
+      ? this._cashInPolicy.allowed
+      : contract?.cash_in_allowed === true;
+    return allowed ? contract?.cash_address : undefined;
   }
 
   async refreshCashInPolicy() {
@@ -73,8 +81,11 @@ export class Card {
     if (request !== this.cashInPolicyRequest || contract !== this.raw?.contract) return undefined;
     const sameContract = contract.contract_id === currentContract?.contract_id &&
       contract.cash_address === currentContract.cash_address;
-    contract.cash_in_allowed = sameContract && currentContract.cash_in_allowed === true;
-    if (sameContract) contract.revision = currentContract.revision;
+    this._cashInPolicy = {
+      contract,
+      allowed: sameContract && currentContract.cash_in_allowed === true,
+      revision: sameContract ? currentContract.revision : contract.revision
+    };
     return this.cashInAddress;
   }
 

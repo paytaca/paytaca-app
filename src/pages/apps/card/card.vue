@@ -268,6 +268,7 @@ import JourneyStepper from 'src/components/card/JourneyStepper.vue'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { Card } from 'src/services/card/card'
 import { cardLogger } from 'src/utils/debug-logger.js'
+import { consumeCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
 export default {
   mixins: [createCardLogic, CardMixin],
@@ -412,7 +413,7 @@ export default {
         this.activeTab = tabMap[requestedTab]
       }
     }
-    if (this.$route.query.action === 'withdraw') {
+    if (this.$route.query.action === 'withdraw' && consumeCardWithdrawalIntent(this.$route.params.id)) {
       await this.openCardWithdrawal(true)
     }
   },

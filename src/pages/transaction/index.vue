@@ -379,7 +379,7 @@
               class="q-px-lg"
               :label="cardsToWithdraw.length === 1 ? $t('Withdraw') : $t('CardWithdrawNamedCard', { name: card.alias || $t('PaytacaCard', {}, 'Paytaca Card') })"
               :to="{ name: 'card-details', params: { id: card.id }, query: { action: 'withdraw' } }"
-              @click="showCardWithdrawalNotice = false"
+              @click="setCardWithdrawalIntent(card.id); showCardWithdrawalNotice = false"
             />
           </q-card-actions>
         </q-card>
@@ -528,7 +528,7 @@ import { withTimeout } from 'src/utils/async-utils'
 import { debounce } from 'quasar'
 import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
-import { requestHomeDialog, releaseHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeDialogs } from 'src/utils/home-dialog-queue'
+import { requestHomeDialog, releaseHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeDialogs, setCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
 import Transaction from '../../components/transaction'
 import AssetCards from '../../components/asset-cards'
@@ -1033,6 +1033,7 @@ export default {
     }
   },
   methods: {
+    setCardWithdrawalIntent,
     releaseCardWithdrawalNotice () {
       if (this.cardWithdrawalDialogId) releaseHomeDialog(this.cardWithdrawalDialogId)
       this.cardWithdrawalDialogId = null
@@ -1051,7 +1052,7 @@ export default {
         if (!isCurrent()) return
         let page = 1
         let hasNext = true
-        while (hasNext && page <= 10 && isCurrent()) {
+        while (hasNext && isCurrent()) {
           const { data } = await cardBackend.get('/cards/', { params: { page, page_size: 50 } })
           if (!isCurrent()) return
           const candidates = (data.results || []).filter(card =>
@@ -1071,11 +1072,13 @@ export default {
             if (!isCurrent()) return
             this.cardsToWithdraw.push(...balances.filter(Boolean))
           }
-          hasNext = Boolean(data.next)
+          const totalCards = Number(data.count)
+          hasNext = Boolean(data.next) && Number.isSafeInteger(totalCards) && totalCards > page
           page++
         }
         if (isCurrent() && this.cardsToWithdraw.length) {
-          const id = 'card-withdrawal-' + walletHash
+          const noticeState = this.cardsToWithdraw.map(card => `${card.id}:${card.withdrawalBalanceBch}`).join('|')
+          const id = 'card-withdrawal-' + walletHash + '-' + noticeState
           this.cardWithdrawalDialogId = id
           requestHomeDialog(id, done => {
             if (!isCurrent() || !this.cardsToWithdraw.length) {

@@ -1,7 +1,7 @@
 
 import { cardLogger } from 'src/utils/debug-logger.js'
 import { SignatureTemplate, Contract, TransactionBuilder, Network, ElectrumNetworkProvider } from 'cashscript';
-import { DUST_LIMIT, P2PKH_DUST, TX_FEE } from '../constants.js';
+import { DUST_LIMIT, P2PKH_DUST } from '../constants.js';
 import { binToHex } from '@bitauth/libauth';
 import { pubkeyToPkHash } from '../utils.js';
 import { decodeCommitment, encodeCommitment, encodeMerchantHash } from '../auth-nft.js';
@@ -889,30 +889,36 @@ export class TapToPayV2 extends TapToPay {
         cardLogger.log('[sweep] Prepared outputs:', outputs)
 
         const provider = new ElectrumNetworkProvider(Network.MAINNET)
-        const tx = new TransactionBuilder({ provider })
-        tx.addInputs(inputs, contract.unlock.sweep(ownerPk, ownerSig))
-        tx.addOutputs(outputs)
-
+        let tx
         const dustTopUp = walletOutputs.reduce((total, output) => total + output.amount, 0n) - sweepAmount
-        const estimatedFee = tx.getTransactionSize() * 2n +
+        const baseTx = new TransactionBuilder({ provider })
+        baseTx.addInputs(inputs, contract.unlock.sweep(ownerPk, ownerSig))
+        baseTx.addOutputs(outputs)
+        let requiredFunding = dustTopUp + baseTx.getTransactionSize() * 2n +
             this.estimateFee({ numP2pkhInputs: 1, numOutputs: 1, feeRate: 2n })
-        const requiredFunding = estimatedFee + dustTopUp
-        const { 
-            cumulativeValue: fundingAmount, 
-            groupedUtxos: groupedBchFundingInputs, 
-            changeAddress 
-        } = await this.getFundingInputs(requiredFunding)
+        let funded = false
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const { cumulativeValue, groupedUtxos, changeAddress } = await this.getFundingInputs(requiredFunding)
+            if (BigInt(cumulativeValue) < requiredFunding) break
 
-        cardLogger.log('[sweep] Estimated fee:', estimatedFee)
+            tx = new TransactionBuilder({ provider })
+            tx.addInputs(inputs, contract.unlock.sweep(ownerPk, ownerSig))
+            tx.addOutputs(outputs)
+            groupedUtxos.forEach(({ inputs, signatureTemplate }) => {
+                tx.addInputs(inputs, signatureTemplate.unlockP2PKH())
+            })
 
-        if (fundingAmount < requiredFunding) {
-            return { success: false, message: 'Insufficient BCH balance to cover sweep fee.' }
+            const actualRequiredFunding = dustTopUp + tx.getTransactionSize() * 2n
+            if (BigInt(cumulativeValue) < actualRequiredFunding) {
+                requiredFunding = actualRequiredFunding +
+                    this.estimateFee({ numP2pkhInputs: 1, numOutputs: 1, feeRate: 2n })
+                continue
+            }
+            tx.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 2 })
+            funded = true
+            break
         }
-
-        groupedBchFundingInputs.forEach(({ inputs, signatureTemplate }) => {
-            tx.addInputs(inputs, signatureTemplate.unlockP2PKH())
-        })
-        tx.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 2 })
+        if (!funded) return { success: false, message: 'Insufficient BCH balance to cover sweep fee.' }
 
         cardLogger.log('[sweep] Transaction inputs:', tx.inputs)
         cardLogger.log('[sweep] Transaction outputs:', tx.outputs)

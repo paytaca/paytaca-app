@@ -422,9 +422,10 @@ export default {
         backgroundColor: 'rgba(0, 0, 0, 0.5)'
       })
 
-      await this.activeCard.sweep({ broadcast: true }).then(result => {
+      try {
+        const result = await this.activeCard.sweep({ broadcast: true })
         if (result?.success === false) throw new Error(result.message)
-        this.loadCardBalance()
+        await this.loadCardBalance()
         this.$q.notify({
           message: `Successfully sent ${this.satoshiToBch(this.cardBalance)} BCH to your wallet`,
           color: 'positive',
@@ -432,7 +433,7 @@ export default {
           position: 'top'
         })
         this.$emit('sweep-funds')
-      }).catch((error) => {
+      } catch (error) {
         cardLogger.error('[CardSettings] Sweep funds failed:', error.message || error)
         this.$q.notify({
           message: this.$t('FailedToSweepFunds', {}, 'Failed to sweep funds. Please try again.'),
@@ -440,10 +441,10 @@ export default {
           position: 'top',
           timeout: 2000
         })
-      })
-
-      this.$q.loading.hide()
-      this.showSweepFundsDialog = false
+      } finally {
+        this.$q.loading.hide()
+        this.showSweepFundsDialog = false
+      }
     },
     handleDeleteCard () {
       if (!this.activeCard) return
