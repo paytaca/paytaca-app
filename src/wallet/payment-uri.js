@@ -429,7 +429,7 @@ export class JSONPaymentProtocol {
   }
 
   get isValid() {
-    return Boolean(this.errors.length)
+    return !Boolean(this.errors.length)
   }
 
   get txids() {
@@ -555,9 +555,9 @@ export class JSONPaymentProtocol {
         wallet, nftOutput.token.category, nftOutput.token.nft
       )
       const utxo = utxos.find(utxo => {
-        return utxo.tokenid == nftOutput.token.category &&
-          utxo.capability == nftOutput.token.nft.capability &&
-          (utxo.commitment || '') == nftOutput.token.nft.commitment &&
+        return utxo.tokenid === nftOutput.token.category &&
+          utxo.capability === nftOutput.token.nft.capability &&
+          utxo.commitment === nftOutput.token.nft.commitment &&
           !utxosMap.has(`${utxo.txid}:${utxo.vout}`)
       })
       if (!utxo) throw JsonPaymentProtocolError('Not enough token NFT balance')
