@@ -81,10 +81,7 @@
 
             <div v-if="output?.token?.category" class="recipient-token q-mt-sm">
               <q-icon name="token" size="16px" class="q-mr-xs"/>
-              <span v-if="output?.token?.nft" class="text-brandblue">
-                NFT
-              </span>
-              <span v-else>
+              <span :class="{ 'text-brandblue': output?.token?.nft?.capability }">
                 {{ formatRecipientToken(output) }}
               </span>
             </div>
@@ -338,13 +335,14 @@ function formatRecipientAmount(amount) {
 }
 
 function formatRecipientToken(output) {
-  if (output?.token?.nft) {
-    return 'NFT'
-  }
-  if (output?.token?.category) {
-    return formatTokenAmount({ category: output.token.category, amount: output.token.amount })
-  }
-  return ''
+  const token = output?.token
+  if (!token?.category) return ''
+
+  const amount = Number(token.amount || 0)
+  const formattedAmount = formatTokenAmount({ category: token.category, amount })
+  if (!token.nft?.capability) return formattedAmount
+  if (!amount) return 'NFT'
+  return `NFT + ${formattedAmount}`
 }
 
 function formatRecipientFiatAmount(amount) {

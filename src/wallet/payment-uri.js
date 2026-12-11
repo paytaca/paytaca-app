@@ -402,8 +402,11 @@ export class JSONPaymentProtocol {
       amount: BigInt(new BigNumber(output.amount)),
       token: !output.token ? undefined : {
         category: output.token.category,
-        amount: BigInt(output.token.amount),
-        nft: output.token.nft,
+        amount: BigInt(output.token.amount ?? 0),
+        nft: !output.token.nft?.capability ? undefined : {
+          capability: output.token.nft.capability,
+          commitment: output.token.nft.commitment ?? '',
+        },
       },
     }
   }
@@ -443,8 +446,8 @@ export class JSONPaymentProtocol {
     const tokenAmountsMap = new Map();
     for (const output of this.parsed.outputs) {
       const category = output?.token?.category;
-      if (!category || output?.token?.nft?.capability) continue
-      const amount = output?.token?.amount;
+      const amount = Number(output?.token?.amount || 0);
+      if (!category || !amount) continue
       const subtotal = tokenAmountsMap.get(category) || 0;
       tokenAmountsMap.set(category, subtotal + amount);
     }
@@ -479,8 +482,8 @@ export class JSONPaymentProtocol {
   async getUtxosFromWallet(wallet, category, nft) {
     const params = {
       confirmed: this.source == JPPSourceTypes.BITPAY ? true : undefined,
-      is_cashtoken: category ? true : undefined,
-      is_cashtoken_nft: nft?.capability ? true : undefined,
+      is_cashtoken: category ? true : false,
+      is_cashtoken_nft: category ? Boolean(nft?.capability) : undefined,
     }
 
     /** @type {import("watchtower-cash-js").BCH} */
@@ -537,9 +540,9 @@ export class JSONPaymentProtocol {
       txBuilder.outputs.push(JSONPaymentProtocol.toBuilderOutput(this.parsed.outputs[i]))
     }
 
-    const nftOutputs = txBuilder.outputs.filter(output => output?.token?.nft)
-    const ftCatagories = txBuilder.outputs
-      .filter(output => output?.token && !output?.token?.nft)
+    const nftOutputs = txBuilder.outputs.filter(output => output?.token?.nft?.capability)
+    const tokenCategories = txBuilder.outputs
+      .filter(output => output?.token?.category)
       .map(output => output.token.category)
       .filter((element, index, list) => list.indexOf(element) === index)
 
@@ -552,7 +555,7 @@ export class JSONPaymentProtocol {
       const utxo = utxos.find(utxo => {
         return utxo.tokenid == nftOutput.token.category &&
           utxo.capability == nftOutput.token.nft.capability &&
-          utxo.commitment == nftOutput.token.nft.commitment && 
+          (utxo.commitment || '') == nftOutput.token.nft.commitment &&
           !utxosMap.has(`${utxo.txid}:${utxo.vout}`)
       })
       if (!utxo) throw JsonPaymentProtocolError('Not enough token NFT balance')
@@ -562,16 +565,20 @@ export class JSONPaymentProtocol {
       inputUtxos.push(utxo)
     }))
 
-    await Promise.all(ftCatagories.map(async category => {
-      const ftUtxos = await this.getUtxosFromWallet(wallet, category)
-      for (const ftUtxo of ftUtxos) {
-        if (txBuilder.tokenChange(category) >= 0n) break
+    await Promise.all(tokenCategories.map(async category => {
+      if (txBuilder.tokenChange(category) < 0n) {
+        const ftUtxos = await this.getUtxosFromWallet(wallet, category)
+        for (const ftUtxo of ftUtxos) {
+          if (txBuilder.tokenChange(category) >= 0n) break
 
-        if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
-        utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
+          // Never spend an NFT just to source fungible tokens.
+          if (ftUtxo.capability || ftUtxo.tokenid !== category) continue
+          if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
+          utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
 
-        txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo))
-        inputUtxos.push(ftUtxo)
+          txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo))
+          inputUtxos.push(ftUtxo)
+        }
       }
 
       const excessTokens = txBuilder.tokenChange(category);
@@ -592,6 +599,9 @@ export class JSONPaymentProtocol {
     for (const bchUtxo of bchUtxos) {
       if (txBuilder.excessSats >= 0n) break
 
+      // Never use a token-bearing UTXO to fund BCH fees; its tokens would be
+      // spent without a corresponding output.
+      if (bchUtxo.tokenid || bchUtxo.capability) continue
       if (utxosMap.has(`${bchUtxo.txid}:${bchUtxo.vout}`)) continue
       utxosMap.set(`${bchUtxo.txid}:${bchUtxo.vout}`, 1)
 
