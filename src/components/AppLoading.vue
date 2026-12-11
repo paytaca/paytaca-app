@@ -20,7 +20,7 @@ export default {
   name: 'AppLoading',
   mounted() {
     // Cross-fade: fade out the static loading splash from index.html
-    var staticSplash = document.getElementById('app-loading-static')
+    const staticSplash = document.getElementById('app-loading-static')
     if (staticSplash) {
       staticSplash.classList.add('fade-out')
       staticSplash.addEventListener('transitionend', function () {

@@ -578,7 +578,7 @@ async function refetchEscrowContract(address) {
 async function openOrderChatDialog(orderId) {
   let dialog
   
-  let timeoutId = setTimeout(() => {
+  const timeoutId = setTimeout(() => {
     dialog = $q.dialog({
       title: $t('LoadingChat', undefined, 'Loading chat'),
       progress: true, 

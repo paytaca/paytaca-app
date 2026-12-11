@@ -633,7 +633,7 @@ export function updateReadOnlyWalletConfig (state, { index, config }) {
 export function setUtxoScanTask(state, data) {
   if (!data?.walletHash || !data?.taskId) return
   const existingTaskInfo = state.utxoScanTasks[data.walletHash]
-  let newTask = existingTaskInfo?.taskId !== data.taskId
+  const newTask = existingTaskInfo?.taskId !== data.taskId
   state.utxoScanTasks[data.walletHash] = {
     timestamp: newTask ? Date.now() : existingTaskInfo?.timestamp,
     lastUpdate: Date.now(),

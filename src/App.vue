@@ -178,7 +178,6 @@ export default {
         document.body.style.setProperty('--pt-android-statusbar', overlaysStatusBar ? `${fallbackPx}px` : '0px')
       } catch (e) {
         // Never block app startup for this.
-        // eslint-disable-next-line no-console
         console.warn('[App] Failed to set android status bar inset:', e)
       }
     },
@@ -230,7 +229,7 @@ export default {
             overlay.style.visibility = 'visible'
             overlay.style.opacity = '1'
             // Force immediate reflow/repaint to ensure overlay is rendered before OS captures snapshot
-            overlay.offsetHeight // eslint-disable-line no-unused-expressions
+            overlay.offsetHeight
           } else {
             console.warn('[App] Privacy overlay element not found in DOM')
           }
@@ -522,7 +521,7 @@ export default {
 
       try {
         // added iterator 'ctr' to cap index to 50
-        for (var i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastBCHIndex && ctr < 50; i++, ctr++) {
+        for (let i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastBCHIndex && ctr < 50; i++, ctr++) {
           await getWalletByNetwork(wallet, 'bch').getNewAddressSet(i)
           resubscriptionInfo.lastIndex = i
         }
@@ -552,7 +551,7 @@ export default {
 
       try {
         // added iterator 'ctr' to cap index to 50
-        for (var i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastSLPIndex && ctr < 50; i++, ctr++) {
+        for (let i = resubscriptionInfo.lastIndex+1, ctr = 0; i <= lastSLPIndex && ctr < 50; i++, ctr++) {
           await wallet.SLP.getNewAddressSet(i)
           resubscriptionInfo.lastIndex = i
         }

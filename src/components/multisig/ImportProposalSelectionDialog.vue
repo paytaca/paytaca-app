@@ -57,13 +57,11 @@ import { onMounted } from 'vue'
 
 const { t: $t } = useI18n()
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   darkMode: Boolean,
   proposals: Array
 })
 
-// eslint-disable-next-line no-undef
 defineEmits([
   ...useDialogPluginComponent.emits
 ])

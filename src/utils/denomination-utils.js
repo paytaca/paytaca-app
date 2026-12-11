@@ -215,7 +215,7 @@ export function splitBchAmount (formattedAmount, denomination, symbol = '') {
   }
   
   // Remove symbol from the formatted amount if present
-  let numericPart = formattedAmount.replace(/\s*BCH\s*/i, '').trim()
+  const numericPart = formattedAmount.replace(/\s*BCH\s*/i, '').trim()
   
   // Find the decimal separator
   const { decimal } = getLocaleSeparators()

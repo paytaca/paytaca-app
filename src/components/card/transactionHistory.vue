@@ -137,7 +137,7 @@ export default {
         list = list.filter(t => t.merchant?.name?.toLowerCase().includes(s));
       }
       list.sort((a, b) => {
-        let mod = this.sortOrder === 'asc' ? 1 : -1;
+        const mod = this.sortOrder === 'asc' ? 1 : -1;
         if (this.sortKey === 'amount') return (a.amount - b.amount) * mod;
         return (new Date(a.created_at) - new Date(b.created_at)) * mod;
       });

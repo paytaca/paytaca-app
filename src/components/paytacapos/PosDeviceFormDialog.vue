@@ -136,7 +136,7 @@ const posDeviceForm = ref({
   branchId: null,
 })
 const branchOpts = computed(() => {
-  let opts = []
+  const opts = []
   if (Array.isArray(props.branchOptions)) opts.push.apply(opts, props.branchOptions)
   return opts
 })
@@ -165,7 +165,7 @@ const defaultBranch = computed(() => {
 async function savePosDevice() {
   loading.value = true
 
-  let posid = props.posDevice?.posid
+  const posid = props.posDevice?.posid
   const data = Object.assign({
     wallet_hash: props.posDevice?.walletHash || walletData?.value?.walletHash,
     branch_id: posDeviceForm.value.branchId,

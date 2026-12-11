@@ -850,34 +850,30 @@ export class Card {
       throw new Error('Merchant id and pubkey are required to mutate merchant auth token');
     }
 
-    try {
-      const mutation = {
-        authorized: authorized,
-        spendLimitSats: spendLimitSats,
+    const mutation = {
+      authorized: authorized,
+      spendLimitSats: spendLimitSats,
+    };
+
+    if (merchant) {
+      mutation.merchant = {
+        id: merchant.id,
+        pubkey: merchant.pubkey
       };
-
-      if (merchant) {
-        mutation.merchant = {
-          id: merchant.id,
-          pubkey: merchant.pubkey
-        };
-      }
-
-      const mutations = [mutation];
-      const mutationTarget = merchant ? 'merchant' : 'global';
-      cardLogger.log(`Mutating ${mutationTarget} auth token commitment:`, mutations);
-
-      const privateKey = this.wallet.privkey();
-      const mutateResponse = await this.contract.mutate({
-        ownerWif: privateKey,
-        mutations,
-        broadcast
-      });
-
-      return mutateResponse;
-    } catch (error) {
-      throw error;
     }
+
+    const mutations = [mutation];
+    const mutationTarget = merchant ? 'merchant' : 'global';
+    cardLogger.log(`Mutating ${mutationTarget} auth token commitment:`, mutations);
+
+    const privateKey = this.wallet.privkey();
+    const mutateResponse = await this.contract.mutate({
+      ownerWif: privateKey,
+      mutations,
+      broadcast
+    });
+
+    return mutateResponse;
   }
 
   /**

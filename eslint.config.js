@@ -46,6 +46,10 @@ export default [
   ...pluginVue.configs[ 'flat/essential' ],
 
   {
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error'
+    },
+
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -68,7 +72,7 @@ export default [
 
       'no-unused-vars': 'warn',
       'no-empty': ['error', { allowEmptyCatch: true }],
-      'no-useless-escape': 'warn',
+      'no-useless-escape': 'error',
       'no-control-regex': 'off',
       'getter-return': ['error', { allowImplicit: true }],
       'no-self-compare': 'error',
@@ -76,7 +80,10 @@ export default [
       'no-template-curly-in-string': 'error',
       'no-throw-literal': 'error',
       'array-callback-return': ['error', { allowImplicit: true }],
-      'no-useless-catch': 'warn',
+      'no-useless-catch': 'error',
+      'no-var': 'error',
+      'prefer-const': ['error', { destructuring: 'all' }],
+      'vue/comment-directive': ['error', { reportUnusedDisableDirectives: true }],
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
@@ -123,6 +130,30 @@ export default [
     ],
     rules: {
       'vue/no-mutating-props': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/wallet/cauldron/transact.js',
+      'src/wallet/stablehedge/short-proposal.js',
+      'src/wallet/stablehedge/transaction.js',
+    ],
+    rules: {
+      'no-var': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/components/ramp/fiat/dialogs/FilterSelectionDialog.vue',
+      'src/pages/apps/exchange/peer_to_peer/order-form.vue',
+      'src/services/card/contract/tap-to-pay.js',
+      'src/wallet/cauldron/transact.js',
+      'src/wallet/payment-uri.js',
+    ],
+    rules: {
+      'prefer-const': ['warn', { destructuring: 'all' }]
     }
   },
 

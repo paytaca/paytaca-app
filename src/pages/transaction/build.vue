@@ -1911,7 +1911,7 @@ export default {
       }
     },
     checkCauldronPoolsForFallback() {
-      for (var index = 0; index < this.inputExtras.length; index++) {
+      for (let index = 0; index < this.inputExtras.length; index++) {
         const status = this.getPoolTrackerStatus(index);
         if (!status) continue;
 
@@ -2006,7 +2006,7 @@ export default {
       const isSubscribed = this.poolTracker.isSubscribed(tokenId);
       const isPending = this.poolTracker.isPending(tokenId);
       const isFetchingFromApi = this.poolTracker.isFetchingPoolsFromApi(tokenId);
-      let status = this.poolTracker.getConnectionState();
+      const status = this.poolTracker.getConnectionState();
 
       const shouldSubscribe = !isSubscribed && !isPending;
       let shouldFallback = false;

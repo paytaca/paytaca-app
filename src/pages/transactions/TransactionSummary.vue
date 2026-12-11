@@ -426,7 +426,7 @@ function viewAssetDetail (history) {
   const assetId = history.asset?.id || ''
   const txid = transactionId.value
 
-  let query = { from: 'summary' }
+  const query = { from: 'summary' }
 
   
   if (assetId && assetId !== 'bch') {

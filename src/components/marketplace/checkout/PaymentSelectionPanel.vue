@@ -118,7 +118,7 @@ const bchPaymentOpt = FungibleCashToken.parse({ name: 'Bitcoin Cash', symbol: 'B
 const paymentOptions = ref([bchPaymentOpt])
 
 function parseTokenImageUrl(url, fallbackUrl=false) {
-  let domain = !fallbackUrl ? undefined : IPFS_DOMAINS[1];
+  const domain = !fallbackUrl ? undefined : IPFS_DOMAINS[1];
   return convertIpfsUrl(url, domain)
 }
 

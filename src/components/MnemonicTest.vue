@@ -58,8 +58,8 @@ const props = defineProps({
 const seedPhrase = computed(() => props.mnemonic.trim().split(' '))
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
-let shuffledSeedphrase = ref([])
-let rearrangedSeedphrase = ref([])
+const shuffledSeedphrase = ref([])
+const rearrangedSeedphrase = ref([])
 
 function reset () {
   shuffledSeedphrase.value = props.mnemonic.trim().split(' ')
@@ -110,7 +110,7 @@ function toggleRearrangedSeedphraseWord(word='', fromShuffledPhrase=true) {
 const matched = computed(() => {
   if (rearrangedSeedphrase.value.length !== seedPhrase.value.length) return false
 
-  for (var i = 0; i < seedPhrase.value.length; i++) {
+  for (let i = 0; i < seedPhrase.value.length; i++) {
     if (seedPhrase.value[i] !== rearrangedSeedphrase.value[i]) return false
   }
   return true

@@ -39,7 +39,7 @@ function getOAuthDomain() {
 		return url.hostname
 	} catch (e) {
 		// Fallback: extract hostname from string
-		const match = baseURL.match(/https?:\/\/([^\/]+)/)
+		const match = baseURL.match(/https?:\/\/([^/]+)/)
 		return match ? match[1] : 'localhost'
 	}
 }
@@ -353,7 +353,7 @@ export async function fetchServiceGroup (data) {
 	for (let attempt = 0; attempt <= MAX_AUTH_RETRIES; attempt++) {
 		try {
 			const headers = await getAuthHeaders()
-			let params = {
+			const params = {
 				'service-id': data.service.id,
 				limit: data.limit,
 				page: data.page
@@ -400,7 +400,7 @@ export async function fetchCategory (data) {
 	for (let attempt = 0; attempt <= MAX_AUTH_RETRIES; attempt++) {
 		try {
 			const headers = await getAuthHeaders()
-			let params = {
+			const params = {
 				'service-group-id': serviceGroupId,
 				limit: data.limit,
 				page: data.page
@@ -438,7 +438,7 @@ export async function fetchPromo (data) {
 	for (let attempt = 0; attempt <= MAX_AUTH_RETRIES; attempt++) {
 		try {
 			const headers = await getAuthHeaders()
-			let params = {
+			const params = {
 				limit: data.limit || 10,
 				page: data.page || 1,
 			}

@@ -147,7 +147,7 @@ export default {
 	},
 	async mounted () {	
 		const vm = this			
-		let result = await eloadServiceAPI.fetchService()
+		const result = await eloadServiceAPI.fetchService()
 
 		if (result.success) {			
 			vm.services = result.data
@@ -171,19 +171,19 @@ export default {
 		getDarkModeClass,
 		formatDate,
 	    async fetchOrders (overwrite=false) {
-	    	let vm = this
+	    	const vm = this
 	    	const isInitial = vm.initialLoading || (vm.orders.length === 0 && vm.paginationSettings.page === 1)
 	    	if (isInitial) vm.initialLoading = true
 	    	else vm.loadingMore = true
 
-	    	let data = {
+	    	const data = {
 	    		limit: vm.paginationSettings.limit,
 	    		page: vm.paginationSettings.page,
 	    		filters: vm.filters
 	    	}
 
 	    	try {
-	    		let result = await eloadServiceAPI.fetchOrders(data)
+	    		const result = await eloadServiceAPI.fetchOrders(data)
 
 	    		if (result.success) {
 	    			if (overwrite) {

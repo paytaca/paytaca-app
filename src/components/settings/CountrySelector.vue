@@ -57,7 +57,7 @@ export default {
         // Map language code to i18n locale
         // For denomination/number formatting, we use simple codes like 'en', 'ar'
         // For i18n translations, we need to map to available locales
-        let languageCode = selectedCountry.language
+        const languageCode = selectedCountry.language
         let i18nLocale = languageCode
         
         // Map simple language codes to available i18n locales

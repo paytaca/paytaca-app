@@ -25,7 +25,7 @@ export async function connectWebsocket(url='', reconnectOpts={maxAttempts:5, bas
   if (isNaN(exponentialBackoff)) return Promise.reject('Invalid backoff value')
 
   let lastError = null
-  for (var i = 0; i < maxAttempts; i++) {
+  for (let i = 0; i < maxAttempts; i++) {
     try {
       const resp = await initWebsocket(url)
       return Promise.resolve(resp.target)

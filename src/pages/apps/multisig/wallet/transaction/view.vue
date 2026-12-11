@@ -1,4 +1,3 @@
-<!-- eslint-disable no-mixed-spaces-and-tabs -->
 <template>
   <q-pull-to-refresh
     id="app-container"

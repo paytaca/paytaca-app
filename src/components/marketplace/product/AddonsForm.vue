@@ -219,7 +219,7 @@ export default defineComponent({
           .length
 
         if (selectedCount < addon?.minOpts || selectedCount > addon?.maxOpts) {
-          let errorMsg = selectedCount < addon?.minOpts
+          const errorMsg = selectedCount < addon?.minOpts
             ? `Select atleast ${addon?.minOpts}`
             : `Select only ${addon?.maxOpts}`
           _errors.push({ addonId: addon?.id, error: errorMsg })
