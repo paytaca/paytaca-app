@@ -530,6 +530,8 @@ export class JSONPaymentProtocol {
 
     const txBuilder = new TransactionBalancer()
     const feePerByte = this.validateFeeRate()
+    // Keep the wallet for signPreparedTx; preparation deliberately does not
+    // derive any private keys.
     this.wallet = wallet
     txBuilder.feePerByte = feePerByte
     // Signing is deferred until signPreparedTx(), so size inputs using the

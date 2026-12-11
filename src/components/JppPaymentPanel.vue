@@ -536,7 +536,9 @@ async function preparePayment() {
     props.jpp.validateFeeRate()
 
     // Always pay to a fresh change address so no funds land on an address
-    // whose public key was already exposed by a previous spend
+    // whose public key was already exposed by a previous spend. Preparing on
+    // panel open intentionally reserves this address and advances the cursor
+    // even if the invoice is never confirmed.
     const changeAddress = await getChangeAddress('bch')
     const prepared = await props.jpp.prepareTransaction(props.wallet, changeAddress)
     if (props.jpp?.parsed?.paymentId !== paymentId) return

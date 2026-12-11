@@ -1,0 +1,280 @@
+import assert from 'node:assert/strict'
+
+import {
+  JPP_DEFAULT_FEE_PER_BYTE,
+  JSONPaymentProtocol
+} from '../src/wallet/payment-uri.js'
+import { toTokenAddress } from '../src/utils/crypto.ts'
+
+const CATEGORY = 'aa'.repeat(32)
+const NFT_COMMITMENT = 'beef'
+const CHANGE_ADDRESS = 'bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'
+const TOKEN_ADDRESS = toTokenAddress(CHANGE_ADDRESS)
+const NFT_TXID = '11'.repeat(32)
+const FT_TXID = '22'.repeat(32)
+const BCH_TXID = '33'.repeat(32)
+
+function makeJpp ({ outputs, feePerByte = 1.1, paymentUrl = 'https://pay.example/invoice' } = {}) {
+  return new JSONPaymentProtocol({
+    paymentUrl,
+    chain: 'BCH',
+    currency: 'BCH',
+    network: 'main',
+    requiredFeePerByte: feePerByte,
+    outputs,
+    time: new Date().toISOString(),
+    expires: new Date(Date.now() + 60_000).toISOString()
+  })
+}
+
+function nftOutput (amount, { category = CATEGORY, commitment = NFT_COMMITMENT } = {}) {
+  return {
+    address: TOKEN_ADDRESS,
+    amount: 1000,
+    token: {
+      category,
+      amount,
+      nft: { capability: 'none', commitment }
+    }
+  }
+}
+
+function ftOutput (amount, category = CATEGORY) {
+  return {
+    address: TOKEN_ADDRESS,
+    amount: 1000,
+    token: { category, amount }
+  }
+}
+
+function bchOutput (amount = 1000) {
+  return { address: CHANGE_ADDRESS, amount }
+}
+
+function nftUtxo ({ amount = 0, value = 5000, capability = 'none', commitment = NFT_COMMITMENT, txid = NFT_TXID } = {}) {
+  return {
+    txid,
+    vout: 0,
+    value,
+    address_path: "m/44'/145'/0'/1/0",
+    tokenid: CATEGORY,
+    amount,
+    capability,
+    commitment
+  }
+}
+
+function ftUtxo ({ amount, value = 2000, txid = FT_TXID } = {}) {
+  return {
+    txid,
+    vout: 0,
+    value,
+    address_path: "m/44'/145'/0'/1/1",
+    tokenid: CATEGORY,
+    amount
+  }
+}
+
+function bchUtxo ({ value = 100_000, txid = BCH_TXID } = {}) {
+  return {
+    txid,
+    vout: 0,
+    value,
+    address_path: "m/44'/145'/0'/1/2"
+  }
+}
+
+function setUtxos (jpp, { nft = [], ft = [], bch = [] } = {}) {
+  jpp.getUtxosFromWallet = async (_wallet, category, nftFilter) => {
+    if (category && nftFilter) return nft
+    if (category) return ft
+    return bch
+  }
+}
+
+async function prepare (jpp, wallet = {}) {
+  return jpp.prepareTransaction(wallet, CHANGE_ADDRESS)
+}
+
+describe('JSON Payment Protocol', () => {
+  describe('fee rate', () => {
+    it('uses the default for missing, non-positive, or non-finite values', () => {
+      for (const value of [undefined, null, 0, -1, 'nope', Infinity, NaN]) {
+        assert.equal(JSONPaymentProtocol.parseFeePerByte(value), JPP_DEFAULT_FEE_PER_BYTE)
+      }
+    })
+
+    it('parses a finite positive rate', () => {
+      assert.equal(JSONPaymentProtocol.parseFeePerByte('2.5'), 2.5)
+    })
+
+    it('rejects an invoice rate above the cap before fetching UTXOs', async () => {
+      const jpp = makeJpp({ outputs: [bchOutput()], feePerByte: 5.01 })
+      let fetched = false
+      jpp.getUtxosFromWallet = async () => {
+        fetched = true
+        return []
+      }
+
+      await assert.rejects(() => prepare(jpp), /too high/)
+      assert.equal(fetched, false)
+    })
+  })
+
+  describe('HTTPS payment links', () => {
+    it('accepts an HTTPS link', () => {
+      const link = JSONPaymentProtocol.getPaymentLink(
+        'https://pay.example/?r=https%3A%2F%2Fpay.example%2Finvoice'
+      )
+      assert.equal(link?.href, 'https://pay.example/invoice')
+    })
+
+    it('rejects an HTTP redirect target', () => {
+      const link = JSONPaymentProtocol.getPaymentLink(
+        'https://pay.example/?r=http%3A%2F%2Fpay.example%2Finvoice'
+      )
+      assert.equal(link, null)
+    })
+
+    it('rejects a non-HTTPS payment URL on the payment object', () => {
+      assert.throws(
+        () => makeJpp({ outputs: [bchOutput()], paymentUrl: 'http://pay.example/invoice' }),
+        /HTTPS/
+      )
+    })
+  })
+
+  describe('token outputs', () => {
+    it('normalizes missing NFT token amounts and commitments', () => {
+      const output = JSONPaymentProtocol.toBuilderOutput({
+        address: TOKEN_ADDRESS,
+        amount: 1000,
+        token: {
+          category: CATEGORY,
+          nft: { capability: 'none' }
+        }
+      })
+
+      assert.equal(output.amount, 1000n)
+      assert.equal(output.token.amount, 0n)
+      assert.equal(output.token.nft.commitment, '')
+    })
+
+    it('does not treat an empty NFT object as an NFT', () => {
+      const output = JSONPaymentProtocol.toBuilderOutput({
+        address: TOKEN_ADDRESS,
+        amount: 1000,
+        token: {
+          category: CATEGORY,
+          amount: 5,
+          nft: {}
+        }
+      })
+
+      assert.equal(output.token.nft, undefined)
+    })
+
+    it('counts the fungible amount attached to an NFT output', () => {
+      const jpp = makeJpp({ outputs: [nftOutput(10), ftOutput(5)] })
+      assert.deepEqual(jpp.tokenAmounts, [{ category: CATEGORY, amount: 15 }])
+    })
+  })
+
+  describe('preparation', () => {
+    it('returns surplus fungible tokens from an NFT UTXO as change', async () => {
+      const jpp = makeJpp({ outputs: [nftOutput(10)] })
+      const wallet = {}
+      setUtxos(jpp, {
+        nft: [nftUtxo({ amount: 25, value: 5000 })],
+        bch: [bchUtxo()]
+      })
+
+      const prepared = await prepare(jpp, wallet)
+
+      assert.equal(jpp.wallet, wallet)
+      assert.equal(prepared.builder.tokenChange(CATEGORY), 0n)
+      const tokenChange = prepared.builder.outputs.find(output => (
+        output.token?.category === CATEGORY &&
+        output.token?.amount === 15n &&
+        !output.token?.nft
+      ))
+      assert.ok(tokenChange)
+      assert.equal(prepared.builder.inputs.every(input => !input.template), true)
+      assert.throws(() => jpp.signPreparedTx(), /not verified/)
+    })
+
+    it('adds fungible UTXOs when the NFT UTXO cannot cover the output amount', async () => {
+      const jpp = makeJpp({ outputs: [nftOutput(10)] })
+      setUtxos(jpp, {
+        nft: [nftUtxo({ amount: 5, value: 5000 })],
+        ft: [ftUtxo({ amount: 5, value: 2000 })],
+        bch: [bchUtxo()]
+      })
+
+      const prepared = await prepare(jpp)
+
+      assert.equal(prepared.builder.tokenChange(CATEGORY), 0n)
+      assert.deepEqual(
+        prepared.builder.inputs.map(input => input.txid),
+        [NFT_TXID, FT_TXID]
+      )
+    })
+
+    it('never uses an NFT UTXO as fungible-token funding', async () => {
+      const jpp = makeJpp({ outputs: [nftOutput(10)] })
+      const decoyNft = nftUtxo({
+        amount: 100,
+        value: 5000,
+        capability: 'mutable',
+        commitment: 'cafe',
+        txid: '44'.repeat(32)
+      })
+      setUtxos(jpp, {
+        nft: [nftUtxo({ amount: 5, value: 5000 })],
+        ft: [decoyNft, ftUtxo({ amount: 5, value: 2000 })],
+        bch: [bchUtxo()]
+      })
+
+      const prepared = await prepare(jpp)
+
+      assert.deepEqual(
+        prepared.builder.inputs.map(input => input.txid),
+        [NFT_TXID, FT_TXID]
+      )
+    })
+
+    it('never uses a token-bearing UTXO to fund BCH fees', async () => {
+      const jpp = makeJpp({ outputs: [bchOutput(100_000)] })
+      setUtxos(jpp, {
+        bch: [
+          ftUtxo({ amount: 100, value: 200_000, txid: '55'.repeat(32) }),
+          bchUtxo({ value: 200_000 })
+        ]
+      })
+
+      const prepared = await prepare(jpp)
+
+      assert.deepEqual(
+        prepared.builder.inputs.map(input => input.txid),
+        [BCH_TXID]
+      )
+    })
+
+    it('rejects an NFT whose fungible amount cannot be covered', async () => {
+      const jpp = makeJpp({ outputs: [nftOutput(10)] })
+      setUtxos(jpp, {
+        nft: [nftUtxo({ amount: 5, value: 5000 })],
+        ft: [],
+        bch: [bchUtxo()]
+      })
+
+      const originalError = console.error
+      console.error = () => {}
+      try {
+        await assert.rejects(() => prepare(jpp), /Not enough token balance/)
+      } finally {
+        console.error = originalError
+      }
+    })
+  })
+})
