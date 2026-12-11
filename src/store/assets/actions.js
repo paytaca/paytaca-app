@@ -292,6 +292,37 @@ export async function getAssetMetadata (context, assetId) {
   }
 }
 
+/**
+ * Heal a cached asset whose decimals disagree with fresh Watchtower metadata.
+ * A stale `decimals: 0` persisted in the vault renders raw balances 100x too
+ * large (e.g. 300 PUSD shown as 30,000), and `addNewAsset` never overwrites an
+ * existing entry, so the correction has to happen explicitly.
+ * @param {Object} context
+ * @param {{ id: String, decimals: Number }} token
+ */
+export function reconcileAssetDecimals (context, token) {
+  if (!token || !token.id) return
+
+  const raw = token.decimals
+  if (typeof raw !== 'number' && typeof raw !== 'string') return
+
+  const decimals = Number(raw)
+  if (!String(raw).trim() || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) return
+
+  const existing = context.getters.getAsset(token.id)
+  const asset = Array.isArray(existing) ? existing[0] : null
+  if (!asset) return
+  if (Number(asset.decimals) === decimals) return
+
+  context.commit('updateAssetMetadata', {
+    id: asset.id,
+    name: asset.name,
+    symbol: asset.symbol,
+    decimals,
+    logo: asset.logo || '',
+  })
+}
+
 // REMOVED: filterFavoriteAssets - Never use Vuex state for displaying favorites
 // Favorites should always be fetched from the backend API to avoid showing outdated data
 // export function filterFavoriteAssets (context, assets) {

@@ -253,12 +253,10 @@
 
 <script>
 import { getCardActivationAttempt } from 'src/services/card/storage';
-import Card from 'src/services/card/card.js';
 import { loadCardUser } from 'src/services/card/user';
 import QrScanner from 'src/components/qr-scanner.vue';
 import ResumeActivateCardDialog from 'src/components/card/ResumeActivateCardDialog.vue';
 import ActivateCardAttemptMixin from 'src/mixins/card/activate-card-mixin';
-import { clearCardActivationAttempt } from 'src/services/card/storage';
 
 export default {
   name: 'ActivateCardForm',
@@ -418,27 +416,18 @@ export default {
 
     async onRetryActivation() {
       this.showResumeActivateCardDialog = false;
-      this.onActivateCard(true);
+      return this.onActivateCard(true);
     },
 
     async onActivateCard(retry = false) {
       this.state = 'processing';
       this.activatingCard = true
       
-      let lastAttempt = null;
-      if (retry) {
-        lastAttempt = await getCardActivationAttempt(this.user.wallet.walletHash)
-      }
-
-      const category = this.card.category || lastAttempt?.ownershipCategory
       try {
-        const user = await loadCardUser();   
-        const { _rawData: data } = await user.fetchCardByIdentifier(category)
-          .catch((err) => {
-            throw err;
-          });
-
-        const card = await Card.createInitialized(data)
+        const user = await loadCardUser();
+        const lastAttempt = retry ? await getCardActivationAttempt(user.wallet.walletHash) : null;
+        const category = lastAttempt?.ownershipCategory || this.card.category;
+        const card = await user.fetchCardByIdentifier(category);
 
         await card.activate(this.onProgress, lastAttempt)
         this.state = "success";
@@ -446,7 +435,10 @@ export default {
 
       } catch (error) {
         this.state = 'error';
-        this.errorMessage = error.message || this.$t('ErrorActivatingCardMessage', {}, 'An error occurred while activating your card.');
+        const { status, data } = error.response || {};
+        const paused = status === 409 && ['issuance_paused', 'activation_paused'].includes(data?.code);
+        const pauseMessage = paused && typeof data.error === 'string' ? data.error : '';
+        this.errorMessage = pauseMessage || error.message || this.$t('ErrorActivatingCardMessage', {}, 'An error occurred while activating your card.');
       } finally {
         this.activatingCard = false
       }

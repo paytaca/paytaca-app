@@ -511,6 +511,7 @@ export default {
 </script>
 <style scoped>
 .footer-panel {
+  z-index: 2000;
   pointer-events: none;
 }
 .footer-panel * {

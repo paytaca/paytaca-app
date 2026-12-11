@@ -381,6 +381,7 @@ export default {
             .map(result => {
               const storeAssets = this.$store.getters['assets/getAsset'](result.id)
               const storeAsset = Array.isArray(storeAssets) && storeAssets.length > 0 ? storeAssets[0] : null
+              this.$store.dispatch('assets/reconcileAssetDecimals', { id: result.id, decimals: result.decimals })
 
               const logo = storeAsset?.logo || (result.image_url ? convertIpfsUrl(result.image_url) : null)
 
@@ -388,7 +389,7 @@ export default {
                 id: result.id,
                 name: storeAsset?.name || result.name || 'Unknown Token',
                 symbol: storeAsset?.symbol || result.symbol || '',
-                decimals: storeAsset?.decimals !== undefined ? storeAsset.decimals : (result.decimals || 0),
+                decimals: result.decimals ?? storeAsset?.decimals ?? 0,
                 logo: logo,
                 balance: result.balance !== undefined ? result.balance : 0,
                 favorite: result.favorite === true || result.favorite === 1 ? 1 : 0,

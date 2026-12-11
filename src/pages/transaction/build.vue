@@ -1200,7 +1200,6 @@ export default {
       // skip the usual route when found a valid JSON payment protocol url
       if (paymentUriData?.jpp?.valid) {
         this.jpp = await sendPageUtils.handleJpp(paymentUriData.jpp.paymentUri, this.darkMode)
-        window.jpp = this.jpp;
         return
       }
 
