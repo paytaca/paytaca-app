@@ -91,7 +91,7 @@
         <!-- Total Section -->
         <q-separator spaced class="q-mt-md" />
         <div class="total-section q-mt-md">
-          <div class="row items-center justify-between">
+          <div class="row items-start justify-between no-wrap">
             <div class="text-body1 text-weight-medium">{{ $t('Total') }}</div>
             <div class="total-amounts">
               <div class="total-amount-primary">{{ amountFormatted }} {{ denomination }}</div>
@@ -111,7 +111,7 @@
           </div>
           <template v-if="preparedNetworkFeeSats !== null">
             <q-separator spaced class="q-mt-sm" />
-            <div class="row items-center justify-between q-mt-sm">
+            <div class="row items-start justify-between no-wrap q-mt-sm">
               <div class="text-body2" :class="darkMode ? 'text-grey-5' : 'text-grey-7'">
                 {{ $t('NetworkFee') }}
               </div>
@@ -122,7 +122,7 @@
                 </div>
               </div>
             </div>
-            <div class="row items-center justify-between q-mt-sm">
+            <div class="row items-start justify-between no-wrap q-mt-sm">
               <div class="text-body1 text-weight-medium">
                 {{ $t('TotalIncludingNetworkFee', {}, 'Total including network fee') }}
               </div>
@@ -208,13 +208,12 @@
         {{ errorMsg }}
       </q-banner>
       <div v-if="!showDragSlide && !loading && !isExpired && !isNearExpiration" class="q-mt-md">
-            <q-btn
-              no-caps
-              :label="errorMsg ? $t('Retry') : $t('Confirm')"
-          class="full-width"
-              @click="onConfirm"
-            />
-          </div>
+        <q-btn
+          no-caps
+          :label="errorMsg ? $t('Retry') : $t('Confirm')"
+          class="full-width bg-grad q-mt-md text-white"
+          @click="onConfirm"/>
+      </div>
     </div>
     <DragSlide
       v-if="showDragSlide && !loading && !isExpired && !isNearExpiration"
