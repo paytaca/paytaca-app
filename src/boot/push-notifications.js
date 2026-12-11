@@ -510,7 +510,21 @@ export default boot(({ app }) => {
       'pushNotificationActionPerformed',
       notificationAction => {
         const notification = notificationAction?.notification
-        // Two cold-start cases route through the stash:
+        if (!notification) return
+
+        // Always persist the tapped notification, including warm taps. The
+        // in-memory copy is cleared whenever the app goes inactive (lock
+        // screen, biometric prompt), and push-notification-router recovers
+        // from this stash after unlock. Without it a warm tap routed through
+        // the lock screen falls back to the home page.
+        try {
+          localStorage.setItem('push_opened_notification', JSON.stringify(notification))
+        } catch (err) {
+          console.error('Failed to stash opened push notification:', err)
+        }
+
+        // Dispatch immediately only when the store is hydrated and the event
+        // was not replayed. Two cold-start cases stay on the stash instead:
         // 1. Event delivered during boot module evaluation, before this listener
         //    attaches — the store is not hydrated yet (a commit would be wiped
         //    by the vuex boot's replaceState)
@@ -518,11 +532,6 @@ export default boot(({ app }) => {
         //    store is hydrated but the router is not installed yet
         // App.vue processes the stash after boot completes
         if (!store.state.global.bootHydrated || manager.events.replaying) {
-          try {
-            localStorage.setItem('push_opened_notification', JSON.stringify(notification))
-          } catch (err) {
-            console.error('Failed to stash opened push notification:', err)
-          }
           return
         }
         store.commit('notification/setOpenedNotification', notification)
