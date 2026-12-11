@@ -127,6 +127,7 @@
   </div>
 
   <div 
+    ref="fundsManagement"
     class="settings-section q-mb-md"
   >
     <div class="settings-header q-pa-md">
@@ -189,19 +190,19 @@
       <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
-            <div class="text-h6 text-weight-bold" :class="textColor">Sweep Funds</div>
+            <div class="text-h6 text-weight-bold" :class="textColor">Withdraw</div>
             <q-btn flat round dense icon="close" :color="$q.dark.isActive ? 'grey-4' : 'grey-6'" @click="showSweepFundsDialog = false" />
           </div>
           <div class="q-mb-md" :class="textColorGrey">
             This will transfer all funds ({{ satoshiToBch(cardBalance) || 0 }} BCH) from your card back to your wallet.
           </div>
           <div class="text-caption text-negative">
-            Are you sure you want to sweep all funds?
+            Are you sure you want to withdraw all funds?
           </div>
         </q-card-section>
         <q-card-actions align="right" class="q-px-lg q-pb-md">
           <q-btn flat label="Cancel" :color="$q.dark.isActive ? 'grey-4' : 'grey-7'" rounded @click="showSweepFundsDialog = false" />
-          <q-btn unelevated label="Sweep Funds" color="primary" class="bg-grad text-white" rounded @click="handleSweepFunds" />
+          <q-btn unelevated label="Withdraw" color="primary" class="bg-grad text-white" rounded @click="handleSweepFunds" />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -339,6 +340,13 @@ export default {
   },
   methods: {
     satoshiToBch,
+    async openSweepFunds(confirmSweep = false) {
+      this.showSweepFunds = true
+      await this.loadCardBalance()
+      await this.$nextTick()
+      this.$refs.fundsManagement?.scrollIntoView({ block: 'nearest' })
+      if (confirmSweep && this.hasCardBalance) this.showSweepFundsDialog = true
+    },
     async loadData() {
       this.isLocked = this.activeCard.isLocked || false;
       this.isAlertsEnabled = this.activeCard.isAlertsEnabled || false;
@@ -398,11 +406,6 @@ export default {
       cardLogger.log('[CardSettings] handleSweepFunds called')
       cardLogger.log('[CardSettings] activeCard:', this.activeCard)
 
-      this.$q.loading.show({
-        message: this.$t('SweepingFundsPleaseWait', {}, 'Sweeping funds, please wait...'),
-        backgroundColor: 'rgba(0, 0, 0, 0.5)'
-      })
-      
       if (this.cardBalance <= 0) {
         this.$q.notify({
           message: this.$t('NoFundsToSweep', {}, 'No funds to sweep'),
@@ -414,8 +417,15 @@ export default {
         return
       }
 
-      await this.activeCard.sweep({ broadcast: true }).then(() => {
-        this.loadCardBalance()
+      this.$q.loading.show({
+        message: this.$t('SweepingFundsPleaseWait', {}, 'Sweeping funds, please wait...'),
+        backgroundColor: 'rgba(0, 0, 0, 0.5)'
+      })
+
+      try {
+        const result = await this.activeCard.sweep({ broadcast: true })
+        if (result?.success === false) throw new Error(result.message)
+        await this.loadCardBalance()
         this.$q.notify({
           message: `Successfully sent ${this.satoshiToBch(this.cardBalance)} BCH to your wallet`,
           color: 'positive',
@@ -423,7 +433,7 @@ export default {
           position: 'top'
         })
         this.$emit('sweep-funds')
-      }).catch((error) => {
+      } catch (error) {
         cardLogger.error('[CardSettings] Sweep funds failed:', error.message || error)
         this.$q.notify({
           message: this.$t('FailedToSweepFunds', {}, 'Failed to sweep funds. Please try again.'),
@@ -431,10 +441,10 @@ export default {
           position: 'top',
           timeout: 2000
         })
-      })
-
-      this.$q.loading.hide()
-      this.showSweepFundsDialog = false
+      } finally {
+        this.$q.loading.hide()
+        this.showSweepFundsDialog = false
+      }
     },
     handleDeleteCard () {
       if (!this.activeCard) return
