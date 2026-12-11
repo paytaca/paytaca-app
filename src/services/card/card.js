@@ -8,15 +8,12 @@ import { getChangeAddress } from 'src/utils/send-page-utils';
 import { isTokenAddress } from 'src/utils/address-utils.js';
 import { reverseHex } from 'src/marketplace/escrow/utils.js';
 import { 
-  createCardActivationAttempt,
   saveCardActivationAttempt, 
   updateCardActivationAttempt, 
   getCardActivationAttempt,
   clearCardActivationAttempt,
   CardActivationStatus
 } from './storage';
-
-import { encodeCommitment } from 'src/services/card/auth-nft';
 
 export class Card {
   constructor(data) {

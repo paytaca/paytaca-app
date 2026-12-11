@@ -894,8 +894,8 @@ export class TapToPayV2 extends TapToPay {
         tx.addOutputs(outputs)
 
         const dustTopUp = walletOutputs.reduce((total, output) => total + output.amount, 0n) - sweepAmount
-        const estimatedFee = tx.getTransactionSize() +
-            this.estimateFee({ numP2pkhInputs: 1, numOutputs: 1, feeRate: 1n })
+        const estimatedFee = tx.getTransactionSize() * 2n +
+            this.estimateFee({ numP2pkhInputs: 1, numOutputs: 1, feeRate: 2n })
         const requiredFunding = estimatedFee + dustTopUp
         const { 
             cumulativeValue: fundingAmount, 
@@ -912,7 +912,7 @@ export class TapToPayV2 extends TapToPay {
         groupedBchFundingInputs.forEach(({ inputs, signatureTemplate }) => {
             tx.addInputs(inputs, signatureTemplate.unlockP2PKH())
         })
-        tx.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 1 })
+        tx.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 2 })
 
         cardLogger.log('[sweep] Transaction inputs:', tx.inputs)
         cardLogger.log('[sweep] Transaction outputs:', tx.outputs)

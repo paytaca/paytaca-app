@@ -323,10 +323,14 @@ export default {
     async copyContractAddress () {
       const card = this.card
       if (!this.cashInAddress) return
-      const address = await card.refreshCashInPolicy()
-      if (address && this.showDialog && card === this.card && address === this.cashInAddress) {
-        navigator.clipboard.writeText(address)
-        this.notifySuccess('Contract address copied!')
+      try {
+        const address = await card.refreshCashInPolicy()
+        if (address && this.showDialog && card === this.card && address === this.cashInAddress) {
+          await navigator.clipboard.writeText(address)
+          this.notifySuccess('Contract address copied!')
+        }
+      } catch {
+        this.$q.notify({ type: 'error', message: 'Unable to copy the contract address.', timeout: 5000 })
       }
     },
 

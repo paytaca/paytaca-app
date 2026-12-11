@@ -1051,24 +1051,26 @@ export default {
         if (!isCurrent()) return
         let page = 1
         let hasNext = true
-        while (hasNext && isCurrent()) {
+        while (hasNext && page <= 10 && isCurrent()) {
           const { data } = await cardBackend.get('/cards/', { params: { page, page_size: 50 } })
           if (!isCurrent()) return
           const candidates = (data.results || []).filter(card =>
             card.contract?.revision === 'v1_mutate' && card.contract.cash_in_allowed !== true
           )
-          const balances = await Promise.all(candidates.map(async card => {
-            try {
-              const { data } = await cardBackend.get(`/cards/${card.id}/bch-balance/`)
-              const balanceSats = Number(data.bch_balance)
-              if (!Number.isFinite(balanceSats) || balanceSats <= 0) return null
-              return { ...card, withdrawalBalanceBch: (balanceSats / 100000000).toFixed(8).replace(/\.?0+$/, '') }
-            } catch {
-              return null
-            }
-          }))
-          if (!isCurrent()) return
-          this.cardsToWithdraw.push(...balances.filter(Boolean))
+          for (let index = 0; index < candidates.length && isCurrent(); index += 5) {
+            const balances = await Promise.all(candidates.slice(index, index + 5).map(async card => {
+              try {
+                const { data } = await cardBackend.get(`/cards/${card.id}/bch-balance/`)
+                const balanceSats = Number(data.bch_balance)
+                if (!Number.isFinite(balanceSats) || balanceSats <= 0) return null
+                return { ...card, withdrawalBalanceBch: (balanceSats / 100000000).toFixed(8).replace(/\.?0+$/, '') }
+              } catch {
+                return null
+              }
+            }))
+            if (!isCurrent()) return
+            this.cardsToWithdraw.push(...balances.filter(Boolean))
+          }
           hasNext = Boolean(data.next)
           page++
         }
