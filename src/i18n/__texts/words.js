@@ -17,6 +17,8 @@ const words = [
     Applications: "Applications",
     Category: "Category",
     Token: "Token",
+    NFT: "NFT",
+    NFTs: "NFTs",
     Approve: "Approve",
     Apps: "Apps",
     Balance: "Balance",

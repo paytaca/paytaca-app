@@ -69,6 +69,7 @@ const STUBS = {
         this.BCH = { _api: { get: async () => ({ data: { utxos: [] } }), post: async () => ({ data: {} }) } }
       }
     }
+    export class Address {}
   `),
   'src/utils/send-page-utils': dataModule(`
     export async function getChangeAddress () { return 'bitcoincash:change' }
@@ -78,7 +79,49 @@ const STUBS = {
   `)
 }
 
+const WALLET_STUB = dataModule('export class Wallet {}')
+const SINGLE_WALLET_STUB = dataModule(`
+  export default class SingleWallet {
+    constructor () {
+      this.wif = 'test-wif'
+      this.cashAddress = 'bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'
+      this.testnetAddress = 'bchtest:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'
+      this.isChipnet = false
+    }
+  }
+`)
+const BCH_URI_STUB = dataModule('export function decodeBIP0021URI () { return null }')
+
 const SCOPED_STUBS = {
+  // JPP tests need the payment class without booting the full wallet stack.
+  './index': {
+    url: WALLET_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  './single-wallet': {
+    url: SINGLE_WALLET_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  './chipnet': {
+    url: mock('hub-runtime.mjs'),
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/wallet/bch': {
+    url: BCH_URI_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/utils/utxo-utils': {
+    url: mock('jpp-utxo-utils.mjs'),
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/wallet': {
+    url: WALLET_STUB,
+    parents: [srcFile('utils/utxo-utils.ts')]
+  },
+  'src/wallet/single-wallet': {
+    url: SINGLE_WALLET_STUB,
+    parents: [srcFile('utils/utxo-utils.ts')]
+  },
   // The elite and rewards specs replace methods on the api mock and need these
   // modules to import that same object. `lift-token.js` and
   // `engagementhub-utils.js` must keep the real axios instances from `api.js`,
@@ -124,8 +167,14 @@ export async function resolve (specifier, context, nextResolve) {
   if (Object.hasOwn(STUBS, specifier)) {
     return { url: STUBS[specifier], shortCircuit: true }
   }
+  if (specifier === 'src/wallet') {
+    return nextResolve(new URL('src/wallet/index.ts', ROOT).href, context)
+  }
   if (specifier.startsWith('src/')) {
     return nextResolve(new URL(withExtension(specifier, ROOT), ROOT).href, context)
+  }
+  if (specifier === 'cashscript/dist/utils') {
+    return nextResolve(`${specifier}.js`, context)
   }
   if (
     specifier.startsWith('.') &&
