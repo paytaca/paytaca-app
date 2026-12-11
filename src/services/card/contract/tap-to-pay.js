@@ -847,7 +847,7 @@ export class TapToPayV2 extends TapToPay {
         cardLogger.log('[sweep] Owner public key hash:', ownerPkh)
 
         const ownerUtxo = await this.getOwnershipPkhUtxo()
-        const decodedCommitment = ownerUtxo.token?.nft?.commitment ? decodeOwnershipCommitment(ownerUtxo.token.nft.commitment) : undefined
+        const decodedCommitment = ownerUtxo?.token?.nft?.commitment ? decodeOwnershipCommitment(ownerUtxo.token.nft.commitment) : undefined
         if (!decodedCommitment || decodedCommitment.value !== ownerPkh) {
             throw new Error('Invalid owner token UTXO or ownership not set correctly. Cannot proceed with sweep.')
         }
@@ -855,6 +855,7 @@ export class TapToPayV2 extends TapToPay {
         cardLogger.log('[sweep] Owner UTXO:', ownerUtxo)
         const { cumulativeValue: sweepAmount, utxos: bchUtxos } = await this.getBchUtxos()
         cardLogger.log('[sweep] BCH UTXOs:', bchUtxos)
+        if (bchUtxos.length === 0) return { success: false, message: 'No BCH to sweep.' }
         
         // Prepare inputs
         const inputs = [{
@@ -876,42 +877,42 @@ export class TapToPayV2 extends TapToPay {
 
         cardLogger.log('[sweep] Prepared inputs:', inputs)
 
-        // Prepare outputs
+        const walletOutputs = bchInputs.map(({ satoshis }) => ({
+            to: toAddress,
+            amount: satoshis < P2PKH_DUST ? P2PKH_DUST : satoshis
+        }))
         const outputs = [
             { to: contract.tokenAddress, amount: toBigInt(ownerUtxo.satoshis), token: ownerUtxo.token },
-            { to: toAddress, amount: sweepAmount }
+            ...walletOutputs
         ]
 
         cardLogger.log('[sweep] Prepared outputs:', outputs)
 
-        // Estimate fee
-        const estimatedFee = this.estimateFee({ numContractInputs: inputs.length, numP2pkhInputs: 1, numOutputs: 3 })
+        const provider = new ElectrumNetworkProvider(Network.MAINNET)
+        const tx = new TransactionBuilder({ provider })
+        tx.addInputs(inputs, contract.unlock.sweep(ownerPk, ownerSig))
+        tx.addOutputs(outputs)
+
+        const dustTopUp = walletOutputs.reduce((total, output) => total + output.amount, 0n) - sweepAmount
+        const estimatedFee = tx.getTransactionSize() +
+            this.estimateFee({ numP2pkhInputs: 1, numOutputs: 1, feeRate: 1n })
+        const requiredFunding = estimatedFee + dustTopUp
         const { 
             cumulativeValue: fundingAmount, 
             groupedUtxos: groupedBchFundingInputs, 
             changeAddress 
-        } = await this.getFundingInputs(estimatedFee)
+        } = await this.getFundingInputs(requiredFunding)
 
         cardLogger.log('[sweep] Estimated fee:', estimatedFee)
-        
-        const changeAmount = fundingAmount - BigInt(estimatedFee)
-        
-        if (fundingAmount < BigInt(estimatedFee)) {
+
+        if (fundingAmount < requiredFunding) {
             return { success: false, message: 'Insufficient BCH balance to cover sweep fee.' }
         }
 
-        if (changeAmount > DUST_LIMIT) {
-            outputs.push({ to: changeAddress, amount: changeAmount })
-        }
-
-        const provider = new ElectrumNetworkProvider(Network.MAINNET)
-        const tx = new TransactionBuilder({provider})
-
-        tx.addInputs(inputs, contract.unlock.sweep(ownerPk, ownerSig))
         groupedBchFundingInputs.forEach(({ inputs, signatureTemplate }) => {
             tx.addInputs(inputs, signatureTemplate.unlockP2PKH())
         })
-        tx.addOutputs(outputs)
+        tx.addBchChangeOutputIfNeeded({ to: changeAddress, feeRate: 1 })
 
         cardLogger.log('[sweep] Transaction inputs:', tx.inputs)
         cardLogger.log('[sweep] Transaction outputs:', tx.outputs)

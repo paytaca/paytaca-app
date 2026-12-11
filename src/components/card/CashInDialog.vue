@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="showDialog" full-width>
+  <q-dialog v-if="cashInAddress" v-model="showDialog" full-width @hide="$emit('close')">
     <q-card class="cash-in-dialog q-mx-lg pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="border-radius: 24px;">
       <q-card-section class="q-pa-lg cash-in-section">
         <!-- Header -->
@@ -29,7 +29,7 @@
         <div class="deposit-card q-mb-lg pt-card-2" :class="$q.dark.isActive ? 'dark' : 'light'">
           <div class="flex flex-center q-py-md">
             <qr-code
-              :text="card?.cashAddress || ''"
+              :text="cashInAddress"
               :size="160"
               :padding="16"
               border-width="0px"
@@ -37,7 +37,7 @@
           </div>
           <div class="flex flex-center q-px-md q-pb-md">
             <div class="address-badge" :class="$q.dark.isActive ? 'address-badge-dark' : 'address-badge-light'">
-              <span class="address-text" :class="textColor">{{ formatContractAddress(card?.cashAddress) }}</span>
+              <span class="address-text" :class="textColor">{{ formatContractAddress(cashInAddress) }}</span>
               <q-icon name="content_copy" size="14px" class="cursor-pointer" color="primary" @click="copyContractAddress" />
             </div>
           </div>
@@ -150,8 +150,6 @@
 <script>
 import CardMixin from 'src/mixins/card/card-mixin.js'
 import DragSlide from '../drag-slide.vue';
-import { loadCardUser } from 'src/services/card/user';
-import { getChangeAddress } from 'src/utils/send-page-utils';
 
 export default {
   name: "CashInDialog",
@@ -179,6 +177,9 @@ export default {
     };
   },
   computed: {
+    cashInAddress() {
+      return this.card?.cashInAddress
+    },
     // Dark mode computed properties for UI classes
     textColor() {
       return this.$q.dark.isActive ? 'text-white' : 'text-black'
@@ -284,15 +285,19 @@ export default {
     },
 
     async handleCashIn () {
+      if (!this.cashInAddress) return
       this.$q.loading.show({
         message: this.$t('ProcessingCashIn', {}, 'Processing cash in...')
       })
       const sendAmount = this.cryptoCashInAmount
-      const user = await loadCardUser()
-      const wallet = await user.wallet.getRawWallet()
-      const changeAddress = await getChangeAddress('bch', { isChipnet: wallet.isChipnet })
-      const result = await wallet.sendBch(sendAmount, this.card?.cashAddress, changeAddress)
-      this.$q.loading.hide()
+      let result
+      try {
+        result = await this.card.cashIn(sendAmount)
+      } catch (error) {
+        result = { success: false, error: error.message }
+      } finally {
+        this.$q.loading.hide()
+      }
 
       if (result.success) {
         this.notifySuccess(
@@ -312,20 +317,19 @@ export default {
     },
 
     onHideCashInDialog () {
-      this.$emit('close')
+      this.showDialog = false
     },
 
-    copyContractAddress () {
-      const address = this.getContractAddress(this.card)
-      if (address) {
+    async copyContractAddress () {
+      const card = this.card
+      if (!this.cashInAddress) return
+      const address = await card.refreshCashInPolicy()
+      if (address && this.showDialog && card === this.card && address === this.cashInAddress) {
         navigator.clipboard.writeText(address)
         this.notifySuccess('Contract address copied!')
       }
     },
 
-    getContractAddress (card) {
-      return card?.cashAddress
-    },
   }
 };
 </script>
