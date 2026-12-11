@@ -1507,6 +1507,7 @@ export default {
             const symbol = storeAsset?.symbol || result.symbol || ''
             const decimals = result.decimals ?? storeAsset?.decimals ?? 0
             const effectiveLogo = storeAsset?.logo || logo
+            this.$store.dispatch('assets/reconcileAssetDecimals', { id: result.id, decimals: result.decimals })
 
             return {
               id: result.id,
