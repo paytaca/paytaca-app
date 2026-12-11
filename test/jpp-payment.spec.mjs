@@ -4,8 +4,13 @@ import {
   JPP_DEFAULT_FEE_PER_BYTE,
   JSONPaymentProtocol
 } from '../src/wallet/payment-uri.js'
+import { binToHex, decodeTransactionBCH, hexToBin } from '@bitauth/libauth'
+import { TransactionBalancer } from '../src/wallet/stablehedge/transaction-utils.js'
 import { toTokenAddress } from '../src/utils/crypto.ts'
-import { setWatchtowerP2pkhTemplateFactory } from './mocks/jpp-utxo-utils.mjs'
+import {
+  setWatchtowerP2pkhTemplateFactory,
+  watchtowerUtxoToCashscript
+} from './mocks/jpp-utxo-utils.mjs'
 
 const CATEGORY = 'aa'.repeat(32)
 const NFT_COMMITMENT = 'beef'
@@ -57,6 +62,8 @@ function bchOutput (amount = 1000) {
   return { address: CHANGE_ADDRESS, amount }
 }
 
+// WatchtowerUtxo shape: `value` is BCH satoshis; `amount` is the fungible
+// token amount. This mirrors the production Watchtower API payload.
 function nftUtxo ({ amount = 0, value = 5000, capability = 'none', commitment = NFT_COMMITMENT, txid = NFT_TXID } = {}) {
   return {
     txid,
@@ -70,6 +77,8 @@ function nftUtxo ({ amount = 0, value = 5000, capability = 'none', commitment = 
   }
 }
 
+// WatchtowerUtxo shape: `value` is BCH satoshis; `amount` is the fungible
+// token amount.
 function ftUtxo ({ amount, value = 2000, txid = FT_TXID } = {}) {
   return {
     txid,
@@ -212,6 +221,14 @@ describe('JSON Payment Protocol', () => {
       const jpp = makeJpp({ outputs: [nftOutput(10), ftOutput(5)] })
       assert.deepEqual(jpp.tokenAmounts, [{ category: CATEGORY, amount: 15 }])
     })
+
+    it('maps Watchtower value and amount fields to CashScript satoshis and tokens', () => {
+      const cashscriptUtxo = watchtowerUtxoToCashscript(nftUtxo({ amount: 25, value: 5000 }))
+
+      assert.equal(cashscriptUtxo.satoshis, 5000n)
+      assert.equal(cashscriptUtxo.token.amount, 25n)
+      assert.equal(cashscriptUtxo.token.nft.commitment, NFT_COMMITMENT)
+    })
   })
 
   describe('preparation', () => {
@@ -232,9 +249,38 @@ describe('JSON Payment Protocol', () => {
         output.token?.amount === 15n &&
         !output.token?.nft
       ))
-      assert.ok(tokenChange)
+      assert.ok(tokenChange, 'expected fungible token change output')
       assert.equal(prepared.builder.inputs.every(input => !input.template), true)
       assert.throws(() => jpp.signPreparedTx(), /not verified/)
+    })
+
+    it('matches an NFT UTXO when the invoice omits amount and commitment', async () => {
+      const jpp = makeJpp({
+        outputs: [{
+          address: TOKEN_ADDRESS,
+          amount: 1000,
+          token: {
+            category: CATEGORY,
+            nft: { capability: 'none' }
+          }
+        }]
+      })
+      setUtxos(jpp, {
+        nft: [nftUtxo({ amount: 0, commitment: '' })],
+        bch: [bchUtxo()]
+      })
+
+      const prepared = await prepare(jpp)
+
+      assert.equal(prepared.builder.inputs[0].txid, NFT_TXID)
+      assert.equal(prepared.builder.inputs[0].token.amount, 0n)
+      assert.equal(prepared.builder.tokenChange(CATEGORY), 0n)
+      assert.equal(
+        prepared.builder.outputs.some(output => (
+          output.token?.category === CATEGORY && output.token?.amount > 0n
+        )),
+        false
+      )
     })
 
     it('adds fungible UTXOs when the NFT UTXO cannot cover the output amount', async () => {
@@ -312,6 +358,27 @@ describe('JSON Payment Protocol', () => {
     })
   })
 
+  describe('unsigned transaction', () => {
+    it('encodes each input with an empty unlocking bytecode', () => {
+      const builder = new TransactionBalancer()
+      builder.inputs.push({ txid: NFT_TXID, vout: 0, satoshis: 10_000n })
+      builder.inputs.push({ txid: FT_TXID, vout: 1, satoshis: 20_000n })
+      builder.outputs.push({ to: CHANGE_ADDRESS, amount: 1000n })
+
+      const decoded = decodeTransactionBCH(hexToBin(builder.buildUnsigned()))
+
+      assert.equal(typeof decoded, 'object')
+      assert.equal(decoded.inputs.length, 2)
+      assert.equal(decoded.outputs.length, 1)
+      assert.equal(decoded.inputs[0].outpointIndex, 0)
+      assert.equal(decoded.inputs[1].outpointIndex, 1)
+      assert.equal(binToHex(decoded.inputs[0].outpointTransactionHash), NFT_TXID)
+      assert.equal(binToHex(decoded.inputs[1].outpointTransactionHash), FT_TXID)
+      assert.equal(decoded.inputs[0].unlockingBytecode.length, 0)
+      assert.equal(decoded.inputs[1].unlockingBytecode.length, 0)
+    })
+  })
+
   describe('signing', () => {
     afterEach(() => setWatchtowerP2pkhTemplateFactory(null))
 
@@ -323,7 +390,10 @@ describe('JSON Payment Protocol', () => {
         { txid: NFT_TXID, vout: 0 },
         { txid: FT_TXID, vout: 1 }
       ]
-      const inputUtxos = [{ id: 'utxo-1' }, { id: 'utxo-2' }]
+      const inputUtxos = [
+        nftUtxo({ amount: 0, value: 5000 }),
+        ftUtxo({ amount: 5, value: 2000 })
+      ]
       const calls = []
       let buildCount = 0
 
