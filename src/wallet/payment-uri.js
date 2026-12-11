@@ -396,6 +396,14 @@ export class JSONPaymentProtocol {
     return feePerByte
   }
 
+  validateNetwork() {
+    const network = String(this.parsed.network || '').toLowerCase()
+    if (network && network !== 'main' && network !== 'mainnet') {
+      throw JsonPaymentProtocolError('Unsupported network')
+    }
+    return network
+  }
+
   static toBuilderOutput(output) {
     return {
       to: output.address,
@@ -422,14 +430,15 @@ export class JSONPaymentProtocol {
   get errors() {
     const errors = []
     if (this.parsed.currency !== 'BCH') errors.push('Unsupported currency')
-    if (this.parsed.network && this.parsed.network !== 'main') errors.push('Invalid network')
+    const network = String(this.parsed.network || '').toLowerCase()
+    if (network && network !== 'main' && network !== 'mainnet') errors.push('Invalid network')
 
     if (!this.parsed.outputs.length) errors.push('No outputs found')
     return errors
   }
 
   get isValid() {
-    return !Boolean(this.errors.length)
+    return this.errors.length === 0
   }
 
   get txids() {
@@ -512,6 +521,7 @@ export class JSONPaymentProtocol {
    * @param {Wallet} wallet 
    */
   async prepareTransaction(wallet, changeAddress) {
+    this.validateNetwork()
     if (this.parsed.outputs.find(output => !output.address.startsWith('bitcoincash') && !output.address.startsWith('bchtest:'))) {
       throw JsonPaymentProtocolError('Invalid recipient address')
     }
@@ -782,6 +792,12 @@ export class JSONPaymentProtocol {
       if (typeof error?.response?.data?.msg === 'string') throw JsonPaymentProtocolError(error?.response?.data?.msg)
       throw error
     }
+  }
+
+  clearSigningState() {
+    this.wallet = null
+    this.preparedTx = null
+    this.signedTxHex = null
   }
 
   async pay() {

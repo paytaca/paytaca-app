@@ -110,6 +110,10 @@ const SCOPED_STUBS = {
     url: BCH_URI_STUB,
     parents: [srcFile('wallet/payment-uri.js')]
   },
+  'src/utils/utxo-utils': {
+    url: mock('jpp-utxo-utils.mjs'),
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
   'src/wallet': {
     url: WALLET_STUB,
     parents: [srcFile('utils/utxo-utils.ts')]

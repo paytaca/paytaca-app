@@ -5,6 +5,7 @@ import {
   JSONPaymentProtocol
 } from '../src/wallet/payment-uri.js'
 import { toTokenAddress } from '../src/utils/crypto.ts'
+import { setWatchtowerP2pkhTemplateFactory } from './mocks/jpp-utxo-utils.mjs'
 
 const CATEGORY = 'aa'.repeat(32)
 const NFT_COMMITMENT = 'beef'
@@ -14,12 +15,17 @@ const NFT_TXID = '11'.repeat(32)
 const FT_TXID = '22'.repeat(32)
 const BCH_TXID = '33'.repeat(32)
 
-function makeJpp ({ outputs, feePerByte = 1.1, paymentUrl = 'https://pay.example/invoice' } = {}) {
+function makeJpp ({
+  outputs,
+  feePerByte = 1.1,
+  paymentUrl = 'https://pay.example/invoice',
+  network = 'main'
+} = {}) {
   return new JSONPaymentProtocol({
     paymentUrl,
     chain: 'BCH',
     currency: 'BCH',
-    network: 'main',
+    network,
     requiredFeePerByte: feePerByte,
     outputs,
     time: new Date().toISOString(),
@@ -108,6 +114,11 @@ describe('JSON Payment Protocol', () => {
       assert.equal(JSONPaymentProtocol.parseFeePerByte('2.5'), 2.5)
     })
 
+    it('accepts a rate exactly at the cap', () => {
+      const jpp = makeJpp({ outputs: [bchOutput()], feePerByte: 5 })
+      assert.equal(jpp.validateFeeRate(), 5)
+    })
+
     it('rejects an invoice rate above the cap before fetching UTXOs', async () => {
       const jpp = makeJpp({ outputs: [bchOutput()], feePerByte: 5.01 })
       let fetched = false
@@ -117,6 +128,20 @@ describe('JSON Payment Protocol', () => {
       }
 
       await assert.rejects(() => prepare(jpp), /too high/)
+      assert.equal(fetched, false)
+    })
+  })
+
+  describe('network', () => {
+    it('rejects a non-mainnet invoice before fetching UTXOs', async () => {
+      const jpp = makeJpp({ outputs: [bchOutput()], network: 'test' })
+      let fetched = false
+      jpp.getUtxosFromWallet = async () => {
+        fetched = true
+        return []
+      }
+
+      await assert.rejects(() => prepare(jpp), /Unsupported network/)
       assert.equal(fetched, false)
     })
   })
@@ -134,6 +159,15 @@ describe('JSON Payment Protocol', () => {
         'https://pay.example/?r=http%3A%2F%2Fpay.example%2Finvoice'
       )
       assert.equal(link, null)
+    })
+
+    it('fetch rejects an HTTP redirect target', async () => {
+      await assert.rejects(
+        () => JSONPaymentProtocol.fetch(
+          'https://pay.example/?r=http%3A%2F%2Fpay.example%2Finvoice'
+        ),
+        /HTTPS/
+      )
     })
 
     it('rejects a non-HTTPS payment URL on the payment object', () => {
@@ -275,6 +309,81 @@ describe('JSON Payment Protocol', () => {
       } finally {
         console.error = originalError
       }
+    })
+  })
+
+  describe('signing', () => {
+    afterEach(() => setWatchtowerP2pkhTemplateFactory(null))
+
+    it('attaches signing templates only during the build and strips them afterwards', () => {
+      const jpp = makeJpp({ outputs: [bchOutput()] })
+      const wallet = { id: 'fake-wallet' }
+      const templates = [{ id: 'first' }, { id: 'second' }]
+      const inputs = [
+        { txid: NFT_TXID, vout: 0 },
+        { txid: FT_TXID, vout: 1 }
+      ]
+      const inputUtxos = [{ id: 'utxo-1' }, { id: 'utxo-2' }]
+      const calls = []
+      let buildCount = 0
+
+      const builder = {
+        inputs,
+        build () {
+          buildCount++
+          assert.equal(inputs[0].template, templates[0])
+          assert.equal(inputs[1].template, templates[1])
+          return 'signed-hex'
+        }
+      }
+
+      jpp.wallet = wallet
+      jpp.preparedTx = { builder, verified: true, inputUtxos }
+      setWatchtowerP2pkhTemplateFactory((utxo, receivedWallet) => {
+        calls.push({ utxo, wallet: receivedWallet })
+        return templates[calls.length - 1]
+      })
+
+      assert.equal(jpp.signPreparedTx(), 'signed-hex')
+      assert.equal(buildCount, 1)
+      assert.deepEqual(calls.map(call => call.utxo), inputUtxos)
+      assert.deepEqual(calls.map(call => call.wallet), [wallet, wallet])
+      assert.equal(inputs[0].template, undefined)
+      assert.equal(inputs[1].template, undefined)
+      assert.equal(jpp.signedTxHex, 'signed-hex')
+    })
+
+    it('strips signing templates when the build fails', () => {
+      const jpp = makeJpp({ outputs: [bchOutput()] })
+      const template = { id: 'first' }
+      const input = { txid: NFT_TXID, vout: 0 }
+      const builder = {
+        inputs: [input],
+        build () {
+          assert.equal(input.template, template)
+          throw new Error('build failed')
+        }
+      }
+
+      jpp.wallet = {}
+      jpp.preparedTx = { builder, verified: true, inputUtxos: [{}] }
+      setWatchtowerP2pkhTemplateFactory(() => template)
+
+      assert.throws(() => jpp.signPreparedTx(), /build failed/)
+      assert.equal(input.template, undefined)
+    })
+
+    it('clears the wallet and prepared transaction after payment', () => {
+      const jpp = makeJpp({ outputs: [bchOutput()] })
+      jpp.wallet = {}
+      jpp.preparedTx = { builder: { inputs: [] }, verified: true, inputUtxos: [] }
+      jpp.signedTxHex = 'signed-hex'
+
+      jpp.clearSigningState()
+
+      assert.equal(jpp.wallet, null)
+      assert.equal(jpp.preparedTx, null)
+      assert.equal(jpp.signedTxHex, null)
     })
   })
 })

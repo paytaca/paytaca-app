@@ -453,6 +453,7 @@ onUnmounted(() => {
     clearInterval(countdownInterval)
     countdownInterval = null
   }
+  props.jpp?.clearSigningState()
 })
 
 watch(() => props.jpp?.parsed?.expires, () => {
@@ -524,6 +525,7 @@ async function preparePayment() {
 
   const paymentId = props.jpp?.parsed?.paymentId
   preparingPayment = true
+  props.jpp.clearSigningState()
   errorMsg.value = ''
   preparedNetworkFeeSats.value = null
   showDragSlide.value = false
@@ -531,20 +533,25 @@ async function preparePayment() {
   loadingMsg.value = 'Preparing transaction'
 
   try {
-    // Reject a malicious fee rate before generating and reserving a change address.
+    // Reject invalid invoices before generating and reserving a change address.
     props.jpp.validateFeeRate()
+    props.jpp.validateNetwork()
 
     // Always pay to a fresh change address so no funds land on an address
     // whose public key was already exposed by a previous spend. Preparing on
     // panel open intentionally reserves this address and advances the cursor
-    // even if the invoice is never confirmed.
-    const changeAddress = await getChangeAddress('bch')
+    // even if the invoice is never confirmed. JPP is mainnet-only, so do not
+    // fall back to the store network here.
+    const changeAddress = await getChangeAddress('bch', { isChipnet: false })
     const prepared = await props.jpp.prepareTransaction(props.wallet, changeAddress)
     if (props.jpp?.parsed?.paymentId !== paymentId) return
     preparedNetworkFeeSats.value = Number(prepared.networkFee)
   } catch (error) {
     if (props.jpp?.parsed?.paymentId !== paymentId) return
     console.error(error)
+    // A change address may already have been reserved above; a later failure
+    // does not roll it back.
+    props.jpp.clearSigningState()
     errorMsg.value = getPaymentErrorMessage(error, 'Encountered error in preparing transaction')
   } finally {
     preparingPayment = false
@@ -597,6 +604,7 @@ function completePayment() {
       if (skip) return {skip}
       loadingMsg.value = 'Completing payment'
       await props.jpp.pay()
+      props.jpp.clearSigningState()
       $emit('paid', props.jpp.txids)
       return { skip: false }
     })

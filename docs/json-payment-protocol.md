@@ -16,6 +16,10 @@ Only `https:` payment links are accepted:
 - `fetch()` rejects a non-HTTPS link before making a request.
 - The constructor rejects a server-provided `paymentUrl` that is not HTTPS.
 
+JPP is restricted to mainnet invoices. A non-empty `network` other than
+`main` or `mainnet` is rejected before any change-address reservation or UTXO
+lookup.
+
 ## Fee rate
 
 The invoice's `requiredFeePerByte` is parsed as a finite, positive number.
@@ -38,7 +42,8 @@ an exact fee instead of an estimate.
 Preparation:
 
 1. Validates the fee rate.
-2. Reserves a fresh change address through `getChangeAddress('bch')`.
+2. Reserves a fresh mainnet change address through
+   `getChangeAddress('bch', { isChipnet: false })`.
 3. Selects wallet UTXOs and builds an unsigned transaction.
 4. Stores the prepared builder, selected UTXOs, fee rate, and actual network
    fee on the `JSONPaymentProtocol` instance.
@@ -46,7 +51,9 @@ Preparation:
 
 Reserving the change address on panel open is intentional. It advances the
 shared address cursor and subscribes the address to Watchtower even if the user
-never confirms the invoice.
+never confirms the invoice. The panel validates the fee rate and network before
+reserving it, but if preparation fails after reservation, the cursor is not
+rolled back and the address remains subscribed.
 
 After preparation succeeds, the panel shows **Confirm**. Tapping it reveals the
 swipe control. Swiping opens the PIN/security check. After that:
@@ -59,7 +66,9 @@ swipe control. Swiping opens the PIN/security check. After that:
 
 Private keys are therefore only materialized after the payment is authorized
 and verified. The payment object retains a wallet reference on `jpp.wallet`, but
-it is no longer exposed globally as `window.jpp`.
+it is no longer exposed globally as `window.jpp`. After a successful payment,
+or when the panel unmounts, `clearSigningState()` releases the wallet, prepared
+builder/UTXO plan, and signed transaction hex.
 
 ## CashTokens and NFTs
 
