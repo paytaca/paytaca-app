@@ -11,6 +11,14 @@
         </div>
       </div>
 
+      <!-- Payment Server -->
+      <div v-if="paymentServerHost" class="payment-server q-mb-md">
+        <div class="text-caption q-mb-xs" :class="darkMode ? 'text-grey-5' : 'text-grey-7'">
+          {{ $t('PaymentServer', {}, 'Payment server') }}
+        </div>
+        <div class="payment-server-host">{{ paymentServerHost }}</div>
+      </div>
+
       <!-- Expiration Countdown -->
       <div v-if="jpp?.parsed?.expires && !isExpired" class="expiration-countdown q-mb-lg">
         <div class="row items-center q-gutter-xs">
@@ -104,6 +112,31 @@
             {{ jpp?.nfts?.length }}
             {{ jpp?.nfts?.length === 1 ? 'NFT' : 'NFTs' }}
           </div>
+          <template v-if="preparedNetworkFeeSats !== null">
+            <q-separator spaced class="q-mt-sm" />
+            <div class="row items-center justify-between q-mt-sm">
+              <div class="text-body2" :class="darkMode ? 'text-grey-5' : 'text-grey-7'">
+                {{ $t('NetworkFee') }}
+              </div>
+              <div class="total-amounts">
+                <div class="total-amount-fee">{{ networkFeeFormatted }} {{ denomination }}</div>
+                <div v-if="selectedAssetMarketPrice" class="total-amount-secondary">
+                  {{ networkFeeFiatFormatted }}
+                </div>
+              </div>
+            </div>
+            <div class="row items-center justify-between q-mt-sm">
+              <div class="text-body1 text-weight-medium">
+                {{ $t('TotalIncludingNetworkFee', {}, 'Total including network fee') }}
+              </div>
+              <div class="total-amounts">
+                <div class="total-amount-primary">{{ totalWithFeeFormatted }} {{ denomination }}</div>
+                <div v-if="selectedAssetMarketPrice" class="total-amount-secondary">
+                  {{ totalWithFeeFiatFormatted }}
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -180,9 +213,9 @@
       <div v-if="!showDragSlide && !loading && !isExpired && !isNearExpiration" class="q-mt-md">
             <q-btn
               no-caps
-              :label="$t('Confirm')"
+              :label="errorMsg ? $t('Retry') : $t('Confirm')"
           class="full-width"
-              @click="showDragSlide = true"
+              @click="onConfirm"
             />
           </div>
     </div>
@@ -257,6 +290,45 @@ const fiatFormatted = computed(() => {
   return parseFiatCurrency(fiatAmount, String(currentSendPageCurrency.value()).toUpperCase())
 })
 
+const paymentServerHost = computed(() => {
+  const paymentUrl = props.jpp?.parsed?.paymentUrl
+  if (!paymentUrl) return ''
+  try {
+    return new URL(paymentUrl).host
+  } catch {
+    return ''
+  }
+})
+
+const preparedNetworkFeeSats = ref(null)
+
+const networkFeeSats = computed(() => preparedNetworkFeeSats.value ?? 0)
+
+const totalWithFeeSats = computed(() => {
+  return Number(props.jpp?.total || 0) + networkFeeSats.value
+})
+
+function formatSats(sats) {
+  const bchAmount = Number(sats) / 10 ** 8
+  if (!bchAmount) return '0'
+  const { convert, decimal } = getDenomDecimals(denomination.value)
+  const calculatedAmount = (bchAmount * convert).toFixed(decimal)
+  return formatWithLocale(calculatedAmount, { max: decimal })
+}
+
+function formatSatsFiat(sats) {
+  const bchAmount = Number(sats) / 10 ** 8
+  if (!bchAmount || !selectedAssetMarketPrice.value) return ''
+  const fiatAmount = convertToFiatAmount(bchAmount, selectedAssetMarketPrice.value)
+  if (!fiatAmount) return ''
+  return parseFiatCurrency(fiatAmount, String(currentSendPageCurrency.value()).toUpperCase())
+}
+
+const networkFeeFormatted = computed(() => formatSats(networkFeeSats.value))
+const networkFeeFiatFormatted = computed(() => formatSatsFiat(networkFeeSats.value))
+const totalWithFeeFormatted = computed(() => formatSats(totalWithFeeSats.value))
+const totalWithFeeFiatFormatted = computed(() => formatSatsFiat(totalWithFeeSats.value))
+
 function formatRecipientAmount(amount) {
   const bchAmount = amount / 10 ** 8
   if (!bchAmount) return '0'
@@ -317,7 +389,7 @@ function txLink(txid) {
 }
 
 
-const showDragSlide = ref(true)
+const showDragSlide = ref(false)
 const expirationCountdown = ref('')
 const timeLeftMs = ref(null)
 const loadingStateRef = ref(null)
@@ -373,6 +445,7 @@ onMounted(() => {
     updateCountdown()
     countdownInterval = setInterval(updateCountdown, 1000)
   }
+  preparePayment()
 })
 
 onUnmounted(() => {
@@ -416,10 +489,72 @@ function onSwipe(reset = () => {}) {
 
 watch(() => [props.jpp?.parsed?.paymentId], () => {
   errorMsg.value = ''
+  preparedNetworkFeeSats.value = null
+  showDragSlide.value = false
+  preparePayment()
 })
-const loading = ref(false)
-const loadingMsg = ref('')
+const loading = ref(true)
+const loadingMsg = ref('Preparing transaction')
 const errorMsg = ref('')
+let preparingPayment = false
+
+function getPaymentErrorMessage(error, fallback) {
+  if (error?.name === 'JsonPaymentProtocolError' && typeof error?.message === 'string') {
+    return error.message
+  }
+  return fallback
+}
+
+function onConfirm() {
+  if (!errorMsg.value && preparedNetworkFeeSats.value !== null) {
+    showDragSlide.value = true
+    return
+  }
+  preparePayment()
+}
+
+async function preparePayment() {
+  if (isExpired.value || isNearExpiration.value) {
+    loading.value = false
+    loadingMsg.value = ''
+    showDragSlide.value = false
+    return
+  }
+  if (preparingPayment) return
+
+  const paymentId = props.jpp?.parsed?.paymentId
+  preparingPayment = true
+  errorMsg.value = ''
+  preparedNetworkFeeSats.value = null
+  showDragSlide.value = false
+  loading.value = true
+  loadingMsg.value = 'Preparing transaction'
+
+  try {
+    // Reject a malicious fee rate before generating and reserving a change address.
+    props.jpp.validateFeeRate()
+
+    // Always pay to a fresh change address so no funds land on an address
+    // whose public key was already exposed by a previous spend
+    const changeAddress = await getChangeAddress('bch')
+    const prepared = await props.jpp.prepareTransaction(props.wallet, changeAddress)
+    if (props.jpp?.parsed?.paymentId !== paymentId) return
+    preparedNetworkFeeSats.value = Number(prepared.networkFee)
+  } catch (error) {
+    if (props.jpp?.parsed?.paymentId !== paymentId) return
+    console.error(error)
+    errorMsg.value = getPaymentErrorMessage(error, 'Encountered error in preparing transaction')
+  } finally {
+    preparingPayment = false
+    if (props.jpp?.parsed?.paymentId === paymentId) {
+      loading.value = false
+      loadingMsg.value = ''
+    } else {
+      preparePayment()
+    }
+  }
+}
+
 function completePayment() {
   // Double-check expiration before proceeding
   if (isExpired.value || isNearExpiration.value) {
@@ -431,7 +566,7 @@ function completePayment() {
   
   errorMsg.value = ''
   loading.value = true
-  loadingMsg.value = 'Completing payment'
+  loadingMsg.value = 'Verifying transaction'
   
   // Scroll to loading state to make it visible
   nextTick(() => {
@@ -440,24 +575,6 @@ function completePayment() {
     }
   })
   Promise.resolve({ skip: false })
-    .then(async ({skip}) => {
-      if (skip) return {skip}
-      loadingMsg.value = 'Preparing transaction'
-      // Always pay to a fresh change address so no funds land on an address
-      // whose public key was already exposed by a previous spend
-      const changeAddress = await getChangeAddress('bch')
-      await props.jpp.prepareTransaction(props.wallet, changeAddress)
-      return { skip: false }
-    })
-    .catch(error => {
-      console.error(error)
-      if (error?.name === 'JsonPaymentProtocolError' && typeof error?.message === 'string') {
-        errorMsg.value = error.message
-      } else {
-        errorMsg.value = 'Encountered error in preparing transaction'
-      }
-      return {skip: true}
-    })
     .then(async ({skip}) => {
       if (skip) return {skip}
       loadingMsg.value = 'Verifying transaction'
@@ -529,6 +646,13 @@ function formatTokenAmount(tokenData) {
       font-weight: 600;
       font-family: 'Courier New', monospace;
     }
+  }
+
+  .payment-server-host {
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    word-break: break-all;
+    line-height: 1.4;
   }
 
   .loading-state {
@@ -699,6 +823,13 @@ function formatTokenAmount(tokenData) {
       font-size: 14px;
       opacity: 0.8;
       margin-top: 4px;
+      line-height: 1.3;
+    }
+
+    .total-amount-fee {
+      font-size: 14px;
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
       line-height: 1.3;
     }
     }

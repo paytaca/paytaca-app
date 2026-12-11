@@ -11,8 +11,17 @@ import { getWalletByNetwork } from './chipnet'
 import SingleWallet from './single-wallet'
 import { TransactionBalancer } from './stablehedge/transaction-utils'
 import { toTokenAddress } from 'src/utils/crypto'
-import { watchtowerUtxoToCashscriptP2pkh } from 'src/utils/utxo-utils'
+import { watchtowerUtxoToCashscript, watchtowerUtxoToCashscriptP2pkh } from 'src/utils/utxo-utils'
 import { isTokenAddress } from 'src/utils/address-utils'
+
+export const JPP_DEFAULT_FEE_PER_BYTE = 1.1
+export const JPP_MAX_FEE_PER_BYTE = 5
+
+// A P2PKH input without its unlocking bytecode is 41 bytes (32-byte outpoint
+// hash + 4-byte index + 1-byte script length + 4-byte sequence). 108 bytes is
+// the conservative maximum unlocking bytecode size for ECDSA, so 149 bytes
+// covers the signed input before the private key is available.
+const JPP_P2PKH_INPUT_SIZE = 32 + 4 + 1 + 108 + 4
 
 /**
  * 
@@ -303,10 +312,22 @@ export class JSONPaymentProtocol {
     this._data = data
     this.transactions = []
 
-    if (this.parsed.paymentUrl) {
-      this.source = JPPSourceTypes.resolve(this.parsed.paymentUrl)
+    const paymentUrl = this.parsed.paymentUrl
+    if (paymentUrl && !JSONPaymentProtocol.isHttpsUrl(paymentUrl)) {
+      throw JsonPaymentProtocolError('Payment server must use HTTPS')
+    }
+    if (paymentUrl) {
+      this.source = JPPSourceTypes.resolve(paymentUrl)
     }
     this.opts = opts
+  }
+
+  static isHttpsUrl(url) {
+    try {
+      return new URL(url).protocol === 'https:'
+    } catch {
+      return false
+    }
   }
 
   get expired() {
@@ -352,6 +373,47 @@ export class JSONPaymentProtocol {
     return Number(
       this.parsed.outputs.reduce((subtotal=0, output) => subtotal + output.amount, 0).toFixed(8)
     )
+  }
+
+  static parseFeePerByte(value) {
+    const feePerByte = Number(value)
+    return Number.isFinite(feePerByte) && feePerByte > 0
+      ? feePerByte
+      : JPP_DEFAULT_FEE_PER_BYTE
+  }
+
+  get feePerByte() {
+    return JSONPaymentProtocol.parseFeePerByte(this.parsed.requiredFeePerByte)
+  }
+
+  validateFeeRate() {
+    const feePerByte = this.feePerByte
+    if (feePerByte > JPP_MAX_FEE_PER_BYTE) {
+      throw JsonPaymentProtocolError(
+        `Invoice fee rate is too high (${feePerByte} sat/byte, maximum ${JPP_MAX_FEE_PER_BYTE})`
+      )
+    }
+    return feePerByte
+  }
+
+  static toBuilderOutput(output) {
+    return {
+      to: output.address,
+      amount: BigInt(new BigNumber(output.amount)),
+      token: !output.token ? undefined : {
+        category: output.token.category,
+        amount: BigInt(output.token.amount),
+        nft: output.token.nft,
+      },
+    }
+  }
+
+  get networkFee() {
+    return Number(this.preparedTx?.networkFee || 0n)
+  }
+
+  get totalWithFee() {
+    return this.total + this.networkFee
   }
 
   get errors() {
@@ -464,20 +526,15 @@ export class JSONPaymentProtocol {
     }
 
     const txBuilder = new TransactionBalancer()
-    txBuilder.feePerByte = this.parsed.requiredFeePerByte || 1.1
+    const feePerByte = this.validateFeeRate()
+    this.wallet = wallet
+    txBuilder.feePerByte = feePerByte
+    // Signing is deferred until signPreparedTx(), so size inputs using the
+    // conservative signed P2PKH size instead of deriving keys here.
+    txBuilder.inputSizeCalculator = () => JPP_P2PKH_INPUT_SIZE
 
     for (let i = 0; i < this.parsed.outputs.length; i++) {
-      const output = this.parsed.outputs[i]
-      const sendAmount = new BigNumber(output.amount)
-      txBuilder.outputs.push({
-        to: output.address,
-        amount: BigInt(sendAmount),
-        token: !output.token ? undefined : {
-          category: output.token.category,
-          amount: BigInt(output.token.amount),
-          nft: output.token.nft,
-        }
-      })
+      txBuilder.outputs.push(JSONPaymentProtocol.toBuilderOutput(this.parsed.outputs[i]))
     }
 
     const nftOutputs = txBuilder.outputs.filter(output => output?.token?.nft)
@@ -487,6 +544,7 @@ export class JSONPaymentProtocol {
       .filter((element, index, list) => list.indexOf(element) === index)
 
     const utxosMap = new Map();
+    const inputUtxos = []
     await Promise.all(nftOutputs.map(async nftOutput => {
       const utxos = await this.getUtxosFromWallet(
         wallet, nftOutput.token.category, nftOutput.token.nft
@@ -500,8 +558,8 @@ export class JSONPaymentProtocol {
       if (!utxo) throw JsonPaymentProtocolError('Not enough token NFT balance')
       utxosMap.set(`${utxo.txid}:${utxo.vout}`, 1)
 
-      const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(utxo, wallet);
-      txBuilder.inputs.push(parsedUtxo)
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(utxo))
+      inputUtxos.push(utxo)
     }))
 
     await Promise.all(ftCatagories.map(async category => {
@@ -512,8 +570,8 @@ export class JSONPaymentProtocol {
         if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
         utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
 
-        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(ftUtxo, wallet);
-        txBuilder.inputs.push(parsedUtxo)
+        txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo))
+        inputUtxos.push(ftUtxo)
       }
 
       const excessTokens = txBuilder.tokenChange(category);
@@ -537,8 +595,8 @@ export class JSONPaymentProtocol {
       if (utxosMap.has(`${bchUtxo.txid}:${bchUtxo.vout}`)) continue
       utxosMap.set(`${bchUtxo.txid}:${bchUtxo.vout}`, 1)
 
-      const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(bchUtxo, wallet);
-      txBuilder.inputs.push(parsedUtxo)
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(bchUtxo))
+      inputUtxos.push(bchUtxo)
     }
 
     const changeOutput = { to: changeAddress, amount: 546n }
@@ -578,13 +636,23 @@ export class JSONPaymentProtocol {
       iterations++
     }
     
-    // Final validation: ensure we're not underpaying
+    // Final validation: ensure we're not underpaying or overpaying beyond the
+    // expected size-based fee. The tolerance covers the change output being
+    // dropped as dust and any compact-size rounding.
     const finalExcess = txBuilder.excessSats
     if (finalExcess < 0n) {
       throw JsonPaymentProtocolError('Insufficient funds for transaction including fees')
     }
 
-    this.preparedTx = { builder: txBuilder, verified: false }
+    const networkFee = txBuilder.inputSats - txBuilder.outputSats
+    const feeTolerance = BigInt(Math.ceil(
+      (34 + 2 * txBuilder.inputs.length) * feePerByte
+    )) + 556n
+    if (networkFee > txBuilder.txFee + feeTolerance) {
+      throw JsonPaymentProtocolError('Network fee outside expected range')
+    }
+
+    this.preparedTx = { builder: txBuilder, verified: false, feePerByte, networkFee, inputUtxos }
     return this.preparedTx
   }
 
@@ -592,18 +660,41 @@ export class JSONPaymentProtocol {
     if (!this.preparedTx?.builder) throw new JsonPaymentProtocolError('Transaction unprepared')
     if (!this.preparedTx?.verified) throw new JsonPaymentProtocolError('Transaction not verified')
 
-    this.signedTxHex = this.preparedTx.builder.build()
-    return this.signedTxHex
+    const wallet = this.wallet
+    if (!wallet) throw new JsonPaymentProtocolError('Wallet unavailable for signing')
+
+    const { builder, inputUtxos } = this.preparedTx
+    if (!Array.isArray(inputUtxos) || inputUtxos.length !== builder.inputs.length) {
+      throw new JsonPaymentProtocolError('Prepared transaction inputs are incomplete')
+    }
+
+    // Private keys are only derived once the payment is authorised and verified.
+    // They are attached only for the duration of the build so the payment
+    // object does not retain signing material.
+    try {
+      builder.inputs.forEach((input, index) => {
+        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(inputUtxos[index], wallet)
+        input.template = parsedUtxo.template
+      })
+
+      this.signedTxHex = builder.build()
+      return this.signedTxHex
+    } finally {
+      builder.inputs.forEach(input => {
+        delete input.template
+      })
+    }
   }
 
   async verifyPayment() {
+    if (!this?.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction not prepared')
+
     // Bitcoin.com payment request doesnt seem to have verify payment
     if (this.source === JPPSourceTypes.BITCOIN_COM || this.source === JPPSourceTypes.ANYPAY) {
       this.preparedTx.verified = true
       return
     }
 
-    if (!this?.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction not prepared') 
     const unsignedTransaction = this?.preparedTx?.builder?.buildUnsigned()
 
     const requestOpts = {
@@ -806,6 +897,9 @@ export class JSONPaymentProtocol {
     const paymentUrl = link
     const searchParams = Object.fromEntries(link.searchParams.entries())
     if (searchParams?.r) link = new URL(searchParams?.r)
+    if (!JSONPaymentProtocol.isHttpsUrl(link)) {
+      throw JsonPaymentProtocolError('Payment server must use HTTPS')
+    }
 
     let method = 'get'
     let data
@@ -887,7 +981,9 @@ export class JSONPaymentProtocol {
     try {
       let link = new URL(paymentUri)
       const searchParams = Object.fromEntries(link.searchParams.entries())
-      return new URL(searchParams?.r)
+      link = new URL(searchParams?.r)
+      if (!JSONPaymentProtocol.isHttpsUrl(link)) return null
+      return link
     } catch(error) {
       console.error(error)
     }
