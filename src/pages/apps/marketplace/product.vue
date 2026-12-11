@@ -316,6 +316,8 @@ function resetPage() {
   collection.value.raw = null
   initialized.value = false
   productReview.value = null
+  cartOptionsFormData.value = {}
+  addonsFormData.value = []
   if (reviewsListDialog.value?.reviews) reviewsListDialog.value.reviews = []
 }
 
@@ -419,7 +421,7 @@ const cartItem = computed(() => {
 })
 
 const cartItemQuantity = ref(0)
-watch(() => cartItem.value?.quantity, () => cartItemQuantity.value = cartItem.value?.quantity)
+watch(() => cartItem.value?.quantity, () => cartItemQuantity.value = cartItem.value?.quantity || 0)
 watch(cartItemQuantity, () => {
   if (!cartItem.value) return
   cartItem.value.quantity = cartItemQuantity.value
@@ -473,6 +475,7 @@ function addFromFooter() {
   const cart = activeStorefrontCart.value
   const item = cart?.items?.find(item => item?.variant?.id == selectedVariant.value?.id)
   if (item) {
+    saveActiveCartDebounced.cancel()
     item.quantity = 1
     cartItemQuantity.value = 1
     saveActiveCart(cart)
@@ -482,6 +485,7 @@ function addFromFooter() {
 }
 
 async function addSelectedVariantToCart() {
+  saveActiveCartDebounced.cancel()
   addonsForm.value?.validate?.()
   if (addonsFormError.value?.length > 0) return
   if (cartOptionsHasErrors.value) return
@@ -539,6 +543,7 @@ watch(cartOptionsFormData, () => {
   saveActiveCart()
 }, { flush: 'post' })
 function resetCartOptionsFormData() {
+  if (!cartItem.value) return
   cartOptionsFormData.value = cartItem.value?.properties?.data || {}
 }
 
@@ -556,7 +561,16 @@ const addonsFormError = computed(() => {
 const addonsFormData = ref([].map(() => {
   return { addonOptionId: 0, inputValue: '' }
 }))
-watch(selectedVariant, () => addonsForm.value?.resetValidation())
+watch(selectedVariant, () => {
+  addonsForm.value?.resetValidation()
+  if (cartItem.value) {
+    resetCartOptionsFormData()
+    syncAddonsFormData()
+    return
+  }
+  cartOptionsFormData.value = {}
+  addonsFormData.value = []
+})
 watch(() => [product.value?.addons, cartItem.value?.addons], () => syncAddonsFormData())
 watch(addonsFormData, () => {
   if (!cartItem.value) return
@@ -580,6 +594,7 @@ watch(addonsFormData, () => {
 }, { immediate: true })
 
 function syncAddonsFormData() {
+  if (!cartItem.value) return
   if (!Array.isArray(cartItem.value?.addons)) {
     addonsFormData.value = []
     return
@@ -661,17 +676,24 @@ function stopStockAutoUpdate() {
 
 onMounted(() => startStockAutoUpdate())
 onUnmounted(() => stopStockAutoUpdate())
-onActivated(() => startStockAutoUpdate())
+onActivated(() => {
+  startStockAutoUpdate()
+  if (product.value?.storefrontId) {
+    $store.commit('marketplace/setActiveStorefrontId', product.value.storefrontId)
+  }
+})
 onDeactivated(() => stopStockAutoUpdate())
 
 async function refreshPage(done=() => {}) {
   try {
-    await Promise.all([
+    const results = await Promise.allSettled([
       fetchProduct(),
       fetchCollection(),
       fetchReview(),
       reviewsListDialog.value?.fetchReviews?.(),
     ])
+    results.filter(result => result.status === 'rejected')
+      .forEach(result => console.error('Product page refresh failed:', result.reason?.config?.url || result.reason?.message || result.reason))
     selectedVariantIndex.value = 0
   } finally {
     if (product.value?.storefrontId) {

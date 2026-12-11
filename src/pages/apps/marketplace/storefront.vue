@@ -82,6 +82,15 @@
           <span class="mp-store-status" :class="storeStatus.class">
             {{ storeStatus.label }}
           </span>
+          <span
+            v-if="storefrontLiveness?.latest"
+            class="mp-store-live"
+            :class="{ 'is-live': storefrontIsRecentlyActive }"
+          >
+            <q-tooltip>
+              {{ storefrontIsRecentlyActive ? 'Merchant online' : `Merchant last online ${formatDateRelative(storefrontLiveness.latest)}` }}
+            </q-tooltip>
+          </span>
         </div>
         <ReviewsListDialog
           ref="reviewsListDialog"
@@ -449,8 +458,8 @@
                     v-if="Number.isFinite(product?.reviewSummary?.averageRating)"
                     class="mp-product-likes"
                   >
-                    <q-icon name="thumb_up" size="12px" />
-                    <span>{{ Math.round(product.reviewSummary.averageRating) }}%</span>
+                    <q-icon name="star" size="12px" />
+                    <span>{{ roundRating(product.reviewSummary.averageRating) }}</span>
                     <span v-if="product?.reviewSummary?.count" class="mp-product-likes-count">
                       ({{ product.reviewSummary.count }})
                     </span>
@@ -501,13 +510,13 @@ import noImage from 'src/assets/no-image.svg'
 import { backend, cachedBackend } from 'src/marketplace/backend'
 import { parseCashbackCampaign, getCashbackCampaign } from 'src/marketplace/cashback'
 import { Collection, Product, Storefront } from 'src/marketplace/objects'
-import { formatDuration, roundRating, round } from 'src/marketplace/utils'
+import { formatDateRelative, formatDuration, roundRating, round } from 'src/marketplace/utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { bus } from 'src/wallet/event-bus'
 import { vElementVisibility } from '@vueuse/components'
 import { useStore } from 'vuex'
 import { useRouter } from 'vue-router'
-import { ref, computed, watch, onMounted, onActivated, onUnmounted, watchEffect, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, onDeactivated, onUnmounted, watchEffect, nextTick } from 'vue'
 import ReviewsListDialog from 'src/components/marketplace/reviews/ReviewsListDialog.vue'
 import StorePickupDialog from 'src/components/marketplace/checkout/StorePickupDialog.vue'
 import ProductPage from 'src/pages/apps/marketplace/product.vue'
@@ -617,11 +626,18 @@ const fetchingStorefront = ref(false)
 const storefront = ref(Storefront.parse())
 
 const heroIsWide = ref(false)
+let heroImageLoader
 watch(() => storefront.value?.imageUrl, (url) => {
   heroIsWide.value = false
+  if (heroImageLoader) {
+    heroImageLoader.onload = null
+    heroImageLoader = null
+  }
   if (!url) return
   const image = new Image()
+  heroImageLoader = image
   image.onload = () => {
+    if (heroImageLoader !== image) return
     heroIsWide.value = image.naturalHeight > 0 && (image.naturalWidth / image.naturalHeight) >= 1.2
   }
   image.src = url
@@ -640,6 +656,46 @@ function fetchStorefront() {
     })
     .finally(() => {
       fetchingStorefront.value = false
+    })
+}
+
+const storefrontLiveness = ref({
+  latest: null,
+  count: 0,
+  data: [],
+})
+const storefrontIsRecentlyActive = computed(() => {
+  const latest = storefrontLiveness.value?.latest
+  if (!latest) return false
+  return Date.now() - latest.getTime() < 3600 * 1000
+})
+const livenessUpdateIntervalId = ref()
+onActivated(() => {
+  clearInterval(livenessUpdateIntervalId.value)
+  livenessUpdateIntervalId.value = setInterval(() => updateLivenessStatus(), 120 * 1000)
+  updateLivenessStatus()
+})
+onDeactivated(() => clearInterval(livenessUpdateIntervalId.value))
+onUnmounted(() => clearInterval(livenessUpdateIntervalId.value))
+function updateLivenessStatus() {
+  if (!props.storefrontId) return Promise.resolve()
+  return backend.get(`connecta/storefronts/${props.storefrontId}/shop_liveness/`)
+    .then(response => {
+      const data = response?.data
+      storefrontLiveness.value = {
+        latest: data?.latest && new Date(data?.latest),
+        count: data?.count,
+        data: (Array.isArray(data?.data) ? data.data : []).map(record => {
+          return {
+            userId: record?.userId,
+            timestamp: record?.timestamp && new Date(record?.timestamp),
+          }
+        }),
+      }
+      return response
+    })
+    .catch(error => {
+      console.error('Failed to update storefront liveness', error)
     })
 }
 
@@ -1045,6 +1101,7 @@ async function refreshPage(done=() => {}) {
   try {
     const results = await Promise.allSettled([
       fetchStorefront(),
+      updateLivenessStatus(),
       fetchProducts({ reset: true }),
       fetchProductCategories(),
       fetchCollections(),
@@ -1177,7 +1234,24 @@ async function refreshPage(done=() => {}) {
 .mp-store-state {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 8px;
   margin-top: 8px;
+}
+.mp-store-live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3);
+}
+.mp-store-live.is-live {
+  background: #10b981;
+}
+#app-container.dark .mp-store-live {
+  background: rgba(255, 255, 255, 0.35);
+}
+#app-container.dark .mp-store-live.is-live {
+  background: #4ade80;
 }
 .mp-store-status {
   display: inline-flex;
