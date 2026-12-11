@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 
@@ -17,9 +18,48 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
+
+import java.util.regex.Pattern;
 
 @CapacitorPlugin(name = "PushNotificationSettings")
 public class PushNotificationSettingsPlugin extends Plugin {
+    // Mirrors FirebaseInstanceId's own validation. Configuration that fails it
+    // throws inside the push plugin on registration and kills the process.
+    private static final Pattern API_KEY_FORMAT = Pattern.compile("\\AA[\\w-]{38}\\z");
+    private static final String LOG_TAG = "PaytacaPush";
+    private static boolean unconfiguredLogged = false;
+
+    @PluginMethod()
+    public void isPushConfigured(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean configured = hasValidFirebaseOptions();
+        if (!configured && !unconfiguredLogged) {
+            unconfiguredLogged = true;
+            Log.w(LOG_TAG, "Push notifications disabled: Firebase options are missing or malformed (google-services.json)");
+        }
+        ret.put("configured", configured);
+        call.resolve(ret);
+    }
+
+    private boolean hasValidFirebaseOptions() {
+        for (FirebaseApp app : FirebaseApp.getApps(getContext())) {
+            FirebaseOptions options = app.getOptions();
+            if (options == null) continue;
+
+            String apiKey = options.getApiKey();
+            String appId = options.getApplicationId();
+            String projectId = options.getProjectId();
+            if (apiKey != null && API_KEY_FORMAT.matcher(apiKey).matches()
+                && appId != null && appId.contains(":")
+                && projectId != null && !projectId.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @PluginMethod()
     public void getNotificationStatus(PluginCall call) {
         Context context = getContext();

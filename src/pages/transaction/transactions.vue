@@ -141,7 +141,7 @@
 							<span v-else-if="loadingTokenPrice" class="detail-value">
 								<q-skeleton type="text" width="80px" height="14px" class="inline-block" />
 							</span>
-							<span v-else class="detail-value text-grey-5">{{ $t('N/A') }}</span>
+							<span v-else class="detail-value text-grey-5">{{ $t('NotApplicable', {}, 'N/A') }}</span>
 						</div>
 						<div v-if="assetLink" class="token-link-row">
 							<span class="detail-label">{{ $t('Metadata') }}</span>
@@ -285,7 +285,7 @@
 	</q-pull-to-refresh>
 </template>
 <script>
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { loadWallet } from 'src/wallet'
 import { cachedLoadWallet } from '../../wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
@@ -385,14 +385,13 @@ export default {
 	    },
 	    mainchainAssets() {
 	      return this.$store.getters['assets/getAssets'].filter(function (item) {
-	        if (item && item.id !== 'bch') return item
+	        return item && item.id !== 'bch'
 	      })
 	    },
     // Legacy network-specific assets removed — asset resolution treats network assets under BCH conventions
 	    assets () {
 	      const vm = this
 
-	      // eslint-disable-next-line array-callback-return
 	      const assets = vm.$store.getters['assets/getAssets'].filter(function (item) {
 	        if (item) {
 	          const isBch = item?.id === 'bch'
@@ -401,6 +400,7 @@ export default {
 	          if (vm.isCashToken) return tokenType === 'ct' || isBch
 	          return tokenType === 'slp' || isBch
 	        }
+	        return false
 	      })
 
 	      // if (vm.address !== '' && vm.address.includes('bitcoincash:zq')) {

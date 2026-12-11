@@ -306,6 +306,7 @@
 import { formatDateLocaleRelative } from 'src/utils/time'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getAddress0_0PublicKey } from 'src/utils/memo-key-utils'
+import { resolvePromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 import {
   Promos,
   PromosBytes,
@@ -313,7 +314,6 @@ import {
   createRfPromoData,
   updateRfPromoData,
   getRpMaxRedeemable,
-  PROMO_CONTRACT_VERSION,
 } from 'src/utils/engagementhub-utils/rewards'
 
 import HeaderNav from 'src/components/header-nav.vue'
@@ -404,7 +404,6 @@ export default {
       this.isLoading = true
 
       this.rpId = Number(this.$route.params.id || -1)
-      const isNewRpUser = this.rpId === -1
 
       // fetch and load data
       let rpData = null
@@ -443,10 +442,10 @@ export default {
       try {
         const walletIndex = this.$store.getters['global/getWalletIndex']
         const userPubkey = await getAddress0_0PublicKey(walletIndex)
-        const contractVersion = rpData?.contract_version ?? PROMO_CONTRACT_VERSION
+        const contractVersion = resolvePromoContractVersion(rpData)
         this.rpContractVersion = contractVersion
         this.rpContract = new PromoContract(userPubkey, PromosBytes.RP, contractVersion)
-        if (isNewRpUser) {
+        if (this.rpId > 0 && !rpData?.contract_ct_address) {
           await this.rpContract.subscribeAddress()
           await updateRfPromoData(this.rpId, {
             contract_ct_address: this.rpContract.contract.tokenAddress

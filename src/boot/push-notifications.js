@@ -140,10 +140,16 @@ class PushNotificationsManager {
     this.permissionStatus = null
     this.isEnabled = null
 
-    this.fetchRegistrationToken()
-      .catch(error => {
-        this.registrationTokenError = error
-      })
+    this.isPushConfigured().then(configured => {
+      if (!configured) {
+        console.warn('Push notifications disabled: Firebase is not configured for this build')
+        return
+      }
+      this.fetchRegistrationToken()
+        .catch(error => {
+          this.registrationTokenError = error
+        })
+    })
     this.fetchDeviceId()
 
     this.subscriptionInfo = {}
@@ -179,8 +185,8 @@ class PushNotificationsManager {
    */
   async openPushNotificationsSettings() {
     if (this._openSettingsPromise) return this._openSettingsPromise
-    this._openSettingsPromise = PushNotificationSettings.openNotificationSettingsPrompt(opts)
-    return PushNotificationSettings.openNotificationSettings()
+    this._openSettingsPromise = PushNotificationSettings.openNotificationSettings()
+    return this._openSettingsPromise
       .catch(error => {
         if (error.code === 'UNIMPLEMENTED') return { isEnabled: null }
         return Promise.reject(error)
@@ -282,6 +288,36 @@ class PushNotificationsManager {
    */
   fetchRegistrationToken(opts) {
     if (!PluginAvailability.PushNotifications) return Promise.resolve()
+    return this.isPushConfigured().then(configured => {
+      if (!configured) {
+        const error = new Error('Push notifications are unavailable: Firebase is not configured for this build')
+        error.name = 'PushNotConfigured'
+        console.warn(error.message)
+        throw error
+      }
+      return this._register(opts)
+    })
+  }
+
+  /**
+   * Whether this build has Firebase options Firebase itself would accept.
+   * Registering without them throws natively inside the push plugin's thread,
+   * which Capacitor rethrows on the main thread and kills the app.
+   * Platforms without the native probe (iOS, web) are assumed configured.
+   */
+  isPushConfigured() {
+    if (Capacitor.getPlatform() !== 'android') return Promise.resolve(true)
+    if (!PluginAvailability.PushNotificationSettings) return Promise.resolve(false)
+    return PushNotificationSettings.isPushConfigured()
+      .then(response => response?.configured === true)
+      .catch(error => {
+        if (error?.code === 'UNIMPLEMENTED') return true
+        console.warn('Failed to read push notification configuration:', error)
+        return false
+      })
+  }
+
+  _register(opts) {
     const manager = this
     return new Promise((resolve, reject) => {
       const registrationSuccessHandler = token => {
@@ -332,6 +368,11 @@ class PushNotificationsManager {
    *   unsubscribe the user's other wallets.
    */
   async subscribe(walletHashes, isCreateOrImport = false, pruneUnlisted = false) {
+    if (!(await this.isPushConfigured())) {
+      console.warn('Aborting push notification subscribe: Firebase is not configured for this build')
+      return
+    }
+
     if (!this.deviceId) await this.fetchDeviceId()
     if (!this.registrationToken) await this.fetchRegistrationToken()
 

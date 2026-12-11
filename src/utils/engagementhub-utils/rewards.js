@@ -8,7 +8,6 @@ import { REWARDS_URL } from 'src/utils/engagementhub-utils/api'
 
 export const PROMO_TOKEN_CATEGORY = process.env.PROMO_TOKEN_CATEGORY
 export const PROMO_TOKEN_DECIMALS = 2
-export const PROMO_CONTRACT_VERSION = 'v2'
 
 export const Promos = {
   USERREWARDS: 'ur',
@@ -95,7 +94,7 @@ async function withRetry (fn, { retries = 2, delayMs = 400 } = {}) {
 }
 
 export async function getWalletTokenAddress (use0thAddressIndex=false) {
-  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils.js')
+  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils')
   const addressIndex = use0thAddressIndex ? 0 : Store.getters['global/getLastAddressIndex']('bch')
   const validAddressIndex = typeof addressIndex === 'number' && addressIndex >= 0 ? addressIndex : 0
   const bchAddress = await generateReceivingAddress({
@@ -376,10 +375,6 @@ export async function processMerchantOtcPoints (data) {
   return await processPoints('userreward/process_merchant_otc_points/', data)
 }
 
-export async function processRampCashinPoints (data) {
-  return await processPoints('userreward/process_cashin_points/', data)
-}
-
 export async function processCauldronPoints (data) {
   return await processPoints('userreward/process_cauldron_points/', data, true)
 }
@@ -424,3 +419,5 @@ export async function recordPointsRedemption (data) {
       return toRewardsApiError(error)
     })
 }
+
+export {LATEST_PROMO_CONTRACT_VERSION as PROMO_CONTRACT_VERSION} from 'src/utils/rewards-utils/contracts/version'

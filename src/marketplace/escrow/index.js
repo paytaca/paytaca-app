@@ -5,6 +5,7 @@ import { resolvePrivateKeyFromAddress } from "./utils";
 import { compileEscrowSmartContract, escrowContractToCashscriptParams } from './compiler';
 import { generateEscrowFundingTransaction, generateSettlementTransaction } from './tx-builder';
 import { parseUtxo } from 'src/utils/utxo-utils';
+import { addressToPkHash } from 'src/utils/crypto';
 
 export { compileEscrowSmartContract, escrowContractToCashscriptParams }
 
@@ -70,7 +71,7 @@ export async function generateSettlementTransactions(opts) {
 
       const txPromise = generateSettlementTransaction({ escrow, wif, utxos, settlementType })
       const transaction = await txPromise.catch(fail)
-      transaction.withTime(0)
+      transaction.setLocktime(0)
       const txHex = await transaction.build()
 
       return { escrowContract, txHex, transaction }
@@ -98,9 +99,36 @@ async function resolveFundingUtxos(escrowContract) {
 
 /**
  * @param {import("src/marketplace/objects").EscrowContract} escrowContract
+ * @returns {string | undefined} the first party whose address is not P2PKH
+ */
+export function findNonP2pkhEscrowParty(escrowContract) {
+  return ['buyer', 'seller', 'servicer', 'arbiter'].find(party => {
+    try {
+      addressToPkHash(escrowContract?.[`${party}Address`])
+      return false
+    } catch {
+      return true
+    }
+  })
+}
+
+/**
+ * @param {import("src/marketplace/objects").EscrowContract} escrowContract
+ * @returns {string} why the escrow must not be funded, or '' if it can be
+ */
+export function escrowFundingError(escrowContract) {
+  const party = findNonP2pkhEscrowParty(escrowContract)
+  if (!party) return ''
+  return `Cannot fund this escrow: the ${party} address is not a P2PKH address`
+}
+
+/**
+ * @param {import("src/marketplace/objects").EscrowContract} escrowContract
  * @param {import("src/wallet").Wallet} wallet
  */
 export async function sendEscrowPayment(escrowContract, wallet) {
+  const fundingError = escrowFundingError(escrowContract)
+  if (fundingError) return { success: false, error: fundingError }
   try {
     const escrowContractAddress = escrowContract.address;
     const result = await backend.get(`connecta/escrow/${escrowContractAddress}/funding_requirements/`)
@@ -122,6 +150,7 @@ export async function sendEscrowPayment(escrowContract, wallet) {
     console.error(error)
     let errorMsg = error?.error || ''
     if (typeof error === 'string') errorMsg = error;
+    if (['Not enough balance', 'Not enough token balance'].includes(error?.message)) errorMsg = error.message;
     if (errorMsg.indexOf('not enough balance in sender') > -1) {
       errorMsg = 'Not enough balance'
     } else if (errorMsg.indexOf('has insufficient priority') > -1) {

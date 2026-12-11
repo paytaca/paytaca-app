@@ -32,7 +32,7 @@ import { getMnemonic, Wallet } from './wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { useStore } from "vuex"
 import { is, useQuasar } from 'quasar'
-import { computed, watchEffect } from "@vue/runtime-core"
+import { computed, watchEffect } from "vue"
 import Watchtower from 'watchtower-cash-js'
 import { checkWatchtowerStatus } from './utils/watchtower-status'
 import AppVersionUpdate from './components/dialogs/AppVersionUpdate.vue'
@@ -477,6 +477,10 @@ export default {
       // be hydrated yet, and treating that as "this device has no wallets"
       // would unlink every subscription it has.
       if (!walletHashes.length) return
+
+      // Don't ask for notification permission on builds that cannot register
+      // (no Firebase configuration).
+      if (!(await this.$pushNotifications.isPushConfigured())) return
 
       if (this.$pushNotifications.canRequestPermission) {
         await this.$pushNotifications.isPushNotificationEnabled().catch(console.log)
@@ -1093,65 +1097,6 @@ export default {
       document.body.style.width = '390px'
       document.body.style.minHeight = '844px'
       document.body.style.margin = '0 auto'
-
-      vm.$q.bex.on('bex.paytaca.send', event => {
-        vm.$router.push({
-          name: 'transaction-send',
-          query: {
-            assetId: event.data.assetId,
-            amount: event.data.amount,
-            recipient: event.data.recipient
-          }
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.connecta', event => {
-        const query = {}
-        if (event.data.paymentRequestData) query.paymentRequestData = event.data.paymentRequestData
-        else if (event.data.orderId) query.orderId = event.data.orderId
-        vm.$router.push({
-          name: 'connecta',
-          query: query
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.connect', async (event) => {
-        vm.$router.push({
-          name: 'connect',
-          query: {
-            origin: event.data.origin,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.signMessage', async (event) => {
-        vm.$router.push({
-          name: 'sign-message',
-          query: {
-            origin: event.data.origin,
-            assetId: event.data.assetId,
-            message: event.data.message,
-            userPrompt: event.data.userPrompt,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.signTransaction', async (event) => {
-        vm.$router.push({
-          name: 'sign-transaction',
-          query: {
-            origin: event.data.origin,
-            assetId: event.data.assetId,
-            transaction: event.data.transaction,
-            sourceOutputs: event.data.sourceOutputs,
-            broadcast: event.data.broadcast,
-            userPrompt: event.data.userPrompt,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
     }
   },
   unmounted () {
@@ -1197,7 +1142,8 @@ export default {
   --pt-safe-top: max(
     env(safe-area-inset-top, 0px),
     var(--q-safe-area-top, 0px),
-    var(--safe-area-inset-top, 0px)
+    var(--safe-area-inset-top, 0px),
+    var(--pt-android-statusbar, 0px)
   );
   
   /* Hide scrollbar completely on all platforms */

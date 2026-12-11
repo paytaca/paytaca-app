@@ -6,7 +6,7 @@ import { loadLibauthHdWallet, loadWallet as loadBchWallet } from 'src/wallet'
 import { Store } from 'src/store'
 import { markRaw } from 'vue'
 import { minTokenValue } from './card/constants'
-import { toTokenAddress } from 'src/utils/crypto.js'
+import { toTokenAddress } from 'src/utils/crypto'
 import { isTokenAddress } from 'src/utils/address-utils.js'
 import { DUST_LIMIT } from 'src/services/card/constants.js'
 import { ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from 'cashscript'
@@ -445,7 +445,7 @@ export class Wallet {
     cardLogger.log('Genesis UTXO amount:', satsAmount);
     cardLogger.log(`Creating genesis UTXO from ${groupedUtxos.length} UTXOs totaling ${satsAmount} sats to address:`, receivingAddress);
 
-    const provider = new ElectrumNetworkProvider('mainnet')
+    const provider = new ElectrumNetworkProvider(this.isChipnet ? 'chipnet' : 'mainnet')
     const tx = new TransactionBuilder({ provider })
     groupedUtxos.forEach(({ inputs, signatureTemplate }) => {
       tx.addInputs(inputs, signatureTemplate.unlockP2PKH())

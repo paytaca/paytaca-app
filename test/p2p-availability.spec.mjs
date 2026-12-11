@@ -6398,12 +6398,13 @@ describe('Chat attachment processing responsiveness and compatibility', () => {
   async function encryption () {
     const { default: crypto } = await import('node:crypto')
     const { secp256k1 } = await import('@noble/curves/secp256k1.js')
-    const { bytesToHex, hexToBytes } = await import('@noble/hashes/utils.js')
+    const { bytesToHex, hexToBytes, randomBytes } = await import('@noble/hashes/utils.js')
+    const { cbc } = await import('@noble/ciphers/aes.js')
     const source = readFileSync('src/marketplace/chat/encryption.js', 'utf8').replace(/^import .*$/gm, '').replaceAll('export ', '')
     let ticks = 0
     let yields = 0
-    const api = new Function('crypto', 'secp256k1', 'bytesToHex', 'hexToBytes', 'Store', 'nativeFileAPI', 'Buffer', 'performance', 'setTimeout', `${source}; return { processAttachmentData, encryptData, decryptData, encryptImage, decryptImage, compressEncryptedImage, decompressEncryptedImage }`)(
-      crypto, secp256k1, bytesToHex, hexToBytes, {}, { File }, Buffer,
+    const api = new Function('crypto', 'cbc', 'randomBytes', 'secp256k1', 'bytesToHex', 'hexToBytes', 'Store', 'nativeFileAPI', 'Buffer', 'performance', 'setTimeout', `${source}; return { processAttachmentData, encryptData, decryptData, encryptImage, decryptImage, compressEncryptedImage, decompressEncryptedImage }`)(
+      crypto, cbc, randomBytes, secp256k1, bytesToHex, hexToBytes, {}, { File }, Buffer,
       { now: () => { ticks += 9; return ticks } },
       callback => { yields++; setImmediate(callback) }
     )

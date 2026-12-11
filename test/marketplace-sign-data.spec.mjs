@@ -54,7 +54,7 @@ describe('constructSignData v2', () => {
       timestamp: signed.timestamp,
       method: 'GET',
       path: '/api/connecta/carts/',
-      query: 'path=a%2Fb&q=c%26d%3D1&arr[]=1&arr[]=2',
+      query: 'path=a%2Fb&q=c%26d%3D1&arr%5B%5D=1&arr%5B%5D=2',
       body: '',
     }))
   })

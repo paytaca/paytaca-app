@@ -173,13 +173,6 @@ class Watchtower extends WatchtowerSdk {
     return addressPeerAppList
   }
 
-  async getAddressBchBalance (address) {
-    const response = await fetch(`${this._baseUrl}balance/bch/${address}`)
-    if (response.ok) {
-      return await response.json()
-    }
-  }
-
   async broadcastTx (tx, priceId, outputFiatAmounts) {
     const body = { transaction: tx }
     if (priceId) {
@@ -201,14 +194,6 @@ class Watchtower extends WatchtowerSdk {
       throw this.error
     }
     return await r.json()
-  }
-
-  set isChipnet (yes) {
-    if (yes) {
-      this._baseUrl = 'https://chipnet.watchtower.cash/api/'
-    } else {
-      this._baseUrl = 'https://watchtower.cash/api/'
-    }
   }
 
   async uploadMultisigWallet(multisigWallet) {

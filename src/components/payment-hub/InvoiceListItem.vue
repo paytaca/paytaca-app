@@ -37,7 +37,7 @@
 <script setup>
 import { useStore } from 'vuex';
 import { computed } from 'vue';
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { usePaymentHubUtils } from 'src/composables/payment-hub/usePaymentHub';
 
@@ -75,7 +75,10 @@ const formattedDate = computed(() => {
 
 function formatTimeAgo(date) {
   if (!date) return ''
-  return ago(new Date(date))
+  const value = new Date(date)
+  if (!isValid(value)) return ''
+  if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+  return formatDistanceToNowStrict(value, { addSuffix: true })
 }
 
 function getStatusIcon(status) {

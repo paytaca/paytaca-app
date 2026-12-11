@@ -134,12 +134,12 @@ const { satsToBchDisplay } = useSubscriptionUtils();
 
 const planCurrency = computed(() => props.subscription.plan_details?.currency)
 const bchPrice = computed(() => {
-  if (!planCurrency || planCurrency === 'BCH') return 1
+  if (planCurrency.value === 'BCH') return 1
 
   const priceFromSubscription = parseFloat(props.subscription.bch_rate_value);
   if (priceFromSubscription) return priceFromSubscription;
 
-  return $store.state.global.fiatRates?.[planCurrency] || 0
+  return $store.state.global.fiatRates?.[planCurrency.value] || 0
 })
 
 const pledgeUnitOptions = computed(() => {
@@ -147,7 +147,7 @@ const pledgeUnitOptions = computed(() => {
   if (!props.subscription?.payment_category) {
     options.push('Satoshis', 'BCH');
   }
-  if (planCurrency.value !== 'BCH' && bchPrice.value) {
+  if (planCurrency.value && planCurrency.value !== 'BCH' && bchPrice.value) {
     options.push(planCurrency.value)
   }
   return options
@@ -237,7 +237,7 @@ const finalPledgeUnits = computed(() => {
   if (form.value.pledgeUnit === 'BCH') {
     return Math.floor(form.value.pledge * 1e8)
   }
-  if (form.value.pledgeUnit === planCurrency && planCurrency !== 'BCH') {
+  if (form.value.pledgeUnit === planCurrency.value && planCurrency.value !== 'BCH') {
     if (!bchPrice.value) return props.subscription.pledge_satoshis
     const bchAmount = parseFloat(form.value.pledge) / bchPrice.value
     return Math.floor(bchAmount * 1e8)

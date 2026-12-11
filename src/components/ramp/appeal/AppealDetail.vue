@@ -407,7 +407,7 @@ export default {
       const vm = this
       vm.sendError = null
       if (!vm.escrowContract) return
-      const arbiterMember = (vm.contract?.members).find(member => { return member.member_type === 'ARBITER' })
+      const arbiterMember = vm.contract.members.find(member => { return member.member_type === 'ARBITER' })
       const addressPath = arbiterMember?.address_path
       const escrow = vm.escrowContract
       const contract = vm.contract
@@ -466,7 +466,7 @@ export default {
       const vm = this
       vm.sendError = null
       if (!vm.escrowContract) return
-      const arbiterMember = (vm.contract?.members).find(member => { return member.member_type === 'ARBITER' })
+      const arbiterMember = vm.contract.members.find(member => { return member.member_type === 'ARBITER' })
       const addressPath = arbiterMember?.address_path
       const escrow = vm.escrowContract
       const contract = vm.contract

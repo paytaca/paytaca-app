@@ -37,9 +37,8 @@
                 />
               </div>
             </div>
-            <div class="row items-center justify-center q-mb-sm q-mt-sm q-mx-lg">
+            <div v-if="isReadOnlyWallet" class="row items-center justify-center q-mb-sm q-mt-sm q-mx-lg">
             <q-banner
-            v-if="isReadOnlyWallet"
             rounded
             class="col-12 q-mb-sm readonly-banner text-bow"
             :class="getDarkModeClass(darkMode)"
@@ -49,50 +48,48 @@
           </q-banner>
           </div>
 
-            <div class="row q-pt-sm">
-              <template v-if="isDenominationTabEnabled">
-                <q-tabs
-                  inline-label
-                  class="col-12 q-px-sm q-pb-md"
-                  :model-value="denominationTabSelected"
-                  @update:model-value="onDenominationTabSelected"
-                  style="margin-top: -15px;"
-                  indicator-color=""
+            <div v-if="isDenominationTabEnabled" class="row q-pt-sm">
+              <q-tabs
+                inline-label
+                class="col-12 q-px-sm q-pb-md"
+                :model-value="denominationTabSelected"
+                @update:model-value="onDenominationTabSelected"
+                style="margin-top: -15px;"
+                indicator-color=""
+              >
+                <q-tab
+                  name="BCH"
+                  class="network-selection-tab denominations-tab main-tab"
+                  :class="[getDarkModeClass(darkMode)]"
+                  label="BCH &#x1F30F;"
+                />
+                <q-icon
+                  name="sync_alt"
+                  size="sm"
+                  style="margin: 10px 10px 0px 10px;"
+                  class="button button-icon"
+                  :class="getDarkModeClass(darkMode)"
+                />
+                <q-tab
+                  :name="$t('DEEM')"
+                  class="network-selection-tab denominations-tab main-tab"
+                  :class="[getDarkModeClass(darkMode)]"
                 >
-                  <q-tab
-                    name="BCH"
-                    class="network-selection-tab denominations-tab main-tab"
-                    :class="[getDarkModeClass(darkMode)]"
-                    label="BCH &#x1F30F;"
-                  />
-                  <q-icon
-                    name="sync_alt"
-                    size="sm"
-                    style="margin: 10px 10px 0px 10px;"
-                    class="button button-icon"
-                    :class="getDarkModeClass(darkMode)"
-                  />
-                  <q-tab
-                    :name="$t('DEEM')"
-                    class="network-selection-tab denominations-tab main-tab"
-                    :class="[getDarkModeClass(darkMode)]"
-                  >
-                    <template v-slot:default>
-                      <div class="q-tab__content">
-                        <div class="q-tab__label">
-                          <span>{{ $t('ButtonDeem') }}</span>
-                        </div>
-                        <div class="q-tab__icon">
-                          <q-icon name="img:assets/img/theme/payhero/hk-flag.png" />
-                        </div>
+                  <template v-slot:default>
+                    <div class="q-tab__content">
+                      <div class="q-tab__label">
+                        <span>{{ $t('ButtonDeem') }}</span>
                       </div>
-                    </template>
-                  </q-tab>
-                </q-tabs>
-              </template>
+                      <div class="q-tab__icon">
+                        <q-icon name="img:assets/img/theme/payhero/hk-flag.png" />
+                      </div>
+                    </div>
+                  </template>
+                </q-tab>
+              </q-tabs>
             </div>
             <div class="row q-mt-xs">
-              <div class="col text-white" @click="showAssetInfo(bchAsset)" v-touch-hold.mouse="() => showAssetInfo(bchAsset)">
+              <div class="col text-white" @click="showAssetInfo(bchAsset)" v-touch-hold.mouse="onBchCardTouchHold">
                 <q-card id="bch-card" data-tour="bch-card">
                   <q-card-section horizontal>
                     <q-card-section class="col flex items-center" style="padding: 10px 5px 10px 16px; min-height: 80px; min-width: 0;">
@@ -150,7 +147,7 @@
                         </div>
                       </div>
                     </q-card-section>
-                    <q-card-section class="col-auto flex items-center justify-end bch-card-icon" style="padding: 10px 16px; height: 100%;">
+                    <q-card-section class="col-auto flex column items-center justify-center bch-card-icon" style="padding: 8px 8px; height: 100%;">
                       <img
                         :src="denominationTabSelected === $t('DEEM') ? 'assets/img/theme/payhero/deem-logo.png' : 'bch-logo.png'"
                         alt=""
@@ -159,6 +156,29 @@
                         @contextmenu.prevent
                         @selectstart.prevent
                       />
+                      <q-btn
+                        v-if="!isReadOnlyWallet"
+                        flat
+                        no-caps
+                        dense
+                        class="bch-card-add-btn"
+                        @click.stop="openCashInMethods"
+                      >
+                        <span class="bch-card-add-btn-plus" aria-hidden="true">
+                          <svg viewBox="0 0 10 10">
+                            <path d="M5 2.2V7.8M2.2 5H7.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                          </svg>
+                        </span>
+                        <span
+                          ref="bchAddBtnLabel"
+                          class="bch-card-add-btn-label"
+                          :class="{ 'is-overflowing': bchAddLabelOverflowing }"
+                          :style="bchAddLabelStyle"
+                        >
+                          <span class="bch-card-add-btn-label-text">{{ $t('GetBCH', {}, 'Get BCH') }}</span>
+                        </span>
+                        <q-tooltip>{{ $t('GetBCH', {}, 'Get BCH') }}</q-tooltip>
+                      </q-btn>
                     </q-card-section>
                   </q-card-section>
                 </q-card>
@@ -166,12 +186,12 @@
             </div>
           </div>
 
-          <asset-options 
+          <asset-options
             data-tour="quick-actions"
             :loaded="balanceLoaded"
             :selectedDenomination="selectedDenomination"
-            :isReadOnlyWallet="isReadOnlyWallet"
             @get-help="openSupport()"
+            @chart="showBchPriceChart()"
           />
           
           <div class="row items-center justify-between q-mt-sm">
@@ -179,12 +199,11 @@
               {{ $t(isHongKong(currentCountry) ? 'Points' : 'Tokens') }}
               <q-btn
                 flat
-                dense
                 no-caps
                 :label="$t('ViewAll')"
                 :color="darkMode ? 'blue-4' : 'blue-6'"
                 @click="goToAssetList"
-                padding="0 8px"
+                padding="8px 10px"
                 style="font-size: 13px"
                 class="q-ml-sm"
               />
@@ -207,18 +226,27 @@
               />
               <q-btn
                 flat
-                dense
                 no-caps
                 :label="$t('Swap')"
                 :color="darkMode ? 'blue-4' : 'blue-6'"
                 @click="goToCauldronDex"
-                padding="4px 8px"
+                padding="8px 10px"
                 style="font-size: 13px"
                 class="q-mr-md"
               />
             </div>
           </div>
-          <asset-info ref="asset-info" :network="selectedNetwork"></asset-info>
+          <asset-info
+            ref="asset-info"
+            :network="selectedNetwork"
+            @open-full-chart="showBchPriceChart()"
+          ></asset-info>
+          <bch-price-chart-dialog ref="bch-price-chart"></bch-price-chart-dialog>
+          <cash-in-methods-dialog
+            ref="cash-in-methods"
+            :crypto-swap-enabled="!isChipnet"
+            @select="onSelectCashInMethod"
+          ></cash-in-methods-dialog>
           <!-- Cards without drag scroll on mobile -->
           <template v-if="$q.platform.is.mobile">
             <asset-cards
@@ -275,7 +303,7 @@
             </div>
           </div>
 
-          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" style="margin-bottom: 10px;">
+          <div v-if="isCashToken && assets.length == 0 && !isLoadingAssets" class="q-mt-md" style="margin-bottom: 10px;">
             <div class="text-center">
               <q-btn
                 outline
@@ -329,7 +357,7 @@
         no-backdrop-dismiss
         :class="getDarkModeClass(darkMode)"
       >
-        <q-card class="backup-reminder-dialog pt-card br-15 text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px; max-width: 400px;">
+        <q-card class="backup-reminder-dialog pt-card br-15 text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%); max-width: 400px;">
           <q-card-section class="q-pb-sm">
             <div class="row items-center q-gutter-sm">
               <q-icon name="shield" size="32px" class="backup-dialog-icon" color="primary" />
@@ -374,8 +402,8 @@
 
     <teleport to="body">
       <div v-if="homeTour.active" class="home-tour-overlay" @click.self="endHomeTour">
+        <template v-if="homeTour.scrims && homeTour.targetRect">
         <div
-          v-if="homeTour.scrims && homeTour.targetRect"
           v-for="(rect, key) in homeTour.scrims"
           :key="key"
           class="home-tour-scrim"
@@ -386,6 +414,7 @@
             height: rect.height + 'px',
           }"
         />
+        </template>
 
         <div
           v-if="homeTour.targetRect"
@@ -448,7 +477,7 @@ import { mapState } from 'vuex'
 import { getWeb3Wallet, isWalletConnectInitialized } from 'src/wallet/walletconnect2'
 import Watchtower from 'watchtower-cash-js'
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { bus } from 'src/wallet/event-bus'
 import { getMnemonic, getPin } from '../../wallet'
 import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
@@ -460,6 +489,7 @@ import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
 import { getBackendWsUrl, backend } from 'src/exchange/backend'
 import { WebSocketManager } from 'src/exchange/websocket/manager'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { withTimeout } from 'src/utils/async-utils'
 import { debounce } from 'quasar'
 import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
@@ -468,6 +498,7 @@ import { requestHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeD
 import Transaction from '../../components/transaction'
 import AssetCards from '../../components/asset-cards'
 import AssetInfo from '../../pages/transaction/dialog/AssetInfo.vue'
+import BchPriceChartDialog from '../../pages/transaction/dialog/BchPriceChartDialog.vue'
 import AddNewAsset from 'src/pages/transaction/dialog/AddNewAsset'
 import securityOptionDialog from '../../components/authOption'
 import pinDialog from '../../components/pin'
@@ -477,6 +508,7 @@ import MultiWalletDropdown from 'src/components/transactions/MultiWalletDropdown
 import packageInfo from '../../../package.json'
 import versionUpdate from './dialog/versionUpdate.vue'
 import BalanceModeDialog from './dialog/BalanceModeDialog.vue'
+import CashInMethodsDialog from 'src/components/cash-in/CashInMethodsDialog.vue'
 import NotificationButton from 'src/components/notifications/NotificationButton.vue'
 import AssetOptions from 'src/components/asset-options.vue'
 import PendingTransactions from 'src/components/transactions/PendingTransactions.vue'
@@ -491,12 +523,26 @@ import { convertIpfsUrl } from 'src/wallet/cashtokens'
 
 const INITIAL_VISIBLE_TOKEN_COUNT = 3
 
+const walletRecoveryMap = new Map()
+
+function recoverWalletOnce (walletKey, task) {
+  if (!walletKey) return task()
+  if (!walletRecoveryMap.has(walletKey)) {
+    walletRecoveryMap.set(
+      walletKey,
+      task().finally(() => walletRecoveryMap.delete(walletKey))
+    )
+  }
+  return walletRecoveryMap.get(walletKey)
+}
+
 export default {
   name: 'Transaction-page',
   components: {
     TransactionList,
     Transaction,
     AssetInfo,
+    BchPriceChartDialog,
     AssetCards,
     pinDialog,
     securityOptionDialog,
@@ -506,7 +552,8 @@ export default {
     AssetOptions,
     PendingTransactions,
     LatestTransactions,
-    AddNewAsset
+    AddNewAsset,
+    CashInMethodsDialog
   },
   directives: {
     dragscroll
@@ -547,6 +594,8 @@ export default {
       assetClickTimer: null,
       assetClickCounter: 0 ,
       loadingBchPrice: false,
+      bchAddLabelOverflowing: false,
+      bchAddLabelShift: 0,
       bchBalanceMode: localStorage.getItem('bchBalanceMode') || 'bch-only',
       favoriteTokenIds: [], // Store favorite token IDs for synchronous access (deprecated, kept for compatibility)
       allTokensFromAPI: [], // Store all tokens fetched from API with balances (includes favorites)
@@ -571,6 +620,12 @@ export default {
   watch: {
     online(newValue, oldValue) {
       this.onConnectivityChange(newValue)
+    },
+    '$i18n.locale' () {
+      this.$nextTick(() => {
+        this.measureBchAddLabel()
+        this._bindBchAddLabelMeasure()
+      })
     },
     lastBackupTimestamp (newValue, oldValue) {
       // Auto-start the home tour only after backup reminder is no longer needed.
@@ -631,6 +686,14 @@ export default {
 
   computed: {
     ...mapState('global', ['online']),
+    bchAddLabelStyle () {
+      if (!this.bchAddLabelOverflowing || !this.bchAddLabelShift) return null
+      const duration = Math.min(12, Math.max(3, Math.abs(this.bchAddLabelShift) / 20))
+      return {
+        '--marquee-shift': `${this.bchAddLabelShift}px`,
+        '--marquee-duration': `${duration.toFixed(1)}s`
+      }
+    },
     isMarketUpdating () {
       return Boolean(this.$store.getters['market/isUpdatingPrices'])
     },
@@ -714,7 +777,7 @@ export default {
     },
     mainchainAssets() {
       return this.$store.getters['assets/getAssets'].filter(function (item) {
-        if (item && item.id !== 'bch') return item
+        return item && item.id !== 'bch'
       })
     },
     assets () {
@@ -1154,6 +1217,48 @@ export default {
       window.addEventListener('scroll', this._homeTourOnScroll, true)
     },
 
+    measureBchAddLabel () {
+      const el = this.$refs.bchAddBtnLabel
+      const text = el?.querySelector?.('.bch-card-add-btn-label-text')
+      if (!el || !text) {
+        this.bchAddLabelOverflowing = false
+        this.bchAddLabelShift = 0
+        return
+      }
+      const available = el.clientWidth
+      const needed = text.getBoundingClientRect().width
+      const overflowing = available > 0 && needed > available + 0.5
+      this.bchAddLabelOverflowing = overflowing
+      this.bchAddLabelShift = overflowing ? -(Math.ceil(needed - available) + 2) : 0
+    },
+
+    _bindBchAddLabelMeasure () {
+      this._unbindBchAddLabelMeasure()
+      if (typeof ResizeObserver === 'undefined') {
+        this._bchAddLabelOnResize = () => this.measureBchAddLabel()
+        window.addEventListener('resize', this._bchAddLabelOnResize)
+        this.measureBchAddLabel()
+        return
+      }
+      const el = this.$refs.bchAddBtnLabel
+      const text = el?.querySelector?.('.bch-card-add-btn-label-text')
+      if (!el || !text) return
+      const observer = new ResizeObserver(() => this.measureBchAddLabel())
+      observer.observe(el)
+      observer.observe(text)
+      this._bchAddLabelObserver = observer
+      this.measureBchAddLabel()
+    },
+
+    _unbindBchAddLabelMeasure () {
+      this._bchAddLabelObserver?.disconnect()
+      this._bchAddLabelObserver = null
+      if (this._bchAddLabelOnResize) {
+        window.removeEventListener('resize', this._bchAddLabelOnResize)
+        this._bchAddLabelOnResize = null
+      }
+    },
+
     _homeTourUnbindListeners () {
       if (!this._homeTourListenersBound) return
       this._homeTourListenersBound = false
@@ -1289,7 +1394,7 @@ export default {
 
             const name = storeAsset?.name || result.name || 'Unknown Token'
             const symbol = storeAsset?.symbol || result.symbol || ''
-            const decimals = storeAsset?.decimals !== undefined ? storeAsset.decimals : (result.decimals || 0)
+            const decimals = result.decimals ?? storeAsset?.decimals ?? 0
             const effectiveLogo = storeAsset?.logo || logo
 
             return {
@@ -1588,6 +1693,20 @@ export default {
     goToCauldronDex () {
       this.$router.push({ name: 'app-cauldron' })
     },
+    openCashInMethods () {
+      this.$refs['cash-in-methods']?.show()
+    },
+    onSelectCashInMethod (method) {
+      if (method === 'swap') {
+        this.$router.push({ name: 'app-cash-in-swap' })
+      } else {
+        this.$router.push({ name: 'p2p-store', query: { from: 'home' } })
+      }
+    },
+    onBchCardTouchHold (event) {
+      if (event?.target?.closest?.('.bch-card-add-btn')) return
+      this.showAssetInfo(this.bchAsset)
+    },
     async updateTokenMenuPosition () {
       await this.$nextTick()
       this.$refs.tokenMenu.updatePosition()
@@ -1698,6 +1817,10 @@ export default {
 
       return parseFiatCurrency(computedBalance.toFixed(2), this.selectedMarketCurrency)
     },
+    showBchPriceChart () {
+      this.hideAssetInfo()
+      this.$refs['bch-price-chart']?.show()
+    },
     showAssetInfo (asset) {
       const vm = this
       vm.assetInfoShown = true
@@ -1753,8 +1876,149 @@ export default {
         id = vm.selectedAsset.id
       }
       vm.transactionsPageHasNext = false
-      await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
-      vm.balanceLoaded = true
+      const recoveryWalletType = String(id).startsWith('slp/') ? 'slp' : 'bch'
+      const recoveryWallet = getWalletByNetwork(vm.wallet, recoveryWalletType)
+      const recoveryWalletHash = recoveryWallet?.walletHash || 'unknown'
+      const recoveryNetwork = recoveryWallet?.isChipnet ? 'chipnet' : 'mainnet'
+      const recoveryKey = recoveryWalletHash === 'unknown'
+        ? null
+        : `${recoveryWalletHash}:${recoveryNetwork}`
+      const storedRecoveryWallet =
+        vm.$store.getters['global/getWallet']?.(recoveryWalletType)
+      const recoveryLastAddressIndex = Math.max(
+        0,
+        Number(storedRecoveryWallet?.lastAddressIndex) || 0
+      )
+      try {
+        await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+      } catch (error) {
+        let subscriptionError = null
+        if (error?.response?.status === 404) {
+          try {
+            const recovery = await withTimeout(recoverWalletOnce(recoveryKey, async () => {
+              const subscription = await recoveryWallet?.scanAddresses?.({ startIndex: 0, count: 20 })
+              const rawResponses = subscription?.subscriptionResponses
+              const responses = Array.isArray(rawResponses)
+                ? rawResponses
+                : (Array.isArray(rawResponses?.results) ? rawResponses.results : [])
+              const responseError =
+                responses.find(response => response?.error === 'address_already_owned')?.error ||
+                responses.find(response => response?.error)?.error
+              const subscribedAny = Array.isArray(rawResponses)
+                ? responses.some(response => response?.success === true)
+                : subscription?.success === true
+
+              let created = null
+              let discovery = null
+              if (subscription?.success === true && !subscribedAny) {
+                // The v1 address-scan endpoint is a no-op when none of the
+                // scanned addresses have history. Subscribe the wallet's
+                // current address so it gets a Watchtower wallet row.
+                created = await recoveryWallet?.getNewAddressSet?.(recoveryLastAddressIndex)
+              }
+
+              if (subscription?.success === true && (created || recoveryLastAddressIndex > 19)) {
+                // The initial scan may have missed funded addresses beyond
+                // its window; do not let the new wallet row mask them. Scan
+                // through the last known index, capped to avoid an unbounded
+                // home-screen delay.
+                const recoveryGapLimit = Math.max(
+                  20,
+                  Math.min(recoveryLastAddressIndex + 1, 500)
+                )
+                try {
+                  discovery = await recoveryWallet?.discoverAddresses?.({
+                    gapLimit: recoveryGapLimit,
+                    maxScans: Math.max(200, recoveryGapLimit + 20)
+                  })
+                } catch (discoveryError) {
+                  console.warn('[Balance] Address discovery failed:', discoveryError)
+                }
+              }
+
+              return {
+                success: subscription?.success === true && (subscribedAny || Boolean(created)),
+                error:
+                  responseError ||
+                  subscription?.error?.response?.data?.error ||
+                  subscription?.error?.message ||
+                  subscription?.error ||
+                  null,
+                incomplete:
+                  recoveryLastAddressIndex > 500 ||
+                  discovery?.hitScanLimit === true,
+                scanned: discovery?.scanned || null,
+                discovered: discovery
+                  ? (discovery.discoveredReceiving?.length || 0) +
+                    (discovery.discoveredChange?.length || 0)
+                  : null
+              }
+            }), 30000, 'Wallet recovery timed out')
+
+            if (recovery?.success === true) {
+              try {
+                await updateAssetBalanceOnLoad(id, vm.wallet, vm.$store)
+                if (vm._balanceErrorNotified) {
+                  vm._balanceErrorNotified.delete(
+                    `${recoveryWalletHash}:${recoveryNetwork}:balance`
+                  )
+                  if (recovery?.error) {
+                    vm._balanceErrorNotified.delete(
+                      `${recoveryWalletHash}:${recoveryNetwork}:${recovery.error}`
+                    )
+                  }
+                }
+                if (recovery.incomplete && !vm._unmounted) {
+                  vm.$q.notify({
+                    type: 'warning',
+                    message: vm.$t(
+                      'ExhaustiveScanIncomplete',
+                      {
+                        scanned:
+                          Number(recovery.scanned) ||
+                          Math.min(recoveryLastAddressIndex + 1, 500),
+                        total: Number(recovery.discovered) || 0
+                      },
+                      'Address discovery reached its scan limit. Some addresses may still be unscanned.'
+                    ),
+                    timeout: 10000
+                  })
+                }
+                return
+              } catch (retryError) {
+                console.warn('[Balance] Retry after subscription failed:', retryError)
+              }
+            }
+            subscriptionError = recovery?.error || null
+          } catch (subscriptionFailure) {
+            console.warn('[Balance] Re-subscribe/retry failed:', subscriptionFailure)
+          }
+        }
+
+        console.warn('[Balance] Failed to load balance:', error)
+        const message = subscriptionError === 'address_already_owned'
+          ? vm.$t(
+            'AddressAlreadyOwned',
+            {},
+            'This wallet\'s addresses are already registered to another Watchtower wallet. Balance and history cannot be indexed until those addresses are released.'
+          )
+          : vm.$t('UnableToGetBalance', {}, 'Unable to get balance from server. Please refresh later.')
+
+        if (!vm._balanceErrorNotified) vm._balanceErrorNotified = new Set()
+        const notifyKey = `${recoveryWalletHash}:${recoveryNetwork}:${subscriptionError || 'balance'}`
+        if (!vm._balanceErrorNotified.has(notifyKey)) {
+          vm._balanceErrorNotified.add(notifyKey)
+          if (!vm._unmounted) {
+            vm.$q.notify({
+              type: 'error',
+              message,
+              timeout: 10000
+            })
+          }
+        }
+      } finally {
+        vm.balanceLoaded = true
+      }
     },
     resetAndRefetchData () {
       this.assets.map((asset) => {
@@ -2162,7 +2426,7 @@ export default {
         state: { tx: serializedTx }
       })
     },
-    async findTransaction(data = {txid, assetId, logIndex, chain: 'BCH'}) {
+    async findTransaction(data = { chain: 'BCH' }) {
       if (!data) return
       const { txid, assetId } = data
       const transaction = this.transactions?.find?.(tx => (tx?.txid || tx?.tx_hash) === txid)
@@ -2465,6 +2729,8 @@ export default {
   },
 
   unmounted () {
+    this._unmounted = true
+    this._unbindBchAddLabelMeasure()
     bus.off('handle-push-notification', this.handleOpenedNotification)
     if (this.backupAlertTimeout) {
       clearTimeout(this.backupAlertTimeout)
@@ -2659,6 +2925,7 @@ export default {
         // Auto-run home tour only after backup is confirmed.
         this._maybeAutoStartHomeTourAfterBackup()
       }
+      this.$nextTick(() => this._bindBchAddLabelMeasure())
     } catch (error) {
       console.error('Error in mounted hook:', error)
       // Ensure loading state is reset even on error
@@ -2766,6 +3033,7 @@ export default {
   }
 
   #bch-card {
+    position: relative;
     margin: 0px 20px 10px 20px;
     border-radius: 15px;
     height: 108px;
@@ -2813,7 +3081,103 @@ export default {
       }
     }
 
-    // Responsive BCH logo sizing: shrink on tighter layouts so it doesn't crowd text.
+    .bch-card-add-btn {
+      flex: 0 0 auto;
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      min-height: 21px;
+      padding: 1px 5px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0;
+      line-height: 1.15;
+      color: #1c2833;
+      background: #fff;
+      border: none;
+      border-radius: 11px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+
+      &:hover,
+      &:focus-visible {
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+      }
+
+      &:active {
+        transform: scale(0.96);
+      }
+
+      :deep(.q-btn__content) {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .bch-card-add-btn-plus {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: rgba(28, 40, 51, 0.1);
+
+        svg {
+          display: block;
+          width: 8px;
+          height: 8px;
+          overflow: visible;
+        }
+      }
+
+      .bch-card-add-btn-label {
+        display: block;
+        flex: 0 1 auto;
+        width: auto;
+        min-width: 0;
+        overflow: hidden;
+        text-align: left;
+        font-size: 10.5px;
+        line-height: 1.15;
+        white-space: nowrap;
+
+        &.is-overflowing .bch-card-add-btn-label-text {
+          animation: bch-add-btn-marquee var(--marquee-duration, 4s) ease-in-out infinite alternate;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .bch-card-add-btn-label.is-overflowing {
+          text-overflow: ellipsis;
+        }
+
+        .bch-card-add-btn-label.is-overflowing .bch-card-add-btn-label-text {
+          animation: none;
+        }
+      }
+
+      .bch-card-add-btn-label-text {
+        display: inline-block;
+        white-space: nowrap;
+      }
+    }
+
+    @keyframes bch-add-btn-marquee {
+      from {
+        transform: translateX(0);
+      }
+      to {
+        transform: translateX(var(--marquee-shift, 0px));
+      }
+    }
+
     // Ensure the horizontal section stretches to full card height so centering works reliably.
     .q-card__section--horiz {
       height: 100%;
@@ -2822,26 +3186,22 @@ export default {
 
     .bch-card-icon {
       flex: 0 0 auto;
-      width: clamp(72px, 22vw, 96px);
-      min-width: 72px;
+      flex-wrap: nowrap;
+      width: clamp(84px, 24vw, 104px);
+      min-width: 84px;
       height: 100%;
-      align-items: center !important; // center when at max size / roomy layouts
+      gap: 10px;
+      align-items: center !important;
+      justify-content: center !important;
     }
 
     .bch-card-icon .asset-icon {
-      // Override inline height="75px" with a responsive clamp.
-      height: clamp(52px, 18vw, 75px) !important;
+      // Override inline height="75px" with a responsive clamp; leaves room for the add button below.
+      height: clamp(36px, 11vw, 48px) !important;
       width: auto;
       max-width: 100%;
       object-fit: contain;
       display: block; // avoid baseline alignment quirks
-    }
-
-    // When the logo begins shrinking (narrow screens), anchor it to the top.
-    @media (max-width: 420px) {
-      .bch-card-icon {
-        align-items: flex-start !important;
-      }
     }
   }
   .fixed-container {

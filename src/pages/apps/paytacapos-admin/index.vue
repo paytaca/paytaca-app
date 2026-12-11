@@ -278,7 +278,7 @@ async function checkWalletLinkData() {
 }
 
 const merchantsData = computed(() => {
-  return $store.getters[`paytacapos/merchants`]
+  return [...$store.getters[`paytacapos/merchants`]]
     .sort((merchant1, merchant2) => merchant2?.id - merchant1?.id)
 })
 const fetchingMerchants = ref(false)

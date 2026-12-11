@@ -7,7 +7,7 @@
     <q-card
       class="br-15 text-bow pt-card"
       :class="[getDarkModeClass(darkMode), darkMode ? 'bg-pt-dark' : 'bg-pt-light']"
-      style="width: 350px; max-width: 90vw;"
+      style="width: 350px; max-width: min(90vw, 100%);"
     >
       <div class="row no-wrap items-center justify-center q-pl-md q-pr-sm q-pt-sm">
         <div class="text-h6 q-space q-mt-sm">
@@ -406,13 +406,18 @@ export default defineComponent({
     })
 
     const denominatedAmountInner = ref('');
-    const denominatedAmount = computed({
-      get() {
-        const computedValue = amount.value * denominationPerBchRate.value;
+    watch(
+      [() => amount.value * denominationPerBchRate.value, denominatedAmountInner],
+      ([computedValue]) => {
         const parsedInner = parseFloat(denominatedAmountInner.value);
         if (parsedInner !== computedValue) {
           denominatedAmountInner.value = computedValue;
         }
+      },
+      { immediate: true }
+    )
+    const denominatedAmount = computed({
+      get() {
         return denominatedAmountInner.value;
       },
       set(value) {

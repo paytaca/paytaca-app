@@ -771,40 +771,38 @@ export async function confirmSession(address, txid) {
 
 // Fetch Image Models
 export async function fetchImageModels(data) {
-  for (let attempt = 0; attempt <= MAX_AUTH_RETRIES; attempt++) {
-    try {
-      const params = {}
+  try {
+    const params = {}
 
-      if ('pricingUnit' in data) {
-        params['pricing_unit'] = data.pricingUnit
-      }
-
-      if ('search' in data) {
-        params['search'] = data.search
-      }
-
-      if ('ordering' in data) {
-        params['ordering'] = data.ordering
-      }
-
-      const response = await backend.get(baseURL + '/image-models', { params: params})
-
-      return {
-        success: true,
-        data: response.data,
-        error: null
-      }
-    } catch (error) {
-      const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch image models'
-      console.error('[fetchImageModels] Error:', errorMessage)
-
-      return {
-        success: false,
-        data: null,
-        error: `Network error: ${errorMessage}`
-      }
-
+    if ('pricingUnit' in data) {
+      params['pricing_unit'] = data.pricingUnit
     }
+
+    if ('search' in data) {
+      params['search'] = data.search
+    }
+
+    if ('ordering' in data) {
+      params['ordering'] = data.ordering
+    }
+
+    const response = await backend.get(baseURL + '/image-models', { params: params})
+
+    return {
+      success: true,
+      data: response.data,
+      error: null
+    }
+  } catch (error) {
+    const errorMessage = error.response?.data?.message || error.message || 'Failed to fetch image models'
+    console.error('[fetchImageModels] Error:', errorMessage)
+
+    return {
+      success: false,
+      data: null,
+      error: `Network error: ${errorMessage}`
+    }
+
   }
 }
 

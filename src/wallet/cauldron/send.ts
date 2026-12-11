@@ -1,17 +1,17 @@
 import { binToHex, cashAddressToLockingBytecode, isHex } from "@bitauth/libauth";
 import { NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
-import { buildPoolV0UnlockingBytecode, ExchangeLab, PoolTrade, TradeResult, type PoolV0 } from "@cashlab/cauldron";
-import { ElectrumNetworkProvider, Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
+import { ExchangeLab } from "@cashlab/cauldron";
+import { ElectrumNetworkProvider, type Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
 import { watchtowerUtxoToCashscript } from "src/utils/utxo-utils";
-import { attemptTrade } from "./transact";
-import { type CauldronTokenData } from "./tokens";
+import type { LiquidityPool, TradeResult } from "./mixed-route";
+import { attemptTrade, poolLayout, protocolTotal, getEntriesSize, verifyBuiltSwap } from "./transact";
+import type { CauldronTokenData } from "./tokens";
 import { TransactionBalancer } from "../stablehedge/transaction-utils";
-import BchWallet from "../bch";
-import { poolTradeToCashscriptOutput } from "./utils";
-import { getInputSize, getOutputSize } from "cashscript/dist/utils";
+import type BchWallet from "../bch";
 import { LibauthHDWallet } from "../bch-libauth";
 import { getChangeAddress } from "src/utils/send-page-utils";
-import { toTokenAddress } from "src/utils/crypto";
+import { isFungibleFundingUtxo } from './utils';
+import { broadcastDexTransaction, toTokenAddress } from "src/utils/crypto";
 
 interface AssetData {
   id: string;
@@ -50,17 +50,18 @@ interface NormalizedRecipient {
 }
 
 type AmountToFiat = (amount: number) => { fiatAmount: number | string, fiatFormatted: number | string };
-type PoolsMap = Map<string, PoolV0[]>;
+type PoolsMap = Map<string, LiquidityPool[]>;
 
 
-export enum TradePrepErrorCode {
-  MissingPools = 'missing pools',
-  InsufficientLiquidity = 'insufficient liquidity',
-  AmountEmpty = 'empty amount',
-  InvalidAmount = 'invalid amount',
-  InvalidTrade = 'invalid trade',
-  UnknownError = 'unknown error', // The fallback error code
-}
+export const TradePrepErrorCode = {
+  MissingPools: 'missing pools',
+  InsufficientLiquidity: 'insufficient liquidity',
+  AmountEmpty: 'empty amount',
+  InvalidAmount: 'invalid amount',
+  InvalidTrade: 'invalid trade',
+  UnknownError: 'unknown error', // The fallback error code
+} as const;
+export type TradePrepErrorCode = typeof TradePrepErrorCode[keyof typeof TradePrepErrorCode];
 
 interface SendWithCauldronPrep {
   recipients: RecipientData[];
@@ -75,6 +76,8 @@ interface ExecuteSendParams {
   inputExtras: InputExtra[];
   tradeResults: (TradeResult| void) [];
   bchWallet: BchWallet;
+  walletIndex?: number;
+  stillAuthorized?: () => boolean;
 }
 
 
@@ -102,16 +105,15 @@ export function prepareSendWithCauldron(
   amountToFiat: AmountToFiat,
 ): SendWithCauldronPrep {
   const normalized = normalizeRecipients(asset, recipients, inputExtras);
-  console.debug(`Prepare send`, { normalized, recipients, inputExtras })
+
 
   // 1. Guard: Check if it's possible to create a trade transaction
-  for (const record of normalized) {
+  for (const [index, record] of normalized.entries()) {
     if (record.supply > 0n && record.supplyAssetId) {
       const count = normalized.filter(r => r.supplyAssetId === record.supplyAssetId).length;
       if (count > 1) {
-        throw new Error(
-          `Cannot have multiple recipients when using setMax for asset ${record.supplyAssetId}`
-        )
+        const tradeErrors = normalized.map((_, i) => i === index ? TradePrepErrorCode.InvalidTrade : undefined);
+        return { recipients, inputExtras, tradeResults: [], tradeErrors };
       }
     }
   }
@@ -158,12 +160,16 @@ export function prepareSendWithCauldron(
 
   for (const [tokenId, tradeOpts] of Object.entries(groupedTradeOpts)) {
     const pools = poolsMap.get(tokenId);
-    console.debug('[CauldronSend]', { tokenId, tradeOpts, pools });
-    if (pools === undefined) {
+
+    if (!pools?.length) {
       tradeErrors.set(tokenId, TradePrepErrorCode.MissingPools)
       continue;
     }
     
+    if (tradeOpts.demand <= 0n && tradeOpts.supply <= 0n) {
+      tradeErrors.set(tokenId, TradePrepErrorCode.AmountEmpty);
+      continue;
+    }
     try {
       const tradeResult = attemptTrade({
         exlab,
@@ -172,12 +178,15 @@ export function prepareSendWithCauldron(
         demand: tradeOpts.demand,
         supply: tradeOpts.supply,
       });
-      console.debug('[CauldronSend]', { tradeResult });
+
+      if (tradeOpts.demand > 0n && tradeResult.summary.demand < tradeOpts.demand) {
+        tradeErrors.set(tokenId, TradePrepErrorCode.InsufficientLiquidity);
+        continue;
+      }
       tradeResults.set(tokenId, tradeResult);
     } catch(error) {
       const errorCode = resolveTradeErrorCode(error as Error);
       tradeErrors.set(tokenId, errorCode);
-      console.error(error);
     }
   }
 
@@ -186,22 +195,22 @@ export function prepareSendWithCauldron(
   const proportionateAmounts: Record<string, { supplyAmounts: bigint[], demandAmounts: bigint[] }> = {};
   for (const [tokenId, tradeResult] of tradeResults.entries()) {
     const assetId = `ct/${tokenId}`;
-    const _demandAmounts = normalized.map(record => {
+    const _demandAmounts = normalized.map((record, index) => {
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
       if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.demand;
       return 0n;
     })
     const allocatedSupplyAmounts = allocateProportionally(
-      tradeResult.summary.demand,
       tradeResult.summary.supply,
       _demandAmounts,
     )
 
-    const _supplyAmounts = normalized.map(record => {
-      if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.demand; 
+    const _supplyAmounts = normalized.map((record, index) => {
+      if (!inputExtras[index]!.cauldron.enable) return 0n;
+      if (record.demandAssetId === assetId || record.supplyAssetId === assetId) return record.supply;
       return 0n;
     })
     const allocatedDemandAmounts = allocateProportionally(
-      tradeResult.summary.supply,
       tradeResult.summary.demand,
       _supplyAmounts,
     )
@@ -222,8 +231,8 @@ export function prepareSendWithCauldron(
     if (!inputExtra.cauldron.enable) continue;
 
     const tokenId = assetType.isFT ? assetType.tokenCategory : inputExtra.cauldron.token?.token_id;
-    const supplyDecimals = assetType.isFT ? 8 : inputExtra.cauldron.token?.bcmr.token.decimals!;
-    console.debug('[CauldronSend]', index, { tokenId });
+    const supplyDecimals = assetType.isFT ? 8 : inputExtra.cauldron.token?.bcmr?.token?.decimals!;
+
     if (!tokenId) continue;
 
     // Supply mode (setMax): Keep cauldron amounts, recalculate recipient.amount from trade demand
@@ -236,7 +245,7 @@ export function prepareSendWithCauldron(
     }
 
     let tradeResult = tradeResults.get(tokenId);
-    console.debug('[CauldronSend]', index, { tradeResult });
+
     if (!tradeResult) {
       tradeErrorsList[index] = tradeErrors.get(tokenId);
       continue;
@@ -245,12 +254,8 @@ export function prepareSendWithCauldron(
 
     if (record.supply > 0n) {
       // Calculate the demand share (what user receives) from trade result based on their supply proportion
-      const demandAmount = proportionateAmounts[tokenId]?.demandAmounts[index] || calculateProportionalShare(
-        tradeResult.summary.supply,
-        tradeResult.summary.demand,
-        record.supply,
-      );
-      const demandFormatted = (Number(demandAmount) / 10 ** assetType.decimals).toFixed(assetType.decimals);
+      const demandAmount = proportionateAmounts[tokenId]!.demandAmounts[index]!;
+      const demandFormatted = formatUnits(demandAmount, assetType.decimals);
       // Update the main amount (recipient.amount) based on trade demand
       recipient.amount = demandFormatted;
       inputExtra.amountFormatted = demandFormatted;
@@ -258,12 +263,8 @@ export function prepareSendWithCauldron(
       recipient.fiatAmount = String(fiatAmount);
       inputExtra.fiatFormatted = String(fiatFormatted);
     } else if (record.demand > 0n) {
-      const supplyAmount = proportionateAmounts[tokenId]?.supplyAmounts[index] || calculateProportionalShare(
-        tradeResult.summary.demand,
-        tradeResult.summary.supply,
-        record.demand,
-      );
-      const amountFormatted = (Number(supplyAmount) / 10 ** supplyDecimals).toFixed(supplyDecimals);
+      const supplyAmount = proportionateAmounts[tokenId]!.supplyAmounts[index]!;
+      const amountFormatted = formatUnits(supplyAmount, supplyDecimals);
       inputExtra.cauldron.amountFormatted = amountFormatted;
       recipient.cauldronAmount = amountFormatted;
     }
@@ -274,20 +275,10 @@ export function prepareSendWithCauldron(
 
 export async function executeSendWithCauldron(opts: ExecuteSendParams): Promise<WatchtowerBroadcastResponse> {
   const txBuilder = await buildCauldronSendTransaction(opts);
-  const txHex = txBuilder.build();
-  const broadcastData = { transaction: txHex }
-
-  const apiPath = 'broadcast/'; // for actual execution;
-  // const apiPath = 'stablehedge/test-utils/test_mempool_accept/'; // for testing
-  const broadcastResponse = await opts.bchWallet.watchtower.BCH._api.post(apiPath, broadcastData)
-  const data = broadcastResponse.data;
-
-  // this case is probably only for mempool test api
-  if (data.result) {
-    data[data.success ? 'txid' : 'error'] = data.result;
-    delete data.result;
-  }
-  return data;
+  const { txbin } = verifyBuiltSwap(txBuilder);
+  if (opts.stillAuthorized && !opts.stillAuthorized()) throw new CauldronSendError('Payment details changed. Review the transfer again.');
+  const response = await broadcastDexTransaction(opts.bchWallet, binToHex(txbin));
+  return response.data;
 }
 
 /**
@@ -300,7 +291,6 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
   const assetType = parseAssetType(asset);
   const normalized = normalizeRecipients(asset, recipients, inputExtras);
 
-  console.debug('[SendBuild]', { assetType, normalized });
 
   if (!assetType.isBch && !assetType.isFT) throw new CauldronSendError('Invalid asset', CauldronSendError.INVALID_ASSET);
 
@@ -311,13 +301,38 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
 
   // Prepare necessary data for building the transaction
   const poolTrades = uniqueTradeResults.map(tradeResult => tradeResult.entries).flat();
-  console.debug('[SendBuild] Pool Trades', poolTrades);
-  const outputs = generateRecipientOutputs(assetType, normalized, recipients, tradeResults);
-  console.debug('[SendBuild] Recipient Outputs', outputs);
+
+  if (!recipients.length || inputExtras.length !== recipients.length) throw new CauldronSendError('Invalid recipient list');
+  for (const [index, record] of normalized.entries()) {
+    const result = tradeResults[index];
+    if (inputExtras[index]?.cauldron?.enable) {
+      const expectedSupply = record.supplyAssetId?.replace('ct/', '');
+      const expectedDemand = record.demandAssetId.replace('ct/', '');
+      if (!result || !result.entries?.length || result.entries.some(entry =>
+        entry.supply_token_id !== (expectedSupply === 'bch' ? NATIVE_BCH_TOKEN_ID : expectedSupply) ||
+        entry.demand_token_id !== (expectedDemand === 'bch' ? NATIVE_BCH_TOKEN_ID : expectedDemand))) {
+        throw new CauldronSendError('Missing matching conversion quote');
+      }
+    } else if (result) throw new CauldronSendError('Unexpected conversion quote');
+    if (record.supply <= 0n && record.demand <= 0n) throw new CauldronSendError('Invalid recipient amount');
+  }
+  for (const result of uniqueTradeResults) {
+    const indexes = normalized.map((_, i) => i).filter(i => tradeResults[i] === result);
+    const totalSupply = indexes.reduce((sum, i) => sum + normalized[i]!.supply, 0n);
+    const totalDemand = indexes.reduce((sum, i) => sum + normalized[i]!.demand, 0n);
+    if (totalSupply > 0n ? indexes.length !== 1 || result.summary.supply > totalSupply : result.summary.demand < totalDemand) {
+      throw new CauldronSendError('Conversion quote no longer covers the transfer');
+    }
+    const quotedSpend = indexes.reduce((sum, i) => {
+      const decimals = assetType.isFT ? 8 : inputExtras[i]!.cauldron.token?.bcmr?.token?.decimals!;
+      return sum + normalizedAmountToUnits(recipients[i]!.cauldronAmount, decimals);
+    }, 0n);
+    if (result.summary.supply > quotedSpend) throw new CauldronSendError('Conversion exceeds quoted spend');
+  }
+  const outputs = generateRecipientOutputs(assetType, normalized, recipients, tradeResults, Boolean(bchWallet.isChipnet));
+
   const utxosList = await fetchUtxosForTrade(normalized, bchWallet);
-  console.debug('[SendBuild] UTXOs', utxosList);
-  const changeAddress = await getChangeAddress('bch');
-  console.debug('[SendBuild] UTXOs', { changeAddress });
+  const changeAddress = await getChangeAddress('bch', { walletIndex: opts.walletIndex, walletHash: bchWallet.walletHash, isChipnet: Boolean(bchWallet.isChipnet) });
 
   const balancer = new TransactionBalancer({
     inputSizeCalculator: (utxo: UnlockableUtxo) => {
@@ -327,17 +342,14 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
   })
 
   // Add the pool trades
-  for(const poolTrade of poolTrades) {
-    const { utxo, output } = poolTradeToCashscriptUtxoAndOutput(poolTrade);
-    balancer.inputs.push(utxo);
-    balancer.outputs.push(output as Recipient);
-  }
+  const layout = poolLayout(poolTrades);
+  balancer.inputs.push(...layout.inputs);
+  balancer.outputs.push(...layout.outputs, ...layout.treasury);
 
   // Add recipient outputs
   for(const output of outputs) {
     balancer.outputs.push(output as Recipient);
   }
-
 
   // Extract token IDs in inputs and outputs
   const tokenIds: Set<string> = new Set();
@@ -349,17 +361,16 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
     if (!output.token?.category) return;
     tokenIds.add(output.token.category);
   })
-  console.debug('[SendBuild] TokenIDs', Array.from(tokenIds));
+
 
   // This flow is for providing the utxos for inputs (if there are any)
   for(const tokenId of tokenIds.keys()) {
     const utxos = utxosList[`ct/${tokenId}`];
-    console.debug('[SendBuild] Providing token UTXOs', {
-      tokenId, utxos,
-      tokenChange: balancer.tokenChange(tokenId),
-    });
+
+
     if (utxos) {
       for(const utxo of utxos) {
+        if (utxo.token?.nft || utxo.token?.category !== tokenId) continue;
         const tokenChange = balancer.tokenChange(tokenId);
         if (tokenChange >= 0n) break;
         balancer.inputs.push(utxo);
@@ -391,9 +402,10 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
   }
 
   const bchUtxos = utxosList['bch'];
-  console.debug('[SendBuild] Providing BCH UTXOs', { bchUtxos, excessSats: balancer.excessSats });
+
   if (bchUtxos) {
     for (const utxo of bchUtxos) {
+      if (utxo.token) continue;
       const excessSats = balancer.excessSats;
       if (excessSats >= 0n) break;
       balancer.inputs.push(utxo);
@@ -401,32 +413,25 @@ export async function buildCauldronSendTransaction(opts: ExecuteSendParams) {
   }
 
   const excessSats = balancer.excessSats;
-  const returnableSats = excessSats - 34n;
-  console.debug('[SendBuild]', { excessSats, returnableSats });
+  const change = { to: changeAddress, amount: 0n };
+  balancer.outputs.push(change);
+  const returnableSats = balancer.excessSats;
+  balancer.outputs.pop();
+
   if (returnableSats >= 546n) {
     balancer.outputs.push({ to: changeAddress, amount: returnableSats })
   } else if(excessSats < 0n) {
-    console.debug('[SendBuild] Insufficient BCH', {
-      satoshis: excessSats * -1n,
-      totalInput: balancer.inputSats,
-      totalOutputs: balancer.outputSats,
-      txFee: balancer.txFee,
-      txSize: balancer.txSize,
-    })
 
-    const lackingBalanceText = (Number(excessSats * -1n) / 10 ** 8).toFixed(8) + ' BCH';
+const lackingBalanceText = (Number(excessSats * -1n) / 10 ** 8).toFixed(8) + ' BCH';
     throw new CauldronSendError(lackingBalanceText, CauldronSendError.INSUFFICIENT_BALANCE);
   }
 
-  /** @ts-ignore */
-  window.balancer = balancer;
-  console.debug('[SendBuild] Finalizing build', {
-    excessSats: balancer.excessSats,
-    tokenChanges: Array.from(tokenIds).map(tokenId => balancer.tokenChange(tokenId)),
-  })
-  const txBuilder = new TransactionBuilder({ provider: new ElectrumNetworkProvider() })
+const txBuilder = new TransactionBuilder({ provider: new ElectrumNetworkProvider() })
+  const outpoints = balancer.inputs.map(input => input.txid + ':' + input.vout);
+  if (new Set(outpoints).size !== outpoints.length) throw new CauldronSendError('Duplicate transaction input');
   txBuilder.addInputs(balancer.inputs as UnlockableUtxo[]);
-  txBuilder.addOutputs(balancer.outputs);
+  const trailing = new Set<Output>(layout.treasury);
+  txBuilder.addOutputs([...balancer.outputs.filter(output => !trailing.has(output)), ...layout.treasury]);
 
   return txBuilder;
 }
@@ -437,6 +442,7 @@ function generateRecipientOutputs(
   normalized: NormalizedRecipient[],
   recipients: RecipientData[],
   tradeResults: (TradeResult | void)[],
+  isChipnet: boolean,
 ): Output[] {
   return normalized.map((normalizedRecord, index) => {
     if (!recipients[index]?.recipientAddress) {
@@ -448,13 +454,16 @@ function generateRecipientOutputs(
       throw new CauldronSendError(`Invalid address: ${lockingBytecodeEncodeResult}`, CauldronSendError.INVALID_ADDRESS);
     }
 
+    if (lockingBytecodeEncodeResult.prefix !== (isChipnet ? 'bchtest' : 'bitcoincash')) {
+      throw new CauldronSendError('Wrong network for recipient address', CauldronSendError.INVALID_ADDRESS);
+    }
     const lockingBytecode = lockingBytecodeEncodeResult.bytecode;
 
     let payoutAmount = 0n;
     if (normalizedRecord.supply > 0n) {
       const tradeResult = tradeResults[index];
       if (!tradeResult) throw new CauldronSendError('No trade result for recipient');
-      payoutAmount = calculateProportionalShare(tradeResult.summary.supply, tradeResult.summary.demand, normalizedRecord.supply);
+      payoutAmount = tradeResult.summary.demand;
     } else {
       payoutAmount = normalizedRecord.demand;
     }
@@ -481,9 +490,9 @@ async function fetchUtxosForTrade(normalized: NormalizedRecipient[], bchWallet: 
   if (!uniqueAssetIds.includes('bch')) uniqueAssetIds.push('bch');
 
   const invalidAssetIds = uniqueAssetIds.filter(assetId => {
-    if (!assetId) return false;
+    if (!assetId) return true;
     if (assetId === 'bch') return false;
-    if (!assetId?.startsWith?.('ct/')) return false;
+    if (!assetId?.startsWith?.('ct/')) return true;
     const tokenId = assetId.replace('ct/', '');
     return !isHex(tokenId) || tokenId.length !== 64;
   })
@@ -504,7 +513,7 @@ async function fetchUtxosForTrade(normalized: NormalizedRecipient[], bchWallet: 
     const watchtowerUtxos = await bchWallet.getUtxos({
       category: assetId === 'bch' ? undefined : assetId.replace('ct/', '')
     })
-    const utxos: UnlockableUtxo[] = watchtowerUtxos.map((wtUtxo: any) => {
+    const utxos: UnlockableUtxo[] = watchtowerUtxos.filter((row: any) => isFungibleFundingUtxo(row, assetId === 'bch' ? undefined : assetId.slice(3))).map((wtUtxo: any) => {
       const cashscriptUtxo: UnlockableUtxo = watchtowerUtxoToCashscript(wtUtxo) as UnlockableUtxo;
       const addressPath = wtUtxo.address_path as string;
 
@@ -523,28 +532,6 @@ async function fetchUtxosForTrade(normalized: NormalizedRecipient[], bchWallet: 
   return utxosMap;
 }
 
-function poolTradeToCashscriptUtxoAndOutput(poolTrade: PoolTrade) {
-  const unlockingBytecode = buildPoolV0UnlockingBytecode(poolTrade.pool.parameters);
-  const unlocker: CustomUnlocker = {
-    getInputSize: () => getInputSize(unlockingBytecode),
-    generateUnlockingBytecode: () => unlockingBytecode,
-    generateLockingBytecode: () => poolTrade.pool.output.locking_bytecode,
-  }
-  const poolOutput = poolTrade.pool.output;
-  const poolOutpoint = poolTrade.pool.outpoint;
-  const utxo: UnlockableUtxo = {
-    unlocker,
-    txid: binToHex(poolOutpoint.txhash),
-    vout: poolOutpoint.index,
-    satoshis: poolOutput.amount,
-    token: { category: poolOutput.token.token_id, amount: poolOutput.token.amount }
-  };
-
-  const output = poolTradeToCashscriptOutput(poolTrade);
-
-  return { utxo, output };
-}
-
 function normalizeRecipients(asset:AssetData, recipients: RecipientData[], inputExtras: InputExtra[]): NormalizedRecipient[] {
   const normalized = [];
   for(var index = 0; index < recipients.length; index++) {
@@ -559,8 +546,8 @@ function normalizeRecipients(asset:AssetData, recipients: RecipientData[], input
 
     let demand: bigint = normalizedAmountToUnits(recipient.amount, Number(asset?.decimals) || 0);
     let supply: bigint = 0n;
-    if(inputExtra.setMax) {
-      const decimals = inputExtra.cauldron.token?.bcmr?.token?.decimals ?? 8;
+    if (inputExtra.setMax && inputExtra.cauldron.enable) {
+      const decimals = asset.id === 'bch' ? inputExtra.cauldron.token?.bcmr?.token?.decimals! : 8;
       supply = normalizedAmountToUnits(recipient.cauldronAmount, decimals);
       demand = 0n;
     }
@@ -577,11 +564,11 @@ function normalizeRecipients(asset:AssetData, recipients: RecipientData[], input
 }
 
 function allocateProportionally(
-  sourceTotal: bigint,
   targetTotal: bigint,
   sourceAmounts: bigint[]
 ): bigint[] {
   const n = sourceAmounts.length;
+  const sourceTotal = sourceAmounts.reduce((sum, amount) => sum + amount, 0n);
 
   if (sourceTotal === 0n) {
     // nothing to proportionally distribute
@@ -625,16 +612,11 @@ function allocateProportionally(
   return result;
 }
 
-function calculateProportionalShare(sourceTotal: bigint, targetTotal: bigint, sourceAmount: bigint): bigint {
-  console.debug('calculateProportionalShare', { sourceTotal, sourceAmount, targetTotal });
-  if (sourceTotal === sourceAmount) {
-    console.debug('calculateProportionalShare', 'returning target total', targetTotal)
-    return targetTotal;
-  }
-  const precision = 1_00_000n;
-  const pctg = sourceAmount * precision / sourceTotal;
-  const targetAmount = targetTotal * pctg / precision;
-  return targetAmount;
+export function formatUnits(amount: bigint, decimals: number): string {
+  decimals = Number(decimals);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 100) throw new CauldronSendError('Invalid token decimals');
+  const digits = amount.toString().padStart(decimals + 1, '0');
+  return decimals ? digits.slice(0, -decimals) + '.' + digits.slice(-decimals) : digits;
 }
 
 function parseAssetType(asset: AssetData) {
@@ -647,20 +629,32 @@ function parseAssetType(asset: AssetData) {
 }
 
 function normalizedAmountToUnits(value: string | number, decimals: number): bigint {
-  const _value = Number(value);
-  const unitsNum = Math.floor(_value * 10 ** decimals);
-  return BigInt(unitsNum);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 100) return 0n;
+  const raw = String(value ?? '').trim();
+  if (!raw || raw.length > 128) return 0n;
+  const match = /^(\d*)(?:\.(\d*))?(?:e([+-]?\d{1,3}))?$/i.exec(raw);
+  if (!match || !(match[1] || match[2])) return 0n;
+  const shift = decimals + Number(match[3] || 0) - (match[2]?.length || 0);
+  const digits = BigInt((match[1] || '') + (match[2] || ''));
+  if (shift > 100 || shift < -128) return 0n;
+  if (shift >= 0) return digits * 10n ** BigInt(shift);
+  const divisor = 10n ** BigInt(-shift);
+  return digits % divisor === 0n ? digits / divisor : 0n;
 }
 
 /**
  * @param asset Asset you will use to supply the trade
  * @param pools Pools for that trade
  */
-export function calculateMaxSpendableForCauldron(asset: AssetData, pools: PoolV0[]) {
+export function calculateMaxSpendableForCauldron(asset: AssetData, pools: LiquidityPool[]) {
   // NOTE: At time of writing, asset balances for BCH is normalized(or BCH) while others are in base units
   const assetType = parseAssetType(asset);
-  console.debug('[CauldronMaxSend', { asset, assetType });
-  if (assetType.isFT) return asset.balance;
+
+  if (assetType.isFT) {
+    if (!Number.isSafeInteger(Number(asset.balance)) || Number(asset.balance) <= 0 ||
+      !Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 100) return 0;
+    return formatUnits(BigInt(asset.balance), asset.decimals);
+  }
 
   if (!assetType.isBch) {
     throw new CauldronSendError('Unable to calculate max for asset', CauldronSendError.INVALID_ASSET);
@@ -668,7 +662,7 @@ export function calculateMaxSpendableForCauldron(asset: AssetData, pools: PoolV0
 
   // spendable is just a balance deducted by an estimate sweep tx fee
   // spendable = balance - (UTXO_count * P2PKH_input_size) - (1 * P2PKH_output_size) - base_fee_of_10_sats;
-  let spendableSats = Math.floor(Number(asset.spendable * 10 ** 8));
+  let spendableSats = Number(normalizedAmountToUnits(asset.spendable, 8));
 
   // Spendable sats assume sending to a BCH only output, but with cauldron trade;
   // it's actually a FT output so we have to take account the off amount;
@@ -679,32 +673,17 @@ export function calculateMaxSpendableForCauldron(asset: AssetData, pools: PoolV0
   spendableSats = spendableSats - 1000;
 
   // On top of spendable we will subtract an estimate added fee of trading with cauldron
+  if (!Number.isSafeInteger(spendableSats) || spendableSats <= 0 || !pools?.length) return 0;
   const tradeResult = attemptTrade({ pools, supply: BigInt(spendableSats), demand: 0n, isBuyingToken: true });
-  console.debug('[CauldronMaxSend', { tradeResult });
 
-  // 110 is the actual input size of cauldron trade inputs:
-  //  -> 69b script sig + 1b script sig size + 32b txid + 4b vout + 4b sequence
-  const POOL_INPUT_SIZE = 110;
-  const totalPoolInputsSize = tradeResult.entries.length * POOL_INPUT_SIZE;
 
-  // Outputs with fungible tokens have variable sizes so we have to actually calculate individual outputs
-  // 79 - 87 is an estimate size of an output that has p2sh32 address & fungible cashtoken (accding to chatgpt)
-  const poolOutputs = tradeResult.entries.map(entry => poolTradeToCashscriptOutput(entry));
-  const poolOutputSizes = poolOutputs.map(output => getOutputSize(output));
-  const totalPoolOutputsSize = poolOutputSizes.reduce((subtotal, size) => subtotal + size, 0);
-  
-  const poolFees = totalPoolInputsSize + totalPoolOutputsSize;
+  const { inputFees: totalPoolInputsSize, outputFees: totalPoolOutputsSize } = getEntriesSize(tradeResult);
+  const poolFees = totalPoolInputsSize + totalPoolOutputsSize + Number(protocolTotal(tradeResult.entries));
 
   const cauldronCalculatedSpendable = Math.round(spendableSats - poolFees);
 
-  console.debug('[CauldronMaxSend]', {
-    spendableSats,
-    poolFees,
-    totalPoolInputsSize,
-    totalPoolOutputsSize,
-    cauldronCalculatedSpendable,
-  });
-  return cauldronCalculatedSpendable / 10 ** 8;
+
+  return Math.max(0, cauldronCalculatedSpendable) / 10 ** 8;
 }
 
 function resolveTradeErrorCode(error: Error): TradePrepErrorCode {

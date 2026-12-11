@@ -383,7 +383,7 @@ export async function executePurchaseFlow(params) {
   }
 
   // Generate BCH address dynamically
-  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils.js')
+  const { generateReceivingAddress, getDerivationPathForWalletType } = await import('src/utils/address-generation-utils')
   const addressIndex = getStoreGetter('global/getLastAddressIndex')('bch')
   const validAddressIndex = typeof addressIndex === 'number' && addressIndex >= 0 ? addressIndex : 0
   const buyerAddress = await generateReceivingAddress({

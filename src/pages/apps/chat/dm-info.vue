@@ -89,7 +89,7 @@
 
         <!-- Contact Details Dialog -->
         <q-dialog v-model="showContactDetails" persistent>
-          <q-card class="contact-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px; border-radius: 16px;">
+          <q-card class="contact-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%); border-radius: 16px;">
             <q-card-section class="row items-center q-pb-none">
               <div class="text-h6">{{ $t('ContactDetails', {}, 'Contact Details') }}</div>
               <q-space />

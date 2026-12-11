@@ -192,4 +192,7 @@ export default {
   TopUps: "チャージ",
   OverTheCounter: "店頭購入",
   OnHold: "保留中",
+  ReadOnlyAddressSubscriptionFailed: "{network} アドレスを購読できませんでした。一部の残高または履歴が欠落している可能性があります。",
+  SwapFromOtherCryptos: "他の暗号通貨からスワップ",
+  BuyFromP2PSellers: "P2P販売者から購入",
 }

@@ -66,7 +66,7 @@ export function createUnserializedSchemaField(data) {
       type: options?.type,
       required: options?.required,
       enum: options?.enum,
-      properties: (Array.isArray(options?.properties) ? options?.properties : []).map(createUnserializedSchemaField),
+      properties: (Array.isArray(options?.properties) ? options.properties : []).map(createUnserializedSchemaField),
     },
   }
 }
@@ -82,7 +82,7 @@ export function serializeSchemaFields(data) {
   }
   const required = []
   if (!Array.isArray(data)) return response
-  data.map(fieldData => {
+  data.forEach(fieldData => {
     const fieldOpts = Object.assign({}, fieldData.options)
     if (fieldData?.required) required.push(fieldData?.name)
     if (fieldOpts && (!Array.isArray(fieldOpts?.enum) || !fieldOpts?.enum?.length)) {

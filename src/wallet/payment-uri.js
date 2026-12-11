@@ -136,19 +136,13 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
     throw error
   }
 
-  if (response.asset.chain === 'smart' && response.outputs.length > 1) {
-    const error = new Error('Smart chain must only have 1 output')
-    error.name = 'InvalidOutputCount'
-    throw error
-  }
-
   return response
 }
 
 /**
  * 
  * @param {String} paramValue 
- * @returns {{ chain: 'main' | 'smart', assetId: String }}
+ * @returns {{ chain: 'main', assetId: String }}
  */
 function resolvePaymentUriAssetParam(paramValue='') {
   if (paramValue.startsWith('slp/')) return  { chain: 'main', assetId: paramValue }
@@ -191,14 +185,7 @@ export function parsePaymentUri(content, opts) {
   }
   let eip681Decoded, eip681DecodeError
   if (opts?.chain === 'smart') {
-    try {
-      eip681Decoded = decodeEIP681URI(content)
-      if (Number(eip681Decoded.chain_id) !== 10000) {
-        const chainId = eip681Decoded.chain_id
-        eip681Decoded = undefined
-        throw new Error(`Invalid chain ID: ${chainId}`)
-      }
-    } catch(err) { eip681DecodeError = err }
+    eip681DecodeError = new Error('SmartBCH payment URIs are not supported')
   }
 
   if ((!opts?.chain || opts?.chain === 'main') && bip0021Decoded) {
@@ -230,7 +217,6 @@ export function parsePaymentUri(content, opts) {
   // throw approriate error/s
   if (bip0021DecodeError && opts?.chain === 'main') throw bip0021DecodeError
   if (eip681DecodeError && opts?.chain === 'smart') throw eip681DecodeError
-  if (bip0021DecodeError && eip681DecodeError) throw [bip0021DecodeError, eip681DecodeError]
   if (bip0021DecodeError || eip681DecodeError) throw bip0021DecodeError || eip681DecodeError
 
   if (!data?.outputs?.[0]?.address && JSONPaymentProtocol.isValidPaymentLink(content)) {
@@ -846,7 +832,7 @@ export class JSONPaymentProtocol {
       const bchOpt = paymentOptsResp?.data?.paymentOptions?.find(
         paymentOpt => paymentOpt?.chain === "BCH" && paymentOpt?.currency === "BCH"
       )
-      if (!bchOpt) throw JSONPaymentProtocol("Invoice does not accept BCH")
+      if (!bchOpt) throw JsonPaymentProtocolError("Invoice does not accept BCH")
 
       method = 'post'
       data = bchOpt

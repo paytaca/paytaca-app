@@ -403,12 +403,9 @@ const onScannerDecode = async (content) => {
     class: `br-15 pt-card text-bow ${getDarkModeClass(darkMode.value)}`
   })
   try {
-    await new Promise(async (resolve, reject) => {
+    await new Promise((resolve, reject) => {
       setTimeout(() => reject(new Error('Timeout')), 15 * 1000)
-      try {
-        const resp = await pairURI(content)
-        resolve(resp)
-      } catch (error) { reject(error) }
+      pairURI(content).then(resolve, reject)
     })
   } finally {
     dialog.hide()
@@ -1558,7 +1555,7 @@ const resetWallectConnect = async (opts = { silent: false }) => {
     if (!opts?.silent) {
       $q.dialog({
         title: $t('Success'),
-        message: $t('WalletConnect reset successfully'),
+        message: $t('WalletConnectResetSuccessfully', {}, 'WalletConnect reset successfully'),
         ok: { label: $t('Ok'), color: 'primary', noCaps: true }
       })
     }
@@ -1567,7 +1564,7 @@ const resetWallectConnect = async (opts = { silent: false }) => {
     if (!opts?.silent) {
       $q.dialog({
         title: $t('Error'),
-        message: $t('Failed to reset WalletConnect'),
+        message: $t('FailedToResetWalletConnect', {}, 'Failed to reset WalletConnect'),
         ok: { label: $t('Ok'), color: 'negative', noCaps: true }
       })
     }
@@ -1815,9 +1812,9 @@ watch(
       await loadActiveSessions({ showLoading: false })
 
       // Show notification to user
-      Notify.create({
+      $q.notify({
         type: 'info',
-        message: $t('WalletConnect sessions disconnected due to wallet switch'),
+        message: $t('WalletConnectSessionsDisconnectedWalletSwitch', {}, 'WalletConnect sessions disconnected due to wallet switch'),
         timeout: 3000
       })
     }
@@ -1850,9 +1847,9 @@ watch(
       await loadActiveSessions({ showLoading: false })
 
       // Show notification to user
-      Notify.create({
+      $q.notify({
         type: 'info',
-        message: $t('WalletConnect sessions disconnected due to network switch'),
+        message: $t('WalletConnectSessionsDisconnectedNetworkSwitch', {}, 'WalletConnect sessions disconnected due to network switch'),
         timeout: 3000
       })
     }

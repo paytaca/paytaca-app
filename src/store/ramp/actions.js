@@ -6,7 +6,7 @@ import { toRaw } from 'vue'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 export async function loadWallet (context) {
   const wallet = Store.getters['global/getWallet']('bch')

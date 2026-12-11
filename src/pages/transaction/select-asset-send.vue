@@ -252,13 +252,13 @@ export default {
       }
 
       // For SLP tokens, use store data (API doesn't support SLP yet)
-      // eslint-disable-next-line array-callback-return
       let assets = vm.$store.getters['assets/getAssets'].filter(function (item) {
         if (item) {
           const isBch = item?.id === 'bch'
           const tokenType = item?.id?.split?.('/')?.[0]
           return tokenType === 'slp' || isBch
         }
+        return false
       })
 
       if (vm.address !== '' && vm.address.includes('bitcoincash:zq')) {

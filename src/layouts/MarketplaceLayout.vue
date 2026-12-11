@@ -209,7 +209,7 @@ export default {
     }
     async function loadApp() {
       if (loadAppPromise.value) return loadAppPromise.value
-      loadAppPromise.value = new Promise(async (resolve, reject) => {
+      loadAppPromise.value = (async () => {
         try {
           loadingApp.value = true
 
@@ -241,11 +241,9 @@ export default {
           loadAppMsg.value = 'Subscribing notifications'
           await subscribePushNotifications(customerId)
         } catch(error) {
-          reject(error)
-        } finally {
-          resolve()
+          console.error(error)
         }
-      })
+      })()
 
       bus.emit('marketplace-init-promise', loadAppPromise.value)
       const wasInitialized = initialized.value
@@ -461,6 +459,7 @@ export default {
       await loadAppPromise.value?.catch?.(console.error)
       updateOrCreateKeypair()
     }, 100))
+    // eslint-disable-next-line vue/no-ref-as-operand
     watch(() => [customer?.id], () => updateOrCreateKeypair())
 
     function openCartItemDialog(cartItem=CartItem.parse()) {

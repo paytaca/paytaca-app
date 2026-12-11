@@ -422,6 +422,7 @@ export default defineComponent({
       formatDate,
       formatAPY,
       getExplorerLink,
+      fetchHistory,
       refreshPage,
     }
   }

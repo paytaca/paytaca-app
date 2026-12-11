@@ -57,7 +57,7 @@
           <div class="q-mx-lg q-py-md text-h5 text-center text-weight-bold lg-font-size text-grad">
             {{ $t(ad?.trade_type === 'SELL' ? 'BuyBCHWith' : 'SellBCHFor', {}, ad?.trade_type === 'SELL' ? 'Buy BCH With' : 'Sell BCH For') }} {{ ad?.fiat_currency?.symbol }}
           </div>
-          <q-scroll-area ref="scrollTargetRef" :style="`height: ${minHeight}px`" class="scroll-y" @touchstart.native="preventPull">
+          <q-scroll-area ref="scrollTargetRef" :style="`height: ${minHeight}px`" class="scroll-y" @touchstart="preventPull">
             <div class="q-mx-md q-mb-sm">
               <TradeInfoCard
                 :order="order"
@@ -288,7 +288,7 @@
     </div>
   </q-pull-to-refresh>
   <q-dialog v-model="showPaymentDetailsReminder" persistent>
-    <q-card class="q-pa-sm text-bow br-15" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: 90vw;">
+    <q-card class="q-pa-sm text-bow br-15" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: min(90vw, 100%);">
       <q-card-section class="text-h6">
         {{ $t('CheckYourPaymentDetails', {}, 'Check your payment details') }}
       </q-card-section>

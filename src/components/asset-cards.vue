@@ -1,5 +1,5 @@
 <template>
-  <div class="row no-wrap q-gutter-md q-pl-lg q-mb-md no-scrollbar" id="asset-container" v-show="assets || isLoadingInitial">
+  <div class="row no-wrap q-mt-sm q-pl-lg q-mb-md no-scrollbar" id="asset-container" v-show="assets || isLoadingInitial">
     
     <!-- Skeleton loaders for initial loading -->
     <template v-if="isLoadingInitial && (!assets || assets.length === 0 || !filteredFavAssets || filteredFavAssets.length === 0)">
@@ -99,6 +99,7 @@
 import * as assetSettings from 'src/utils/asset-settings'
 import { parseAssetDenomination, parseFiatCurrency, getLocaleSeparators } from 'src/utils/denomination-utils'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
+import { convertToTokenAmountWithDecimals } from 'src/wallet/chipnet'
 import AddNewAsset from '../pages/transaction/dialog/AddNewAsset'
 
 export default {
@@ -551,6 +552,11 @@ export default {
     margin-left: 0px;
     margin-right: 0px;
     padding-right: 20px;
+
+    &:empty {
+      margin-top: 0;
+      margin-bottom: 0;
+    }
     
     /* Hide scrollbar for Chrome, Safari and Opera */
     &::-webkit-scrollbar {

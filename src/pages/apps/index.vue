@@ -533,10 +533,10 @@ export default {
         },
         {
           id: 'cauldron',
-          name: 'Cauldron DEX',
-          description: this.$t('Apps.CauldronDEX.Description', {}, 'Swap or provide CashTokens liquidity on Cauldron DEX'),
-          iconName: 'img:cauldron-logo.svg',
-          path: '/apps/cauldron',
+          name: 'DEX',
+          description: this.$t('DexMarketsDescription'),
+          iconName: 'swap_horiz',
+          path: '/apps/dex',
           iconStyle: 'width:45%; height: 45%;',
           active: !this.$store.getters['global/isChipnet'],
           category: 'trade-defi'
@@ -581,6 +581,17 @@ export default {
           iconName: 'mdi-wizard-hat',
           path: '/apps/wizard-connect',
           iconStyle: 'font-size: 4.2em',
+          active: true,
+          smartBCHOnly: false,
+          category: 'wallet-connections'
+        },
+        {
+          id: 'connected-sites',
+          name: this.$t('ConnectedSites', {}, 'Connected Sites'),
+          description: this.$t('Apps.ConnectedSites.Description', {}, 'Manage the sites connected to Paytaca through the browser extension.'),
+          iconName: 'language',
+          path: '/apps/connected-sites',
+          iconStyle: 'font-size: 4em',
           active: true,
           smartBCHOnly: false,
           category: 'wallet-connections'
@@ -947,6 +958,10 @@ export default {
 
       // Hide AI Admin app for now
       this.filteredApps = this.filteredApps.filter(app => app?.id !== 'ai-admin')
+
+      if (!this.$q.platform.is.bex) {
+        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'connected-sites')
+      }
       
       // Add debug app if visible
       if (this.showDebugApp) {

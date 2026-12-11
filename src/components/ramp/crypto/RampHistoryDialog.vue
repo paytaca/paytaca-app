@@ -122,7 +122,7 @@ import { iconSrc } from 'src/utils/encoding'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 export default {
   components: {

@@ -1,6 +1,6 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide" persistent>
-    <q-card class="br-15 pt-card-2 text-bow" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: 90vw;">
+    <q-card class="br-15 pt-card-2 text-bow" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: min(90vw, 100%);">
       <q-form ref="formRef" @submit="onFormSubmit">
         <q-card-section>
           <div class="text-h6">{{ $t('SubscribeToPlan') || 'Subscribe to Plan' }}</div>
@@ -280,7 +280,7 @@ async function onFormSubmit() {
     if (hasSubscriptionForm.value && !subscriptionFormRef.value?.validate()) {
       $q.notify({
         type: 'negative',
-        message: t('PleaseCompleteSubscriptionForm', 'Please complete the subscription form'),
+        message: $t('PleaseCompleteSubscriptionForm', 'Please complete the subscription form'),
       })
       return
     }

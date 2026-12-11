@@ -255,7 +255,7 @@
 </template>
 
 <script>
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import HeaderNav from '../../components/header-nav'
 import { getMnemonic, Wallet } from '../../wallet'
 import { isReadOnlyVaultEntry, loadReadOnlyWallet, buildReadOnlyWallet } from 'src/lib/readonly-wallet'
@@ -271,7 +271,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 import { getBcmrBackend, CashNonFungibleToken, convertIpfsUrl } from 'src/wallet/cashtokens'
 import axios from 'axios'
 
@@ -346,9 +346,6 @@ export default {
     },
     isChipnet () {
       return this.$store.getters['global/isChipnet']
-    },
-    theme () {
-      return this.$store.getters['global/theme']
     },
     hasCollectibles () {
       if (!this.wallet) return false

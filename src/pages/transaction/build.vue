@@ -19,7 +19,7 @@
     >
       <q-banner rounded class="q-mb-md readonly-banner text-bow" :class="getDarkModeClass(darkMode)">
         <q-icon name="visibility" color="grad" size="sm" class="q-mr-sm"></q-icon>
-        {{ $t('ReadOnlyWalletNotice', {}, 'This is a read-only wallet. Instead of sending, an unsigned transaction (PSBT) is built which you can share with the wallet owner to sign and broadcast.') }}
+        {{ $t('ReadOnlyWalletBuildNotice', {}, 'This is a read-only wallet. Instead of sending, an unsigned transaction (PSBT) is built which you can share with the wallet owner to sign and broadcast.') }}
       </q-banner>
 
       <div v-if="isNft" class="nft-card q-mb-md" :class="getDarkModeClass(darkMode)">
@@ -162,7 +162,7 @@
                     >
                       <template #balance-leading>
                         <q-badge v-if="!isBch" outline color="grey-7" :class="getDarkModeClass(darkMode)" class="text-caption" dense>
-                          {{ $t('Dec') }}: {{ assetDecimals }}
+                          {{ $t('Decimals', {}, 'Decimals') }}: {{ assetDecimals }}
                         </q-badge>
                       </template>
                     </SendPageForm>
@@ -362,6 +362,7 @@ export default {
 
       calculatingCauldronTrade: false,
       poolTracker: new MultiCauldronPoolTracker({
+        enableGuanaco: () => !this.$store.getters['global/isChipnet'],
         reconnectionOpts: { enable: true, baseInterval: 3000, exponentialBackoff: 1.25, maxAttempts: 10 },
       }),
       /** @type {(import("@cashlab/cauldron").TradeResult | undefined)[]} */

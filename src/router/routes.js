@@ -71,24 +71,6 @@ const routes = [
         component: () => import('pages/transaction/view.vue')
       },
       {
-        path: 'connect/',
-        name: 'connect',
-        props: route => route.query,
-        component: () => import('pages/connect/connect.vue')
-      },
-      {
-        path: 'signMessage/',
-        name: 'sign-message',
-        props: route => route.query,
-        component: () => import('pages/sign/message.vue')
-      },
-      {
-        path: 'signTransaction/',
-        name: 'sign-transaction',
-        props: route => route.query,
-        component: () => import('pages/sign/transaction.vue')
-      },
-      {
         path: 'push-notification-router',
         name: 'push-notification-router',
         props: route => route.query,
@@ -142,15 +124,16 @@ const routes = [
     component: () => import('layouts/Apps.vue'),
     children: [
       { path: '', component: () => import('pages/apps/index.vue'), name: 'apps-dashboard' },
-      { path: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },
-      { path: 'cauldron/pools', component: () => import('src/pages/apps/cauldron/pools.vue'), name: 'app-cauldron-pools', props: route => route.query },
-      { path: 'cauldron/add-pool', component: () => import('src/pages/apps/cauldron/add-pool.vue'), name: 'app-cauldron-add-pool', props: route => route.query },
-      { path: 'cauldron/pool', component: () => import('src/pages/apps/cauldron/pool.vue'), name: 'app-cauldron-pool', props: route => route.query },
+      { path: 'dex', alias: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },
+      { path: 'dex/pools', alias: 'cauldron/pools', component: () => import('src/pages/apps/cauldron/pools.vue'), name: 'app-cauldron-pools', props: route => route.query },
+      { path: 'dex/add-pool', alias: 'cauldron/add-pool', component: () => import('src/pages/apps/cauldron/add-pool.vue'), name: 'app-cauldron-add-pool', props: route => route.query },
+      { path: 'dex/pool', alias: 'cauldron/pool', component: () => import('src/pages/apps/cauldron/pool.vue'), name: 'app-cauldron-pool', props: route => route.query },
       { path: 'stablehedge', component: () => import('src/pages/apps/stablehedge/StablehedgePage.vue'), name: 'app-stablehedge', props: route => route.query },
       { path: 'stablehedge/wallet', component: () => import('src/pages/apps/stablehedge/StablehedgeWalletPage.vue'), name: 'app-stablehedge-wallet', props: route => route.query },
       { path: 'map', component: () => import('src/pages/apps/map.vue'), name: 'app-map', props: route => route.query },
       { path: 'spend-bch', component: () => import('src/pages/apps/spend-bch.vue'), name: 'spend-bch' },
-      { path: 'get-bch', component: () => import('src/pages/apps/get-bch.vue'), name: 'app-get-bch' },
+      { path: 'cash-in/swap', component: () => import('src/pages/apps/cash-in-swap.vue'), name: 'app-cash-in-swap' },
+      { path: 'get-bch', redirect: { name: 'transaction-index' } },
       { path: 'accept-bch-payments', component: () => import('src/pages/apps/accept-bch-payments.vue'), name: 'app-accept-bch-payments' },
       { path: 'workhippo', component: () => import('src/pages/apps/workhippo.vue'), name: 'app-workhippo' },
       { path: 'purelypeer', component: () => import('src/pages/apps/purelypeer.vue'), name: 'app-purelypeer' },
@@ -161,6 +144,7 @@ const routes = [
       { path: 'merchant-admin/merchant/cashout/order', component: () => import('src/pages/apps/paytacapos-admin/merchant-cashout/order-form.vue'), name: 'app-pos-cashout-form', props: route => route.query },
       { path: 'wallet-connect', component: () => import('src/pages/apps/wallet-connect2.vue'), name: 'app-wallet-connect', props: route => route.query },
       { path: 'wizard-connect', component: () => import('src/pages/apps/wizard-connect.vue'), name: 'app-wizard-connect', props: route => route.query },
+      { path: 'connected-sites', component: () => import('src/pages/apps/connected-sites.vue'), name: 'app-connected-sites' },
       { path: 'support', component: () => import('src/pages/apps/wallet-info.vue'), name: 'app-support' },
       { path: 'asset-swap', component: () => import('src/pages/apps/asset-swap.vue'), name: 'app-asset-swap' },
       { path: 'sweep', component: () => import('src/pages/apps/sweep.vue'), name: 'app-sweep', props: route => Object.assign({}, route.params, route.query) },

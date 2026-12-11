@@ -133,7 +133,7 @@
 
     <!-- New chat dialog -->
     <q-dialog v-model="showNewChatDialog" persistent>
-      <q-card style="min-width: 320px; border-radius: 16px;" :class="getDarkModeClass(darkMode)">
+      <q-card style="min-width: min(320px, 100%); border-radius: 16px;" :class="getDarkModeClass(darkMode)">
         <q-card-section class="dialog-header row items-center q-gutter-sm">
           <q-btn
             v-if="selectedChatType"

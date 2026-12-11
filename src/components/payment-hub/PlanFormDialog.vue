@@ -1,6 +1,6 @@
 <template>
   <q-dialog ref="dialogRef" @hide="onDialogHide" persistent>
-    <q-card class="br-15 pt-card-2 text-bow plan-form-card" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: 90vw;">
+    <q-card class="br-15 pt-card-2 text-bow plan-form-card" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: min(90vw, 100%);">
       <q-form ref="formRef" @submit="onOKClick" @validation-error="onFormError">
         <q-card-section>
           <div class="text-h6">{{ $t('CreatePlan', 'Create Plan') }}</div>
@@ -207,7 +207,7 @@ const currencyOptions = computed(() => {
   if (props.supportedTokens?.length) {
     options.push(
       { label: `---- ${$t('CashTokens')} ----`, value: null, disable: true },
-      ...props.supportedTokens?.map(token => {
+      ...props.supportedTokens.map(token => {
         return { label: token.symbol, value: token.symbol }
       })
     )

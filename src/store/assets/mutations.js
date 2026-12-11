@@ -57,7 +57,6 @@ export function addNewAsset (state, asset) {
     assets = state.chipnet__assets
   }
 
-  if (!Array.isArray(assets)) state.assets[net] = []
   if (assets.some(_asset => String(_asset && _asset.id).toLowerCase() === String(asset.id).toLowerCase())) {
     return
   }
@@ -73,7 +72,7 @@ export function removeAsset (state, assetId) {
     assets = state.chipnet__assets
   }
 
-  assets.map(function (asset, index) {
+  assets.forEach(function (asset, index) {
     if (asset && asset.id === assetId) {
       assetIndex = index
     }

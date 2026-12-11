@@ -184,4 +184,6 @@ export default {
   TopUps: "Mga Top-up",
   OverTheCounter: "Pagbili sa tindahan",
   OnHold: "Naka-hold",
+  SwapFromOtherCryptos: "Magpalit mula sa iba pang crypto",
+  BuyFromP2PSellers: "Bumili mula sa mga P2P seller",
 }

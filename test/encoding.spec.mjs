@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { escapeHtml, iconSrc, safeHref } from '../src/utils/encoding.js'
+import { escapeHtml, iconSrc, safeHref } from '../src/utils/encoding.ts'
 
 describe('escapeHtml', () => {
   it('escapes every HTML metacharacter', () => {

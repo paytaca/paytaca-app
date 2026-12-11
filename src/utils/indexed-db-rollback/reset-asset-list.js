@@ -20,7 +20,7 @@ export async function resetWalletsAssetsList() {
       walletIndices.splice(0, walletIndices.length - 30)
   }
 
-  walletIndices.map(index => {
+  walletIndices.forEach(index => {
     
     const asset = getAllAssets(initialAssetState())
     Store.commit('assets/updateVault', { index: index, asset: asset })
