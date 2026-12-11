@@ -2,6 +2,7 @@ import { bus } from 'src/wallet/event-bus'
 import { types } from './getters'
 import Router from 'src/router'
 import { getCurrentWalletHash } from 'src/utils/wallet-storage'
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 
 const NotificationTypes = types()
 
@@ -47,7 +48,17 @@ export async function handleOpenedNotification(context) {
     }
   }
 
-  if (route) await $router.push(route)
+  if (route) {
+    const failure = await $router.push(route)
+    // A cold-start tap can be dispatched before the router is installed; the
+    // install's initial navigation then cancels ours. Keep the stash so the
+    // post-boot handler (App.vue / push-notification-router) retries it
+    // instead of clearing the intent and leaving the user on the home page.
+    if (isNavigationFailure(
+      failure,
+      NavigationFailureType.aborted | NavigationFailureType.cancelled,
+    )) return
+  }
   context.dispatch('emitOpenedNotification')
 }
 

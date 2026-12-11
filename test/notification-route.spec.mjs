@@ -1,5 +1,6 @@
 import assert from 'node:assert'
-import { getOpenedNotificationRoute } from '../src/store/notification/actions.js'
+import { createRouter, createMemoryHistory, isNavigationFailure, NavigationFailureType } from 'vue-router'
+import { getOpenedNotificationRoute, handleOpenedNotification } from '../src/store/notification/actions.js'
 
 // Minimal stand-in for the Vuex action context: the route resolver only reads
 // the opened notification out of getters and returns a resolved route.
@@ -50,5 +51,57 @@ describe('getOpenedNotificationRoute — P2P ramp targets', () => {
 
   it('ignores an ad_id that is not a safe integer', () => {
     assert.strictEqual(resolveFor({ ad_id: '99999999999999999999' }), null)
+  })
+})
+
+function actionContextFor (data) {
+  const dispatched = []
+  const context = {
+    getters: { openedNotification: { id: 'notification-1', data } },
+    rootGetters: {
+      'global/lockApp': false,
+      'global/isUnlocked': true,
+      'global/getWalletIndex': 0,
+    },
+    dispatch (type) {
+      if (type === 'getOpenedNotificationRoute') return getOpenedNotificationRoute(context)
+      dispatched.push(type)
+      return Promise.resolve()
+    },
+    commit () {},
+  }
+  return { context, dispatched }
+}
+
+async function canceledNavigationFailure () {
+  const router = createRouter({
+    history: createMemoryHistory('/'),
+    routes: [
+      { path: '/', component: {} },
+      { path: '/other', component: {} },
+    ],
+  })
+  const canceled = router.push('/other')
+  await router.push('/')
+  return canceled
+}
+
+describe('handleOpenedNotification - navigation races', () => {
+  afterEach(() => { delete globalThis.__ROUTER_PUSH__ })
+
+  it('leaves the notification pending when the target navigation is canceled', async () => {
+    const failure = await canceledNavigationFailure()
+    assert.ok(isNavigationFailure(failure, NavigationFailureType.cancelled))
+    globalThis.__ROUTER_PUSH__ = () => Promise.resolve(failure)
+    const { context, dispatched } = actionContextFor({ type: 'transaction', txid: 'abc' })
+    await handleOpenedNotification(context)
+    assert.deepStrictEqual(dispatched, [])
+  })
+
+  it('clears the notification once the target navigation succeeds', async () => {
+    globalThis.__ROUTER_PUSH__ = () => Promise.resolve()
+    const { context, dispatched } = actionContextFor({ type: 'transaction', txid: 'abc' })
+    await handleOpenedNotification(context)
+    assert.deepStrictEqual(dispatched, ['emitOpenedNotification'])
   })
 })
