@@ -107,7 +107,7 @@
           </template>
           <div v-if="jpp?.nfts?.length" class="total-token q-mt-xs text-right">
             {{ jpp?.nfts?.length }}
-            {{ jpp?.nfts?.length === 1 ? 'NFT' : 'NFTs' }}
+            {{ jpp?.nfts?.length === 1 ? $t('NFT') : $t('NFTs') }}
           </div>
           <template v-if="preparedNetworkFeeSats !== null">
             <q-separator spaced class="q-mt-sm" />
@@ -340,8 +340,8 @@ function formatRecipientToken(output) {
   const amount = Number(token.amount || 0)
   const formattedAmount = formatTokenAmount({ category: token.category, amount })
   if (!token.nft?.capability) return formattedAmount
-  if (!amount) return 'NFT'
-  return `NFT + ${formattedAmount}`
+  if (!amount) return $t('NFT')
+  return $t('NftWithAmount', { amount: formattedAmount }, `NFT + ${formattedAmount}`)
 }
 
 function formatRecipientFiatAmount(amount) {
@@ -495,7 +495,7 @@ watch(() => [props.jpp?.parsed?.paymentId], () => {
   preparePayment()
 })
 const loading = ref(true)
-const loadingMsg = ref('Preparing transaction')
+const loadingMsg = ref($t('PreparingTransaction', {}, 'Preparing transaction'))
 const errorMsg = ref('')
 let preparingPayment = false
 
@@ -530,7 +530,7 @@ async function preparePayment() {
   preparedNetworkFeeSats.value = null
   showDragSlide.value = false
   loading.value = true
-  loadingMsg.value = 'Preparing transaction'
+  loadingMsg.value = $t('PreparingTransaction', {}, 'Preparing transaction')
 
   try {
     // Reject invalid invoices before generating and reserving a change address.
@@ -575,7 +575,7 @@ function completePayment() {
   
   errorMsg.value = ''
   loading.value = true
-  loadingMsg.value = 'Verifying transaction'
+  loadingMsg.value = $t('VerifyingTransaction', {}, 'Verifying transaction')
   
   // Scroll to loading state to make it visible
   nextTick(() => {
@@ -586,7 +586,7 @@ function completePayment() {
   Promise.resolve({ skip: false })
     .then(async ({skip}) => {
       if (skip) return {skip}
-      loadingMsg.value = 'Verifying transaction'
+      loadingMsg.value = $t('VerifyingTransaction', {}, 'Verifying transaction')
       await props.jpp.verifyPayment()
 
       return { skip: false }
@@ -602,7 +602,7 @@ function completePayment() {
     })
     .then(async ({skip}) => {
       if (skip) return {skip}
-      loadingMsg.value = 'Completing payment'
+      loadingMsg.value = $t('CompletingPayment', {}, 'Completing payment')
       await props.jpp.pay()
       props.jpp.clearSigningState()
       $emit('paid', props.jpp.txids)
