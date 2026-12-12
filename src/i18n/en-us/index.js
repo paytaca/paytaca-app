@@ -3878,6 +3878,7 @@ export default {
   VaultTimeLockPending: "The network has not reached the reclaim date yet. Try again later.",
   VaultTimeLockUnconfirmed: "The network has reached the reclaim date but has not accepted the transaction yet. Try again later.",
   TransactionBroadcast: "Transaction broadcast",
+  VaultDepositRecordFailed: "The deposit was sent but could not be recorded with the watchtower. It may not appear in the vault list until it syncs.",
   AddressSubscribed: "Address queued for indexing",
   AddressSubscribeFailed: "Could not subscribe the address",
   TransferVaultReady: "The network has reached the reclaim deadline.",

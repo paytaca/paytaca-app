@@ -1,6 +1,6 @@
 pragma cashscript ^0.13.0;
 
-contract Mecenas(bytes20 recipient, bytes20 funder, int pledge, int period) {
+contract MecenasV2(bytes20 recipient, bytes20 funder, int pledge, int period) {
     function receive() {
         require(this.age >= period);
         require(tx.inputs.length == 1);

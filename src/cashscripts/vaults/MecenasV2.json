@@ -1,5 +1,5 @@
 {
-  "contractName": "Mecenas",
+  "contractName": "MecenasV2",
   "constructorInputs": [
     { "name": "recipient", "type": "bytes20" },
     { "name": "funder", "type": "bytes20" },

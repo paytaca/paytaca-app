@@ -270,6 +270,11 @@ describe('vault address helpers', () => {
     assert.throws(() => addressToPkh(RECIPIENT_ADDRESS, true), /bchtest/)
     assert.throws(() => pubkeyToPkh('02not-a-key'), /Invalid public key/)
   })
+
+  it('normalizes case but rejects uncompressed public keys', () => {
+    assert.equal(pubkeyToPkh(OWNER_PUBKEY.toUpperCase()), pubkeyToPkh(OWNER_PUBKEY))
+    assert.throws(() => pubkeyToPkh('04' + '33'.repeat(64)), /Invalid public key/)
+  })
 })
 
 describe('mecenas payout math', () => {

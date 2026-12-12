@@ -23,7 +23,10 @@ function headerTimestamp(headerHex) {
   return new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(68, true)
 }
 
-export async function fetchVaultNetworkTime(isChipnet) {
+// Returns the network median-time-past: median timestamp of the last 11
+// blocks. Contracts' nLocktime semantics compare against this, not tip.time,
+// so the median (rather than the tip) must be fetched.
+export async function fetchVaultMedianTime(isChipnet) {
   const key = isChipnet ? 'chipnet' : 'mainnet'
   const cached = networkTimeCache.get(key)
   if (cached && Date.now() - cached.at < NETWORK_TIME_TTL) return cached.value
@@ -165,7 +168,7 @@ export async function depositToVault({ wallet, vault, sats, changeAddress, lastA
   if (isVaultDepositClosed(vault)) throw new Error('Deposits are closed for this vault')
   let networkTime = null
   try {
-    networkTime = await fetchVaultNetworkTime(isChipnet)
+    networkTime = await fetchVaultMedianTime(isChipnet)
   } catch {}
   if (isVaultDepositClosed(vault, networkTime)) {
     throw new Error('Deposits are closed for this vault')

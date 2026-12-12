@@ -1,7 +1,6 @@
 import axios from 'axios'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import { BitcoinCashOAuthClient } from 'bitcoincash-oauth-client'
-import { binToHex, decodePrivateKeyWif } from '@bitauth/libauth'
+import { binToHex, decodePrivateKeyWif, hexToBin, instantiateSecp256k1, instantiateSha256 } from '@bitauth/libauth'
 import { getWalletByNetwork, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadWallet } from 'src/wallet'
 import { addressToPkh, pkhToAddress, pubkeyToPkh } from 'src/wallet/vaults/templates'
@@ -10,8 +9,34 @@ import { Store } from 'src/store'
 const memoryTokens = {}
 let client = null
 let clientNetwork = null
-let oauthClient = null
-let oauthNetwork = null
+let secp256k1 = null
+let sha256 = null
+
+async function getCrypto() {
+  if (!secp256k1) {
+    secp256k1 = await instantiateSecp256k1()
+    sha256 = await instantiateSha256()
+  }
+  return { secp256k1, sha256 }
+}
+
+// Signs the OAuth challenge with key material that never leaves this call:
+// the decoded private key is consumed, cleared immediately after signing,
+// and only the resulting DER signature escapes the function scope.
+async function signOAuthMessage(userId, wif, timestamp, domain) {
+  const message = `bitcoincash-oauth|${domain}|${userId}|${timestamp}`
+  const { secp256k1: secp, sha256: sha } = await getCrypto()
+  const decoded = decodePrivateKeyWif(wif)
+  if (typeof decoded === 'string') throw new Error(decoded)
+  const privateKey = hexToBin(binToHex(decoded.privateKey))
+  try {
+    const messageHash = sha.hash(new TextEncoder().encode(message))
+    const signature = secp.signMessageHashDER(privateKey, messageHash)
+    return binToHex(signature)
+  } finally {
+    privateKey.fill(0)
+  }
+}
 
 function networkKey() {
   return Store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
@@ -48,68 +73,66 @@ function oauthDomain() {
   }
 }
 
+// The OAuth client only reads ok/status/json/text; axios responses are
+// adapted directly so multi-value headers are never lost or re-parsed.
 async function oauthFetch(url, options = {}) {
   const { method = 'GET', headers = {}, body } = options
   try {
     const response = await axios({ url, method, headers, data: body })
-    return {
-      ok: response.status >= 200 && response.status < 300,
-      status: response.status,
-      statusText: response.statusText,
-      headers: new Headers(response.headers),
-      json: async () => response.data,
-      text: async () => JSON.stringify(response.data),
-    }
+    return oauthResponse(response)
   } catch (error) {
-    if (error.response) {
-      return {
-        ok: false,
-        status: error.response.status,
-        statusText: error.response.statusText,
-        headers: new Headers(error.response.headers),
-        json: async () => error.response.data,
-        text: async () => JSON.stringify(error.response.data),
-      }
-    }
+    if (error.response) return oauthResponse(error.response)
     throw error
   }
 }
 
-function getOAuthClient() {
-  const network = networkKey()
-  if (!oauthClient || oauthNetwork !== network) {
-    oauthClient = new BitcoinCashOAuthClient({
-      serverUrl: baseUrl(),
-      network,
-      authBasePath: '/bch-auth',
-      fetch: oauthFetch,
-      autoRefresh: false,
-    })
-    oauthNetwork = network
+function oauthResponse(response) {
+  return {
+    ok: response.status >= 200 && response.status < 300,
+    status: response.status,
+    statusText: response.statusText,
+    json: async () => response.data,
+    text: async () => JSON.stringify(response.data),
   }
-  return oauthClient
 }
 
 async function getIdentity(wallet, path) {
-  const wif = await wallet.getPrivateKey(path)
-  const decoded = decodePrivateKeyWif(wif)
-  if (typeof decoded === 'string') throw new Error(decoded)
   const publicKey = await wallet.getPublicKey(path)
   return {
-    privateKey: binToHex(decoded.privateKey),
-    publicKey,
     address: pkhToAddress(pubkeyToPkh(publicKey), Store.getters['global/isChipnet']),
+    publicKey,
   }
 }
 
-async function registerOAuth(identity, walletHash) {
-  const response = await getOAuthClient().register(
-    identity.address,
-    identity.privateKey,
-    identity.publicKey,
-    walletHash,
-    Math.floor(Date.now() / 1000),
-    oauthDomain()
+async function oauthRequest(path, body, signature) {
+  const response = await oauthFetch(`${baseUrl()}/bch-auth${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, signature }),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data?.detail || `OAuth request failed: ${response.statusText}`)
+    error.statusCode = response.status
+    throw error
+  }
+  return data
+}
+
+async function registerOAuth(wallet, path, identity, walletHash) {
+  const timestamp = Math.floor(Date.now() / 1000)
+  const wif = await wallet.getPrivateKey(path)
+  const signature = await signOAuthMessage(walletHash, wif, timestamp, oauthDomain())
+  const response = await oauthRequest(
+    '/register',
+    {
+      bitcoincash_address: identity.address,
+      user_id: walletHash,
+      timestamp,
+      domain: oauthDomain(),
+      public_key: identity.publicKey,
+    },
+    signature
   )
   const userId = response?.user_id
   if (userId && userId !== walletHash) {
@@ -118,13 +141,19 @@ async function registerOAuth(identity, walletHash) {
   return walletHash
 }
 
-async function requestOAuthToken(identity, userId) {
-  const response = await getOAuthClient().authenticate(
-    userId,
-    identity.privateKey,
-    identity.publicKey,
-    Math.floor(Date.now() / 1000),
-    oauthDomain()
+async function requestOAuthToken(wallet, path, identity, userId) {
+  const timestamp = Math.floor(Date.now() / 1000)
+  const wif = await wallet.getPrivateKey(path)
+  const signature = await signOAuthMessage(userId, wif, timestamp, oauthDomain())
+  const response = await oauthRequest(
+    '/token',
+    {
+      user_id: userId,
+      timestamp,
+      public_key: identity.publicKey,
+      domain: oauthDomain(),
+    },
+    signature
   )
   const token = response?.access_token
   if (!token) throw new Error('Authentication failed')
@@ -159,11 +188,11 @@ async function login(wallet) {
       const identity = await getIdentity(wallet, path)
       let entry
       try {
-        entry = await requestOAuthToken(identity, walletHash)
+        entry = await requestOAuthToken(wallet, path, identity, walletHash)
       } catch (error) {
         if (error?.statusCode !== 404 && error?.response?.status !== 404) throw error
-        const userId = await registerOAuth(identity, walletHash)
-        entry = await requestOAuthToken(identity, userId)
+        const userId = await registerOAuth(wallet, path, identity, walletHash)
+        entry = await requestOAuthToken(wallet, path, identity, userId)
       }
       await checkWalletLink(walletHash, entry.token)
       memoryTokens[storageKey(walletHash)] = entry

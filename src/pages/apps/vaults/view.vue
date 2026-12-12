@@ -11,6 +11,10 @@
           </template>
         </q-banner>
 
+        <q-banner v-if="contractError" class="vault-banner vault-banner--warning q-mt-sm vault-text" rounded>
+          {{ contractError }}
+        </q-banner>
+
         <q-card v-if="vault" class="q-mt-sm vault-card">
           <q-card-section class="vault-card-body">
             <div class="row items-start no-wrap">
@@ -208,7 +212,7 @@ import {
 import { buildVaultContract } from 'src/wallet/vaults/contract'
 import {
   depositToVault,
-  fetchVaultNetworkTime,
+  fetchVaultMedianTime,
   fetchVaultTipHeight,
   fetchVaultUtxos,
   formatSats,
@@ -230,6 +234,7 @@ const vault = ref(null)
 const utxos = ref([])
 const balanceKnown = ref(false)
 const error = ref('')
+const contractError = ref('')
 const busy = ref(false)
 const depositOpen = ref(false)
 const depositAmount = ref('')
@@ -467,6 +472,7 @@ async function load () {
     return
   }
   error.value = ''
+  contractError.value = ''
   try {
     const address = route.params.address
     vault.value = await vaultRequest(
@@ -474,7 +480,12 @@ async function load () {
       'get',
       `/vaults/${encodeURIComponent(address)}/`
     )
-    buildVaultContract(vault.value, isChipnet.value)
+    try {
+      buildVaultContract(vault.value, isChipnet.value)
+    } catch (err) {
+      contractError.value = formatVaultError(err)
+      throw err
+    }
     await loadWalletPkh()
     if (vault.value.viewer_role === 'recipient') {
       await router.replace({
@@ -507,7 +518,7 @@ async function refreshNetworkTime () {
   checkingNetworkTime = true
   try {
     if (isTransfer.value) {
-      networkMedianTime.value = await fetchVaultNetworkTime(isChipnet.value)
+      networkMedianTime.value = await fetchVaultMedianTime(isChipnet.value)
     }
     if (isMecenasV2.value) {
       networkHeight.value = await fetchVaultTipHeight(isChipnet.value)
@@ -719,7 +730,17 @@ async function deposit () {
       sats: Math.round(amount * 1e8),
     })
     if (isMecenas.value && tx?.txid) {
-      recordVaultDeposit(wallet.value, vault.value.address, tx.txid).catch(() => {})
+      recordVaultDeposit(wallet.value, vault.value.address, tx.txid).catch(() => {
+        $q.notify({
+          type: 'warning',
+          message: t(
+            'VaultDepositRecordFailed',
+            {},
+            'The deposit was sent but could not be recorded with the watchtower. It may not appear in the vault list until it syncs.'
+          ),
+          timeout: 5000,
+        })
+      })
     }
     depositOpen.value = false
     $q.notify({

@@ -115,7 +115,9 @@ export function addressToPkh(address, isChipnet) {
 
 export function pubkeyToPkh(pubkey) {
   const value = String(pubkey || '').trim().toLowerCase()
-  if (!/^(02|03)[0-9a-f]{64}$|^04[0-9a-f]{128}$/.test(value)) {
+  // Compressed keys only: transfer-with-timeout hashes the recipient pubkey
+  // in-contract, so an uncompressed key would derive a different pkh there.
+  if (!/^(02|03)[0-9a-f]{64}$/.test(value)) {
     throw new Error('Invalid public key')
   }
   return binToHex(hash160(hexToBin(value)))
@@ -251,6 +253,8 @@ export function buildTemplateParams(templateId, templateVersion, values, { pubke
       const days = Number(values.periodDays)
       if (!Number.isFinite(days) || days < 1) throw new Error('Enter a pledge interval')
       const period = Math.round(days * MECENAS_BLOCKS_PER_DAY)
+      // nSequence encodes the period in its 16-bit value (disable flag excluded),
+      // so the pledge interval in blocks cannot exceed 65535.
       if (period < 1 || period > 65535) throw new Error('Pledge interval must be between 1 and 455 days')
       return {
         recipient: addressToPkh(values.recipient, isChipnet),
