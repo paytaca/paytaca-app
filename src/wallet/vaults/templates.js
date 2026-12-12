@@ -1,4 +1,12 @@
-import { CashAddressType, binToHex, decodeCashAddress, encodeCashAddress, hash160, hexToBin } from '@bitauth/libauth'
+import {
+  CashAddressType,
+  binToHex,
+  decodeCashAddress,
+  encodeCashAddress,
+  hash160,
+  hexToBin,
+  secp256k1,
+} from '@bitauth/libauth'
 
 export const VAULT_CONTRACT_TYPE = 'p2sh32'
 const GENERAL_PROTOCOLS_ORACLE_PUBKEY = '02d09db08af1ff4e8453919cc866a4be427d7bfe18f2c05e5444c196fcf6fd2818'
@@ -120,7 +128,11 @@ export function pubkeyToPkh(pubkey) {
   if (!/^(02|03)[0-9a-f]{64}$/.test(value)) {
     throw new Error('Invalid public key')
   }
-  return binToHex(hash160(hexToBin(value)))
+  const bytes = hexToBin(value)
+  if (!secp256k1.validatePublicKey(bytes)) {
+    throw new Error('Public key is not a valid curve point')
+  }
+  return binToHex(hash160(bytes))
 }
 
 export function buildContractArgs(templateId, templateVersion, params) {

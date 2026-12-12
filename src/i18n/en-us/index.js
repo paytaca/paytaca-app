@@ -3849,7 +3849,7 @@ export default {
   MecenasV2RecipientHint: "This vault accepts a single deposit. It can be pledged once every {blocks} blocks (about {days} days). Either you or the sender can trigger it; no signature is needed.",
   MecenasV1RecipientHint: "This vault accepts a single deposit. The sender triggers pledges on this older contract version; it has no recipient-triggered pledge and no minimum interval between pledges.",
   MecenasPledgeConfirm: "Send the next pledge from this vault to your wallet?",
-  MecenasPledgeWait: "Next pledge available in {blocks} blocks",
+  MecenasPledgeWait: "Next pledge available in {blocks} blocks (~{days} days)",
   MecenasPledgeNotReady: "The next pledge is not available yet. Wait for the vault to reach the required age.",
   VaultArchivedRecipientHint: "These funds are no longer available.",
   VaultNoBalanceRecipientHint: "There is no balance available right now. It may already have been claimed.",

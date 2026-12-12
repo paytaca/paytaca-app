@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { OracleData } from '@generalprotocols/price-oracle'
-import { binToHex, encodePrivateKeyWif, secp256k1 } from '@bitauth/libauth'
+import { binToHex, encodePrivateKeyWif, hexToBin, secp256k1 } from '@bitauth/libauth'
 import {
   MECENAS_MINER_FEE,
   VAULT_ORACLE_PUBKEY,
@@ -30,8 +30,9 @@ import { parseOracleResponse, priceTargetFromPercentIncrease } from '../src/wall
 import { resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
 
 const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
-const OWNER_PUBKEY = '02' + '11'.repeat(32)
-const RECIPIENT_PUBKEY = '03' + '22'.repeat(32)
+const OWNER_PUBKEY = binToHex(secp256k1.derivePublicKeyCompressed(new Uint8Array(32).fill(1)))
+const RECIPIENT_PUBKEY = binToHex(secp256k1.derivePublicKeyCompressed(new Uint8Array(32).fill(2)))
+const FAKE_PUBKEY = '02' + '11'.repeat(32)
 const OWNER_PKH = pubkeyToPkh(OWNER_PUBKEY)
 const RECIPIENT_ADDRESS = pkhToAddress(pubkeyToPkh(RECIPIENT_PUBKEY), false)
 const TRANSFER_PARAMS = {
@@ -219,19 +220,19 @@ describe('vault contract addresses', () => {
   it('derives deterministic addresses from the checked-in artifacts', () => {
     assert.equal(
       deriveVaultAddress('transfer-with-timeout', '1', TRANSFER_PARAMS, true),
-      'bchtest:p0rjzsl9pa8urdmvwwkr630ychl7kd427q6lvqnh4m93qf84mrq5xdt7tg8ea'
+      'bchtest:p0wdwx920vauhgp6kg05547t997tvjqampg2xhnc068f6556sczu600v2463a'
     )
     assert.equal(
       deriveVaultAddress('hodl-vault', '1', HODL_PARAMS, true),
-      'bchtest:pw4dzycl3svx0td59ckaqveg0h4rf0yxduqkk3qcnae286ken6z0csk4v7uzn'
+      'bchtest:p0vj6vw4z5246nahx4eu3whmqse2gaj3fv44x9p5yxjqx95vnx2fg0dcllvtq'
     )
     assert.equal(
       deriveVaultAddress('mecenas', '1', MECENAS_PARAMS, true),
-      'bchtest:pvclp6hx83tf27r2ufd7ps30uammrp4zvlmv65x40mweqm6nlkm8x03jhgjwy'
+      'bchtest:pdjkr2ygrk9zz04f2gmc9r8vddvm6dl3xg5zqcjkjhetrpxvttvtzmfw2vj7c'
     )
     assert.equal(
       deriveVaultAddress('mecenas', '2', MECENAS_V2_PARAMS, true),
-      'bchtest:pva9vxrtvwcz65y3qpv5yx2g44xnqhvts5ehp58j8tnnd05929t5w0deg66g7'
+      'bchtest:p0df3ktwe6ws24ynw5dyfe5e63n6f70vv4muacz2sh7f930aqzjr784tjeff6'
     )
   })
 
@@ -240,7 +241,7 @@ describe('vault contract addresses', () => {
       template_id: 'transfer-with-timeout',
       template_version: '1',
       contract_type: 'p2sh32',
-      address: 'bchtest:p0rjzsl9pa8urdmvwwkr630ychl7kd427q6lvqnh4m93qf84mrq5xdt7tg8ea',
+      address: 'bchtest:p0wdwx920vauhgp6kg05547t997tvjqampg2xhnc068f6556sczu600v2463a',
       params: TRANSFER_PARAMS,
     }
     assert.equal(buildVaultContract(vault, true).address, vault.address)
@@ -269,6 +270,7 @@ describe('vault address helpers', () => {
   it('rejects the wrong network and malformed public keys', () => {
     assert.throws(() => addressToPkh(RECIPIENT_ADDRESS, true), /bchtest/)
     assert.throws(() => pubkeyToPkh('02not-a-key'), /Invalid public key/)
+    assert.throws(() => pubkeyToPkh(FAKE_PUBKEY), /not a valid curve point/)
   })
 
   it('normalizes case but rejects uncompressed public keys', () => {

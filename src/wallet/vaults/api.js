@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import { binToHex, decodePrivateKeyWif, hexToBin, instantiateSecp256k1, instantiateSha256 } from '@bitauth/libauth'
+import { binToHex, decodePrivateKeyWif, instantiateSecp256k1, instantiateSha256 } from '@bitauth/libauth'
 import { getWalletByNetwork, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadWallet } from 'src/wallet'
 import { addressToPkh, pkhToAddress, pubkeyToPkh } from 'src/wallet/vaults/templates'
@@ -28,13 +28,12 @@ async function signOAuthMessage(userId, wif, timestamp, domain) {
   const { secp256k1: secp, sha256: sha } = await getCrypto()
   const decoded = decodePrivateKeyWif(wif)
   if (typeof decoded === 'string') throw new Error(decoded)
-  const privateKey = hexToBin(binToHex(decoded.privateKey))
   try {
     const messageHash = sha.hash(new TextEncoder().encode(message))
-    const signature = secp.signMessageHashDER(privateKey, messageHash)
+    const signature = secp.signMessageHashDER(decoded.privateKey, messageHash)
     return binToHex(signature)
   } finally {
-    privateKey.fill(0)
+    decoded.privateKey.fill(0)
   }
 }
 

@@ -79,7 +79,7 @@
                     <q-btn flat round icon="refresh" :loading="loading" @click="load" />
                   </div>
                   <div v-if="mecenasWaitBlocks > 0 && !mecenasMultipleDeposits" class="vault-subtext text-grey q-mt-xs">
-                    {{ $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks }, 'Next pledge available in {blocks} blocks') }}
+                    {{ $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
                   </div>
                   <div v-if="mecenasMultipleDeposits" class="vault-subtext text-negative q-mt-xs">
                     {{ $t('MecenasMultipleDepositsRecipient', {}, 'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.') }}
@@ -173,6 +173,9 @@ const mecenasWaitBlocks = computed(() =>
       vault.value?.params?.pledge || 0
     )
     : 0
+)
+const mecenasWaitDays = computed(() =>
+  Math.round((mecenasWaitBlocks.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
 )
 const canPledgeMecenas = computed(
   () =>

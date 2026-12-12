@@ -137,7 +137,7 @@
                 <q-tooltip v-if="!mecenasPledgeReady">
                   {{ mecenasMultipleDeposits
                     ? $t('MecenasMultipleDeposits', {}, 'This vault has multiple deposits. Pledges are paused until the extra deposits are reclaimed; only one deposit keeps a single schedule.')
-                    : $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks }, 'Next pledge available in {blocks} blocks') }}
+                    : $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
                 </q-tooltip>
               </q-btn>
               <q-btn
@@ -361,6 +361,9 @@ const mecenasWaitBlocks = computed(() =>
     )
     : 0
 )
+const mecenasWaitDays = computed(() =>
+  Math.round((mecenasWaitBlocks.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
+)
 const mecenasPledgeReady = computed(() =>
   !isMecenas.value ||
   (!mecenasMultipleDeposits.value && (!isMecenasV2.value || mecenasWaitBlocks.value === 0))
@@ -474,18 +477,22 @@ async function load () {
   error.value = ''
   contractError.value = ''
   try {
-    const address = route.params.address
     vault.value = await vaultRequest(
       wallet.value,
       'get',
-      `/vaults/${encodeURIComponent(address)}/`
+      `/vaults/${encodeURIComponent(route.params.address)}/`
     )
-    try {
-      buildVaultContract(vault.value, isChipnet.value)
-    } catch (err) {
-      contractError.value = formatVaultError(err)
-      throw err
-    }
+  } catch (err) {
+    error.value = formatVaultError(err)
+    return
+  }
+  try {
+    buildVaultContract(vault.value, isChipnet.value)
+  } catch (err) {
+    contractError.value = formatVaultError(err)
+    return
+  }
+  try {
     await loadWalletPkh()
     if (vault.value.viewer_role === 'recipient') {
       await router.replace({
@@ -496,7 +503,12 @@ async function load () {
     }
     await refreshNetworkTime()
     await refreshVaultBalance()
-    if (!vault.value.is_archived && isTransfer.value && reclaimDeadlinePassed.value) {
+    if (
+      !vault.value.is_archived &&
+      previousBalance === null &&
+      isTransfer.value &&
+      reclaimDeadlinePassed.value
+    ) {
       startBalancePoll()
     }
     startNetworkTimePoll()
@@ -716,6 +728,7 @@ function openDeposit () {
 
 async function deposit () {
   if (!vault.value) return
+  if (vault.value.viewer_role !== 'owner') return
   if (depositsClosed.value) {
     depositOpen.value = false
     $q.notify({ type: 'warning', message: depositClosedMessage.value, timeout: 5000 })
@@ -806,7 +819,11 @@ onMounted(async () => {
   }
   await load()
   if (vault.value?.viewer_role === 'recipient') return
-  if (!vault.value?.is_archived && sumUtxos(utxos.value) === 0n) {
+  if (
+    !vault.value?.is_archived &&
+    previousBalance === null &&
+    sumUtxos(utxos.value) === 0n
+  ) {
     startBalancePoll()
   }
 })
