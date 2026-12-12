@@ -10,7 +10,7 @@
     <!-- Loading state with skeletons -->
     <template v-if="isLoading">
       <!-- Skeleton Tabs -->
-      <div class="tabs-wrapper q-mt-sm q-mb-sm">
+      <div class="tabs-wrapper q-mb-sm">
         <div
           class="lift-token-tabs q-pa-xs"
           :class="getDarkModeClass(darkMode)"
@@ -118,7 +118,7 @@
     <template v-else>
       <!-- Fixed Tabs -->
       <div
-        class="tabs-wrapper q-mt-sm q-mb-sm pt-header"
+        class="tabs-wrapper q-mb-sm"
         :class="getDarkModeClass(darkMode)"
         id="fixed-tabs-wrapper"
       >
@@ -306,6 +306,7 @@ export default {
   display: flex;
   justify-content: center;
   padding: 0 clamp(20px, 5vw, 32px);
+  margin-top: 16px;
   flex-shrink: 0;
   width: 100%;
   box-sizing: border-box;
