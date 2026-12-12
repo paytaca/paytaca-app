@@ -1,5 +1,83 @@
 <template>
   <div style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
+    <!-- Total Summary -->
+    <div
+      class="summary-card q-pa-md q-mx-sm q-mb-sm text-center"
+      :class="getDarkModeClass(darkMode)"
+      style="flex-shrink: 0;"
+    >
+      <q-btn
+        flat
+        dense
+        round
+        size="md"
+        :icon="showSummaryDetails ? 'keyboard_arrow_down' : 'chevron_right'"
+        class="summary-chevron"
+        :color="showSummaryDetails ? getThemeColor() : (darkMode ? 'grey-5' : 'grey-6')"
+        @click="showSummaryDetails = !showSummaryDetails"
+      />
+      <div class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+        {{ $t('TotalReservedLift', {}, 'Total reserved') }}
+      </div>
+      <div class="text-h5 text-weight-bold" :style="`color: ${getThemeColor()}`">
+        {{ totalReservedLift }}
+      </div>
+
+      <q-slide-transition>
+        <div v-show="showSummaryDetails">
+          <q-separator class="q-mt-sm q-mb-sm" />
+          <div class="row justify-between q-mb-xs">
+            <span class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+              {{ $t('AverageTokenPrice', {}, 'Average token price') }}
+            </span>
+            <span class="text-caption text-weight-medium">
+              ${{ summaryAvgPriceUsd }} USD
+            </span>
+          </div>
+          <div v-if="liftCurrentPriceUsd != null" class="row justify-between q-mb-xs">
+            <span class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+              {{ $t('CurrentTokenPrice', {}, 'Current token price') }}
+            </span>
+            <span class="text-caption text-weight-medium text-right">
+              <div>${{ formatTokenUsdPrice(liftCurrentPriceUsd) }} USD</div>
+              <div
+                v-if="summaryPriceChangeLabel"
+                :class="summaryPriceChangePct >= 0 ? 'text-positive' : 'text-negative'"
+              >
+                {{ summaryPriceChangeLabel }}
+              </div>
+            </span>
+          </div>
+          <div v-if="liftCurrentPriceUsd != null" class="row justify-between q-mb-xs">
+            <span class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+              {{ $t('CurrentTotalTokenValue', {}, 'Current total token value') }}
+            </span>
+            <span class="text-caption text-weight-medium">
+              {{ parseFiatCurrency(summaryCurrentValueUsd, 'USD') }}
+            </span>
+          </div>
+          <q-separator class="q-mt-sm q-mb-sm" />
+          <div class="row justify-between q-mb-xs">
+            <span class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+              {{ $t('TotalUsdSpent', {}, 'Total USD spent') }}
+            </span>
+            <span class="text-caption text-weight-medium">
+              {{ parseFiatCurrency(summaryTotalUsd, 'USD') }}
+            </span>
+          </div>
+          <div class="row justify-between items-center">
+            <span class="text-caption" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
+              {{ $t('TotalBchSpent', {}, 'Total BCH spent') }}
+            </span>
+            <div class="text-caption text-weight-medium text-right">
+              <div>{{ summaryTotalBch }} BCH</div>
+              <div class="text-grey-6">≈ {{ parseFiatCurrency(summaryBchUsdValue, 'USD') }}</div>
+            </div>
+          </div>
+        </div>
+      </q-slide-transition>
+    </div>
+
     <div class="q-px-sm q-mb-sm" style="flex-shrink: 0;">
       <div class="row justify-between items-center">
         <div class="text-caption text-grey-7" :class="{'text-grey-4': darkMode}">
@@ -222,12 +300,14 @@
 <script>
 import { markRaw } from "vue";
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
-import { parseFiatCurrency } from "src/utils/denomination-utils";
+import { formatWithLocale, parseFiatCurrency } from "src/utils/denomination-utils";
 import {
   parseLocaleDate,
   parseLiftToken,
 } from "src/utils/engagementhub-utils/shared";
 import { SaleGroup } from "src/utils/engagementhub-utils/lift-token";
+import { LIFT_TOKEN_CATEGORY } from "src/utils/subscription-utils";
+import { fetchTokensList } from "src/wallet/cauldron/tokens";
 import { getMnemonic, Wallet } from "src/wallet";
 
 import SaleGroupChip from "src/components/lift-token/SaleGroupChip.vue";
@@ -258,8 +338,11 @@ export default {
 
       wallet: null,
       selectedFilter: "all",
-      showFilterDialog: false,
-    };
+showFilterDialog: false,
+    showSummaryDetails: false,
+    liftCurrentPriceUsd: null,
+    liftPriceIntervalId: null,
+  };
   },
 
   computed: {
@@ -269,6 +352,60 @@ export default {
     theme() {
       return this.$store.getters["global/theme"];
     },
+    totalReservedLift() {
+      const total = (this.reservationsList || []).reduce(
+        (sum, rsvp) => sum + Number(rsvp.reserved_amount_tkn || 0),
+        0
+      );
+      return this.parseLiftToken(total);
+    },
+    summaryTotalTknRaw() {
+      return (this.reservationsList || []).reduce(
+        (sum, rsvp) => sum + Number(rsvp.reserved_amount_tkn || 0),
+        0
+      );
+    },
+    summaryTotalUsd() {
+      return (this.reservationsList || []).reduce((sum, rsvp) => {
+        const usd = rsvp.discounted_amount > 0
+          ? rsvp.discounted_amount
+          : rsvp.reserved_amount_usd;
+        return sum + Number(usd || 0);
+      }, 0);
+    },
+    summaryTotalSats() {
+      return (this.reservationsList || []).reduce(
+        (sum, rsvp) => sum + Number(rsvp.reservation_partial_purchase?.sats_paid || 0),
+        0
+      );
+    },
+    summaryTotalBch() {
+      return (this.summaryTotalSats / 10 ** 8).toFixed(8);
+    },
+    summaryAvgPriceRaw() {
+      const tokens = this.summaryTotalTknRaw / 10 ** 2;
+      return tokens ? this.summaryTotalUsd / tokens : 0;
+    },
+    summaryAvgPriceUsd() {
+      return this.formatTokenUsdPrice(this.summaryAvgPriceRaw);
+    },
+    summaryPriceChangePct() {
+      if (!this.summaryAvgPriceRaw || !this.liftCurrentPriceUsd) return null;
+      return ((this.liftCurrentPriceUsd - this.summaryAvgPriceRaw) / this.summaryAvgPriceRaw) * 100;
+    },
+    summaryPriceChangeLabel() {
+      if (this.summaryPriceChangePct === null) return null;
+      const sign = this.summaryPriceChangePct >= 0 ? '+' : '-';
+      return `${sign}${formatWithLocale(Math.abs(this.summaryPriceChangePct), { min: 2, max: 2 })}%`;
+    },
+    summaryCurrentValueUsd() {
+      if (!this.liftCurrentPriceUsd) return null;
+      return (this.summaryTotalTknRaw / 10 ** 2) * this.liftCurrentPriceUsd;
+    },
+    summaryBchUsdValue() {
+      const bchPrice = Number(this.$store.getters['market/getAssetPrice']('bch', 'usd')) || 0;
+      return (this.summaryTotalSats / 10 ** 8) * bchPrice;
+    },
   },
 
   methods: {
@@ -277,6 +414,19 @@ export default {
     parseLocaleDate,
     parseLiftToken,
 
+    formatTokenUsdPrice(price) {
+      return formatWithLocale(price, { min: 2, max: 6 });
+    },
+    async fetchLiftCurrentPrice() {
+      try {
+        const tokens = await fetchTokensList({ token_id: LIFT_TOKEN_CATEGORY });
+        const liftToken = tokens?.[0];
+        this.liftCurrentPriceUsd = liftToken?.price_now_usd || null;
+      } catch (error) {
+        console.error("Error fetching LIFT price from Cauldron:", error);
+        this.liftCurrentPriceUsd = null;
+      }
+    },
     getThemeColor() {
       const themeColors = {
         'glassmorphic-blue': '#42a5f5',
@@ -381,11 +531,44 @@ export default {
     this.finalRsvpList = this.reservationsList;
 
     await this.initWallet();
+
+    this.fetchLiftCurrentPrice();
+    this.liftPriceIntervalId = setInterval(this.fetchLiftCurrentPrice, 60 * 1000);
+  },
+
+  beforeUnmount() {
+    if (this.liftPriceIntervalId) clearInterval(this.liftPriceIntervalId);
   },
 };
 </script>
 
 <style lang="scss" scoped>
+.summary-card {
+  position: relative;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+
+  &.dark {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .summary-chevron {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+
+    :deep(.q-icon) {
+      font-size: 32px;
+    }
+  }
+}
+
 .filter-active {
   background-color: rgba(0, 0, 0, 0.05);
   
