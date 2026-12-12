@@ -1,7 +1,22 @@
 <template>
   <div class="static-container">
     <div id="app-container" class="sticky-header-container text-bow vault-page" :class="getDarkModeClass(darkMode)">
-      <HeaderNav :title="$t('Vaults', {}, 'Vaults')" backnavpath="/apps" class="header-nav apps-header" />
+      <HeaderNav :title="$t('Vaults', {}, 'Vaults')" backnavpath="/apps" class="header-nav apps-header">
+        <template #top-right-menu>
+          <div class="vault-new-header-slot">
+            <q-btn
+              v-if="viewMode === 'owned'"
+              flat
+              round
+              dense
+              icon="mdi-plus-circle"
+              color="primary"
+              :aria-label="$t('NewVault', {}, 'New vault')"
+              :to="{ name: 'app-vault-create' }"
+            />
+          </div>
+        </template>
+      </HeaderNav>
 
       <div class="vault-shell">
         <q-card class="q-mt-sm vault-card">
@@ -54,7 +69,7 @@
           <q-btn flat round icon="refresh" :loading="loading" @click="loadVaults" />
         </div>
 
-        <q-banner v-if="error" class="bg-red-1 text-red-9 q-mb-sm" rounded>
+        <q-banner v-if="error" class="vault-banner vault-banner--error q-mb-sm" rounded>
           {{ error }}
           <template #action>
             <q-btn flat :label="$t('Retry', {}, 'Retry')" @click="loadVaults" />

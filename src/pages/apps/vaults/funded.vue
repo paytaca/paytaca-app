@@ -4,7 +4,7 @@
       <HeaderNav :title="$t('VaultFundedTitle', {}, 'Vault funded')" backnavpath="/apps/vaults" class="header-nav apps-header" />
 
       <div class="vault-shell">
-        <q-banner v-if="error" class="bg-red-1 text-red-9 q-mt-sm vault-text" rounded>
+        <q-banner v-if="error" class="vault-banner vault-banner--error q-mt-sm vault-text" rounded>
           {{ error }}
         </q-banner>
 
@@ -60,12 +60,12 @@
               </a>
             </div>
 
-            <q-banner class="bg-blue-1 text-blue-9 q-mt-lg" rounded>
+            <q-banner class="vault-banner vault-banner--info q-mt-lg" rounded>
               <div class="text-subtitle2 text-bold">{{ $t('VaultNextSteps', {}, 'What happens next') }}</div>
               <div class="vault-text q-mt-xs">{{ nextSteps }}</div>
             </q-banner>
 
-            <q-banner class="bg-orange-1 text-orange-9 q-mt-sm" rounded>
+            <q-banner class="vault-banner vault-banner--warning q-mt-sm" rounded>
               <div class="vault-text">
                 {{ $t('VaultFundingWarning', {}, 'These funds are controlled by the contract, not by Paytaca. Keep your wallet backup safe.') }}
               </div>
@@ -136,12 +136,15 @@ const templateName = computed(() => {
 const nextSteps = computed(() => {
   if (!vault.value) return ''
   if (vault.value.template_id === 'transfer-with-timeout') {
-    return t('VaultTransferNextSteps', {}, 'Share the vault address with the recipient. They can claim the funds at any time. If they do not claim them, you can reclaim them after the deadline shown on the vault.')
+    return t('VaultTransferNextSteps', {}, 'The recipient will see this vault under the Received tab in their Vaults app. They can claim the funds at any time. If they do not, you can reclaim them after the deadline shown on the vault.')
   }
   if (vault.value.template_id === 'hodl-vault') {
     return t('VaultHodlNextSteps', {}, 'The funds stay locked until a trusted price oracle reports BCH at or above your target price. After that, you can withdraw the funds to your wallet.')
   }
   if (vault.value.template_id === 'mecenas') {
+    if (vault.value.template_version === '2') {
+      return t('VaultMecenasV2NextSteps', {}, 'Either you or the recipient can trigger one pledge per interval. The rest stays in the vault, and you can reclaim the remaining balance at any time.')
+    }
     return t('VaultMecenasNextSteps', {}, 'Trigger a pledge whenever you want the recipient to receive the pledged amount. The rest stays in the vault, and you can reclaim the remaining balance at any time.')
   }
   return t('VaultGenericNextSteps', {}, 'Open the vault to deposit more funds or use the available contract actions.')

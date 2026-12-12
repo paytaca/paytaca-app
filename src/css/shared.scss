@@ -574,6 +574,11 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     flex-wrap: wrap;
   }
 
+  .vault-hero-copy {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .vault-hero-icon {
     width: 48px;
     height: 48px;
@@ -588,6 +593,12 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
 
   .vault-new-btn {
     margin-left: auto;
+  }
+
+  .vault-new-header-slot {
+    display: none;
+    width: 40px;
+    justify-content: flex-end;
   }
 
   .vault-title {
@@ -844,6 +855,23 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
   }
 }
 
+.vault-banner {
+  color: #fff !important;
+  border-radius: 12px;
+
+  &--info {
+    background: #0d47a1 !important;
+  }
+
+  &--warning {
+    background: #b45309 !important;
+  }
+
+  &--error {
+    background: #b91c1c !important;
+  }
+}
+
 @media (max-width: 599px) {
   .vault-page {
     .vault-shell {
@@ -855,8 +883,16 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     }
 
     .vault-new-btn {
-      width: 100%;
-      margin-left: 0;
+      display: none;
+    }
+
+    .vault-new-header-slot {
+      display: flex;
+      align-items: center;
+    }
+
+    .vault-hero .vault-subtext {
+      min-height: 3.1em;
     }
 
     .vault-balance {

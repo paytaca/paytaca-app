@@ -4,10 +4,10 @@
       <HeaderNav :title="title" backnavpath="/apps/vaults" class="header-nav apps-header" />
 
       <div class="vault-shell">
-        <q-banner v-if="error" class="bg-red-1 text-red-9 q-mt-sm vault-text" rounded>
+        <q-banner v-if="error" class="vault-banner vault-banner--error q-mt-sm vault-text" rounded>
           {{ error }}
           <template #action>
-            <q-btn flat :label="$t('Retry', {}, 'Retry')" @click="load" />
+            <q-btn flat color="white" :label="$t('Retry', {}, 'Retry')" @click="load" />
           </template>
         </q-banner>
 
@@ -71,7 +71,7 @@
                 {{ vault.is_subscribed ? $t('Indexed', {}, 'Address indexed') : $t('NotIndexed', {}, 'Address not indexed yet') }}
               </span>
             </div>
-            <q-banner v-if="depositClosedMessage" class="bg-orange-1 text-orange-9 q-mt-md" rounded>
+            <q-banner v-if="depositClosedMessage" class="vault-banner vault-banner--warning q-mt-md" rounded>
               <div class="vault-text">{{ depositClosedMessage }}</div>
             </q-banner>
           </q-card-section>
@@ -127,9 +127,15 @@
                 color="green-8"
                 icon="payments"
                 :label="$t('PledgeToRecipient', {}, 'Pledge')"
-                :disable="busy || !vault.is_subscribed"
+                :disable="busy || !vault.is_subscribed || !mecenasPledgeReady"
                 @click="run('pledge', pledgeMecenas)"
-              />
+              >
+                <q-tooltip v-if="!mecenasPledgeReady">
+                  {{ mecenasMultipleDeposits
+                    ? $t('MecenasMultipleDeposits', {}, 'This vault has multiple deposits. Pledges are paused until the extra deposits are reclaimed; only one deposit keeps a single schedule.')
+                    : $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks }, 'Next pledge available in {blocks} blocks') }}
+                </q-tooltip>
+              </q-btn>
               <q-btn
                 v-if="canReclaimMecenas"
                 color="orange-8"
@@ -188,11 +194,14 @@ import { useStore } from 'vuex'
 import HeaderNav from 'src/components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { formatVaultError, vaultRequest, getActiveWallet } from 'src/wallet/vaults/api'
+import { formatVaultError, vaultRequest, getActiveWallet, recordVaultDeposit } from 'src/wallet/vaults/api'
 import {
+  MECENAS_BLOCKS_PER_DAY,
   describeVaultParams,
   getTemplateDisplay,
   isVaultDepositClosed,
+  mecenasEligibleUtxos,
+  mecenasPledgeWaitBlocks,
   pubkeyToPkh,
   shouldArchiveExpiredVault,
 } from 'src/wallet/vaults/templates'
@@ -200,6 +209,7 @@ import { buildVaultContract } from 'src/wallet/vaults/contract'
 import {
   depositToVault,
   fetchVaultNetworkTime,
+  fetchVaultTipHeight,
   fetchVaultUtxos,
   formatSats,
   pledgeMecenasVault,
@@ -225,6 +235,7 @@ const depositOpen = ref(false)
 const depositAmount = ref('')
 const walletPkh = ref('')
 const networkMedianTime = ref(null)
+const networkHeight = ref(null)
 const now = ref(Date.now())
 
 let balancePoll = null
@@ -295,7 +306,21 @@ const actionHint = computed(() => {
   if (vault.value.template_id === 'hodl-vault') {
     return t('HodlVaultHint', {}, 'Spending requires an oracle price at or above the target.')
   }
-  return t('MecenasVaultHint', {}, 'Pledge pays the recipient from one vault UTXO; reclaim returns the balance to the funder.')
+  if (isMecenas.value && mecenasMultipleDeposits.value) {
+    return t(
+      'MecenasMultipleDeposits',
+      {},
+      'This vault has multiple deposits. Pledges are paused until the extra deposits are reclaimed; only one deposit keeps a single schedule.'
+    )
+  }
+  if (isMecenasV2.value) {
+    return t(
+      'MecenasV2VaultHint',
+      { blocks: mecenasPeriod.value, days: mecenasPeriodDays.value },
+      'This vault accepts a single deposit. It can be pledged once every {blocks} blocks (about {days} days) by either you or the recipient. Reclaim returns the remaining balance to the funder.'
+    )
+  }
+  return t('MecenasVaultHint', {}, 'Pledge pays the recipient from the single vault deposit; reclaim returns the balance to the funder.')
 })
 
 function pkhOfPublicKey(publicKey) {
@@ -307,6 +332,34 @@ function pkhOfPublicKey(publicKey) {
 }
 
 const isTransfer = computed(() => vault.value?.template_id === 'transfer-with-timeout')
+const isMecenas = computed(() => vault.value?.template_id === 'mecenas')
+const isMecenasV2 = computed(
+  () => isMecenas.value && vault.value?.template_version === '2'
+)
+const mecenasPeriod = computed(() => Number(vault.value?.params?.period || 0))
+const mecenasPeriodDays = computed(() =>
+  Math.round((mecenasPeriod.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
+)
+const mecenasEligible = computed(() =>
+  isMecenas.value
+    ? mecenasEligibleUtxos(utxos.value, vault.value?.params?.pledge || 0)
+    : []
+)
+const mecenasMultipleDeposits = computed(() => mecenasEligible.value.length > 1)
+const mecenasWaitBlocks = computed(() =>
+  isMecenasV2.value
+    ? mecenasPledgeWaitBlocks(
+      utxos.value,
+      networkHeight.value,
+      mecenasPeriod.value,
+      vault.value?.params?.pledge || 0
+    )
+    : 0
+)
+const mecenasPledgeReady = computed(() =>
+  !isMecenas.value ||
+  (!mecenasMultipleDeposits.value && (!isMecenasV2.value || mecenasWaitBlocks.value === 0))
+)
 const isTransferSender = computed(
   () => isTransfer.value && Boolean(walletPkh.value) && walletPkh.value === vault.value?.params?.sender
 )
@@ -326,15 +379,34 @@ const canReclaimMecenas = computed(
     walletPkh.value === vault.value?.params?.funder
 )
 const vaultExpired = computed(() => isTransfer.value && reclaimDeadlinePassed.value)
-const depositsClosed = computed(() =>
-  isVaultDepositClosed(vault.value, networkMedianTime.value, now.value)
-)
+const depositsClosed = computed(() => {
+  if (!vault.value) return true
+  if (isMecenas.value) {
+    return (
+      Boolean(vault.value.is_archived) ||
+      !balanceKnown.value ||
+      Boolean(vault.value.has_deposit || vault.value.deposit_txid) ||
+      sumUtxos(utxos.value) > 0n
+    )
+  }
+  return isVaultDepositClosed(vault.value, networkMedianTime.value, now.value)
+})
 const depositClosedMessage = computed(() => {
   if (!vault.value) return ''
   if (vault.value.is_archived) {
     return t('VaultArchivedDepositsClosed', {}, 'This vault is archived. Deposits are disabled.')
   }
   if (depositsClosed.value) {
+    if (isMecenas.value) {
+      if (!balanceKnown.value) {
+        return t('VaultBalanceChecking', {}, 'The vault balance is still being checked.')
+      }
+      return t(
+        'MecenasSingleDepositClosed',
+        {},
+        'This Mecenas vault accepts one deposit. Create a new vault to start another pledge schedule.'
+      )
+    }
     if (reclaimDeadlinePassed.value) {
       return t(
         'VaultExpiredDepositsClosed',
@@ -431,10 +503,15 @@ async function loadWalletPkh () {
 }
 
 async function refreshNetworkTime () {
-  if (!isTransfer.value || checkingNetworkTime) return
+  if ((!isTransfer.value && !isMecenasV2.value) || checkingNetworkTime) return
   checkingNetworkTime = true
   try {
-    networkMedianTime.value = await fetchVaultNetworkTime(isChipnet.value)
+    if (isTransfer.value) {
+      networkMedianTime.value = await fetchVaultNetworkTime(isChipnet.value)
+    }
+    if (isMecenasV2.value) {
+      networkHeight.value = await fetchVaultTipHeight(isChipnet.value)
+    }
   } catch {
   } finally {
     checkingNetworkTime = false
@@ -450,11 +527,11 @@ function stopNetworkTimePoll () {
 
 function startNetworkTimePoll () {
   stopNetworkTimePoll()
-  if (!isTransfer.value) return
-  if (reclaimDeadlinePassed.value && !reclaimNetworkPending.value) return
+  if (!isTransfer.value && !isMecenasV2.value) return
+  if (isTransfer.value && reclaimDeadlinePassed.value && !reclaimNetworkPending.value) return
   networkTimePoll = setInterval(() => {
     now.value = Date.now()
-    if (reclaimDeadlinePassed.value && !reclaimNetworkPending.value) {
+    if (isTransfer.value && reclaimDeadlinePassed.value && !reclaimNetworkPending.value) {
       stopNetworkTimePoll()
       if (!vault.value?.is_archived) startBalancePoll()
       return
@@ -536,6 +613,20 @@ function actionParams () {
 
 function vaultErrorMessage (err) {
   const message = formatVaultError(err)
+  if (/multiple deposits/i.test(message)) {
+    return t(
+      'MecenasMultipleDepositsRecipient',
+      {},
+      'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.'
+    )
+  }
+  if (/next pledge is not available/i.test(message)) {
+    return t(
+      'MecenasPledgeNotReady',
+      {},
+      'The next pledge is not available yet. Wait for the vault to reach the required age.'
+    )
+  }
   if (/not yet final|nLockTime not satisfied|bad-txns-nonfinal/i.test(message)) {
     return networkTimeKnown.value && reclaimDeadlinePassed.value
       ? t(
@@ -552,18 +643,17 @@ function vaultErrorMessage (err) {
   return message
 }
 
-async function confirmAction (message) {
-  try {
-    await $q.dialog({
+function confirmAction (message) {
+  return new Promise((resolve) => {
+    $q.dialog({
       title: t('Confirm', {}, 'Confirm'),
       message,
       cancel: true,
       persistent: true,
     })
-    return true
-  } catch {
-    return false
-  }
+      .onOk(() => resolve(true))
+      .onCancel(() => resolve(false))
+  })
 }
 
 async function run (kind, action) {
@@ -628,6 +718,9 @@ async function deposit () {
       ...actionParams(),
       sats: Math.round(amount * 1e8),
     })
+    if (isMecenas.value && tx?.txid) {
+      recordVaultDeposit(wallet.value, vault.value.address, tx.txid).catch(() => {})
+    }
     depositOpen.value = false
     $q.notify({
       type: 'positive',

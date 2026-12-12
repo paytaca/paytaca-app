@@ -4,6 +4,7 @@ import { sha256 } from '@bitauth/libauth'
 import TransferWithTimeoutArtifact from 'src/cashscripts/vaults/TransferWithTimeout.json'
 import HodlVaultArtifact from 'src/cashscripts/vaults/HodlVault.json'
 import MecenasArtifact from 'src/cashscripts/vaults/Mecenas.json'
+import MecenasV2Artifact from 'src/cashscripts/vaults/MecenasV2.json'
 import {
   VAULT_CONTRACT_TYPE,
   buildContractArgs,
@@ -14,6 +15,7 @@ const ARTIFACTS = {
   'transfer-with-timeout@1': TransferWithTimeoutArtifact,
   'hodl-vault@1': HodlVaultArtifact,
   'mecenas@1': MecenasArtifact,
+  'mecenas@2': MecenasV2Artifact,
 }
 
 const providers = {}

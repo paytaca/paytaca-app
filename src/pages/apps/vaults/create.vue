@@ -149,7 +149,8 @@
                     type="number"
                     step="any"
                     :label="$t(field.labelKey, {}, field.labelKey)"
-                    :suffix="field.key === 'priceUsd' ? 'USD' : field.key === 'pledgeBch' ? 'BCH' : ''"
+                    :suffix="field.key === 'priceUsd' ? 'USD' : field.key === 'pledgeBch' ? 'BCH' : field.key === 'periodDays' ? $t('Days', {}, 'days') : ''"
+                    :hint="field.key === 'periodDays' ? $t('PledgeIntervalHint', {}, 'Approximate; enforced in blocks (~144 per day).') : ''"
                     outlined
                     :rules="[value => value !== '' && value !== null || $t('Required', {}, 'Required')]"
                   />
@@ -177,7 +178,7 @@
                   </div>
                 </template>
 
-                <q-banner v-if="error" class="bg-red-1 text-red-9" rounded>{{ error }}</q-banner>
+                <q-banner v-if="error" class="vault-banner vault-banner--error" rounded>{{ error }}</q-banner>
 
                 <div class="vault-actions justify-end">
                   <q-btn flat :label="$t('Cancel', {}, 'Cancel')" :to="{ name: 'app-vaults' }" />
@@ -210,10 +211,10 @@
               <div class="vault-param-label">{{ $t(item.labelKey, {}, item.labelKey) }}</div>
               <div class="vault-param-value">{{ item.value }}</div>
             </div>
-            <q-banner class="bg-orange-1 text-orange-9 q-mt-md vault-text" rounded>
+            <q-banner class="vault-banner vault-banner--warning q-mt-md vault-text" rounded>
               {{ $t('VaultReviewWarning', {}, 'Verify the address and parameters. Funds are controlled by the contract code, not by Paytaca.') }}
             </q-banner>
-            <q-banner v-if="error" class="bg-red-1 text-red-9 q-mt-sm vault-text" rounded>{{ error }}</q-banner>
+            <q-banner v-if="error" class="vault-banner vault-banner--error q-mt-sm vault-text" rounded>{{ error }}</q-banner>
           </q-card-section>
           <q-card-actions class="vault-card-actions">
             <q-btn flat :label="$t('Back', {}, 'Back')" :disable="saving" @click="reviewOpen = false" />
@@ -260,10 +261,12 @@ const localTimeZone = (() => {
   }
 })()
 
-const templateOptions = VAULT_TEMPLATES.map((template) => ({
-  value: `${template.id}@${template.version}`,
-  label: `${t(template.nameKey, {}, template.nameFallback)} · v${template.version}`,
-}))
+const templateOptions = VAULT_TEMPLATES
+  .filter((template) => template.version === getLatestVaultTemplateVersion(template.id))
+  .map((template) => ({
+    value: `${template.id}@${template.version}`,
+    label: `${t(template.nameKey, {}, template.nameFallback)} · v${template.version}`,
+  }))
 
 const templateKey = ref(
   VAULT_TEMPLATES.length
@@ -313,7 +316,7 @@ function defaultValues (current) {
         .toISOString()
         .slice(0, 16)
     } else {
-      values[field.key] = ''
+      values[field.key] = field.default ?? ''
     }
   }
 }

@@ -13,7 +13,10 @@ import {
   getVaultTemplate,
   getVaultTemplateVersions,
   isVaultDepositClosed,
+  mecenasEligibleUtxos,
   mecenasOutputs,
+  mecenasPledgeWaitBlocks,
+  mecenasUtxoMatures,
   pubkeyToPkh,
   pkhToAddress,
   shouldArchiveExpiredVault,
@@ -47,6 +50,7 @@ const MECENAS_PARAMS = {
   funder: '44'.repeat(20),
   pledge: 100000,
 }
+const MECENAS_V2_PARAMS = { ...MECENAS_PARAMS, period: 4320 }
 
 describe('vault contract version registry', () => {
   it('resolves the registered version and refuses an unknown one', () => {
@@ -55,6 +59,13 @@ describe('vault contract version registry', () => {
     assert.equal(getVaultTemplate('transfer-with-timeout', '1').id, 'transfer-with-timeout')
     assert.equal(getVaultTemplate('transfer-with-timeout', '2'), undefined)
     assert.equal(getVaultTemplate('unknown-template', '1'), undefined)
+  })
+
+  it('keeps older Mecenas instances on v1 while new ones use v2', () => {
+    assert.deepEqual(getVaultTemplateVersions('mecenas'), ['2', '1'])
+    assert.equal(getLatestVaultTemplateVersion('mecenas'), '2')
+    assert.equal(getVaultTemplate('mecenas', '1').descriptionKey, 'MecenasDescription')
+    assert.equal(getVaultTemplate('mecenas', '2').descriptionKey, 'MecenasV2Description')
   })
 
   it('builds constructor arguments only for a registered id and version', () => {
@@ -68,6 +79,33 @@ describe('vault contract version registry', () => {
     assert.throws(
       () => buildContractArgs('transfer-with-timeout', '2', params),
       /Unsupported vault template: transfer-with-timeout@2/
+    )
+
+    const mecenasArgs = buildContractArgs('mecenas', '2', MECENAS_V2_PARAMS)
+    assert.deepEqual(
+      mecenasArgs.map((arg) => (typeof arg === 'bigint' ? arg : Buffer.from(arg).toString('hex'))),
+      [MECENAS_V2_PARAMS.recipient, MECENAS_V2_PARAMS.funder, 100000n, 4320n]
+    )
+  })
+
+  it('converts the pledge interval from days to blocks', () => {
+    const params = buildTemplateParams(
+      'mecenas',
+      '2',
+      { recipient: RECIPIENT_ADDRESS, pledgeBch: '0.001', periodDays: 30 },
+      { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+    )
+    assert.equal(params.period, 4320)
+    assert.match(describeVaultParams({ template_id: 'mecenas', template_version: '2', params })[3].value, /4320 blocks/)
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'mecenas',
+          '2',
+          { recipient: RECIPIENT_ADDRESS, pledgeBch: '0.001', periodDays: 456 },
+          { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+        ),
+      /between 1 and 455 days/
     )
   })
 
@@ -191,6 +229,10 @@ describe('vault contract addresses', () => {
       deriveVaultAddress('mecenas', '1', MECENAS_PARAMS, true),
       'bchtest:pvclp6hx83tf27r2ufd7ps30uammrp4zvlmv65x40mweqm6nlkm8x03jhgjwy'
     )
+    assert.equal(
+      deriveVaultAddress('mecenas', '2', MECENAS_V2_PARAMS, true),
+      'bchtest:pva9vxrtvwcz65y3qpv5yx2g44xnqhvts5ehp58j8tnnd05929t5w0deg66g7'
+    )
   })
 
   it('refuses a stored address that does not match the rebuilt contract', () => {
@@ -212,6 +254,10 @@ describe('vault contract addresses', () => {
     const hash = getVaultArtifactHash('transfer-with-timeout', '1')
     assert.match(hash, /^[0-9a-f]{64}$/)
     assert.notEqual(hash, getVaultArtifactHash('mecenas', '1'))
+    assert.notEqual(
+      getVaultArtifactHash('mecenas', '1'),
+      getVaultArtifactHash('mecenas', '2')
+    )
   })
 })
 
@@ -248,6 +294,36 @@ describe('mecenas payout math', () => {
   })
 })
 
+describe('mecenas v2 pledge maturity', () => {
+  const utxo = { value: '1000000', block: 100 }
+
+  it('matures only after the configured number of blocks', () => {
+    assert.equal(mecenasUtxoMatures(utxo, 4418, 4320), false)
+    assert.equal(mecenasUtxoMatures(utxo, 4419, 4320), true)
+    assert.equal(mecenasUtxoMatures(utxo, 4419, 0), true)
+    assert.equal(mecenasUtxoMatures({ ...utxo, block: null }, 5000, 4320), false)
+  })
+
+  it('reports the wait for the next pledge and ignores underfunded UTXOs', () => {
+    assert.equal(mecenasPledgeWaitBlocks([utxo], 4100, 4320, 100000), 319)
+    assert.equal(mecenasPledgeWaitBlocks([utxo], 4419, 4320, 100000), 0)
+    assert.equal(
+      mecenasPledgeWaitBlocks([{ value: '100000', block: 100 }], 4419, 4320, 100000),
+      4320
+    )
+    assert.equal(mecenasPledgeWaitBlocks([utxo], null, 4320, 100000), 4320)
+  })
+
+  it('counts only UTXOs that can fund a pledge as deposits', () => {
+    const deposits = [
+      { value: '1000000', block: 100 },
+      { value: '100000', block: 100 },
+      { value: '102001', block: 100 },
+    ]
+    assert.deepEqual(mecenasEligibleUtxos(deposits, 100000), [deposits[0], deposits[2]])
+  })
+})
+
 describe('vault deposit lifecycle', () => {
   const vault = { template_id: 'transfer-with-timeout', params: { timeout: 1000 } }
 
@@ -269,6 +345,15 @@ describe('vault deposit lifecycle', () => {
 
   it('does not close templates without a timeout', () => {
     assert.equal(isVaultDepositClosed({ template_id: 'mecenas', params: {} }, 9999, 9999), false)
+  })
+
+  it('closes the only Mecenas deposit once it is recorded or indexed', () => {
+    const mecenas = { template_id: 'mecenas', params: {} }
+    assert.equal(isVaultDepositClosed({ ...mecenas, has_deposit: true }, null, 0), true)
+    assert.equal(
+      isVaultDepositClosed({ ...mecenas, deposit_txid: 'ab'.repeat(32) }, null, 0),
+      true
+    )
   })
 })
 

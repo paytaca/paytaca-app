@@ -58,6 +58,21 @@ export const VAULT_TEMPLATES = [
       { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
     ],
   },
+  {
+    id: 'mecenas',
+    version: '2',
+    nameKey: 'Mecenas',
+    descriptionKey: 'MecenasV2Description',
+    nameFallback: 'Mecenas',
+    descriptionFallback: 'You promise recurring BCH support to a recipient. Each vault deposit can be pledged once per interval, by either you or the recipient. The rest stays in the vault, and you can reclaim it at any time.',
+    icon: 'mdi-hand-heart',
+    color: 'teal',
+    fields: [
+      { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
+      { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
+      { key: 'periodDays', kind: 'number', required: true, labelKey: 'PledgeIntervalDays', default: 30 },
+    ],
+  },
 ]
 
 export function getVaultTemplateVersions(templateId) {
@@ -120,12 +135,55 @@ export function buildContractArgs(templateId, templateVersion, params) {
       ]
     case 'mecenas@1':
       return [hexToBin(params.recipient), hexToBin(params.funder), BigInt(params.pledge)]
+    case 'mecenas@2':
+      return [
+        hexToBin(params.recipient),
+        hexToBin(params.funder),
+        BigInt(params.pledge),
+        BigInt(params.period),
+      ]
     default:
       throw new Error(`Unsupported vault template: ${key}`)
   }
 }
 
 export const MECENAS_MINER_FEE = 1000n
+const MECENAS_FEE_HEADROOM = 1000n
+export const MECENAS_BLOCKS_PER_DAY = 144
+
+export function mecenasUtxoMatures(utxo, tipHeight, period) {
+  const blocks = Number(period)
+  if (!Number.isFinite(blocks) || blocks <= 0) return true
+  if (utxo?.block === null || utxo?.block === undefined) return false
+  if (tipHeight === null || tipHeight === undefined) return false
+  const height = Number(tipHeight)
+  const block = Number(utxo.block)
+  if (!Number.isInteger(height) || !Number.isInteger(block)) return false
+  return height - block + 1 >= blocks
+}
+
+export function mecenasEligibleUtxos(utxos, pledge) {
+  const pledgeValue = BigInt(pledge)
+  return (utxos || []).filter(
+    (utxo) => BigInt(utxo.value || 0) > pledgeValue + MECENAS_MINER_FEE + MECENAS_FEE_HEADROOM
+  )
+}
+
+export function mecenasPledgeWaitBlocks(utxos, tipHeight, period, pledge) {
+  const blocks = Number(period)
+  if (!Number.isFinite(blocks) || blocks <= 0) return 0
+  const eligible = mecenasEligibleUtxos(utxos, pledge)
+  if (!eligible.length) return blocks
+  if (tipHeight === null || tipHeight === undefined) return blocks
+  if (!Number.isInteger(Number(tipHeight))) return blocks
+  const waits = eligible.map((utxo) => {
+    if (utxo?.block === null || utxo?.block === undefined) return blocks
+    const block = Number(utxo.block)
+    if (!Number.isInteger(block)) return blocks
+    return Math.max(0, blocks - (Number(tipHeight) - block + 1))
+  })
+  return Math.min(...waits)
+}
 
 export function mecenasOutputs(value, pledge) {
   const currentValue = BigInt(value)
@@ -185,6 +243,22 @@ export function buildTemplateParams(templateId, templateVersion, values, { pubke
         pledge: pledgeSats,
       }
     }
+    case 'mecenas@2': {
+      const pledge = Number(values.pledgeBch)
+      if (!Number.isFinite(pledge) || pledge <= 0) throw new Error('Enter a pledge amount')
+      const pledgeSats = Math.round(pledge * 1e8)
+      if (pledgeSats <= 0) throw new Error('Pledge amount is too small')
+      const days = Number(values.periodDays)
+      if (!Number.isFinite(days) || days < 1) throw new Error('Enter a pledge interval')
+      const period = Math.round(days * MECENAS_BLOCKS_PER_DAY)
+      if (period < 1 || period > 65535) throw new Error('Pledge interval must be between 1 and 455 days')
+      return {
+        recipient: addressToPkh(values.recipient, isChipnet),
+        funder: pkh,
+        pledge: pledgeSats,
+        period,
+      }
+    }
     default:
       throw new Error(`Unsupported vault template: ${key}`)
   }
@@ -197,6 +271,9 @@ function formatTimestamp(seconds) {
 export function isVaultDepositClosed(vault, networkMedianTime = null, now = Date.now()) {
   if (!vault) return true
   if (vault.is_archived) return true
+  if (vault.template_id === 'mecenas') {
+    return Boolean(vault.has_deposit || vault.deposit_txid)
+  }
   if (vault.template_id !== 'transfer-with-timeout') return false
 
   const timeout = Number(vault.params?.timeout || 0)
@@ -257,6 +334,16 @@ export function describeVaultParams(vault, isChipnet) {
         { labelKey: 'Recipient', value: pkh(params.recipient) },
         { labelKey: 'PledgePerSpend', value: `${(Number(params.pledge) / 1e8).toFixed(8)} BCH` },
       ]
+    case 'mecenas@2': {
+      const period = Number(params.period)
+      const days = Math.round((period / MECENAS_BLOCKS_PER_DAY) * 10) / 10
+      return [
+        { labelKey: 'Funder', value: pkh(params.funder) },
+        { labelKey: 'Recipient', value: pkh(params.recipient) },
+        { labelKey: 'PledgePerSpend', value: `${(Number(params.pledge) / 1e8).toFixed(8)} BCH` },
+        { labelKey: 'PledgeInterval', value: `${period} blocks (about ${days} days)` },
+      ]
+    }
     default:
       return []
   }

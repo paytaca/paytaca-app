@@ -5,8 +5,9 @@ import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { buildVaultContract, getVaultProvider } from 'src/wallet/vaults/contract'
 import {
   isVaultDepositClosed,
-  MECENAS_MINER_FEE,
+  mecenasEligibleUtxos,
   mecenasOutputs,
+  mecenasUtxoMatures,
   pkhToAddress,
   pubkeyToPkh,
 } from 'src/wallet/vaults/templates'
@@ -49,6 +50,13 @@ export async function fetchVaultNetworkTime(isChipnet) {
   return value
 }
 
+export async function fetchVaultTipHeight(isChipnet) {
+  const provider = getVaultProvider(isChipnet)
+  const height = Number(await provider.getBlockHeight())
+  if (!Number.isInteger(height) || height < 0) throw new Error('Could not read network height')
+  return height
+}
+
 function toCashscriptUtxo(utxo) {
   return {
     txid: utxo.txid,
@@ -85,12 +93,35 @@ export function formatSats(value) {
   return `${whole}.${fraction}`
 }
 
-async function resolveSigningKey(wallet, expectedPkh, lastAddressIndex = 0) {
-  const paths = new Set(['0/0'])
+async function fetchVaultKeyPath(pkh, isChipnet) {
+  try {
+    const address = pkhToAddress(pkh, isChipnet)
+    const { data } = await axios.get(
+      `${getWatchtowerApiUrl(isChipnet)}/address-info/bch/${encodeURIComponent(address)}/`,
+      { timeout: 10000 }
+    )
+    const path = String(data?.address_path || '')
+    return /^[01]\/\d+$/.test(path) ? path : null
+  } catch {
+    return null
+  }
+}
+
+async function resolveSigningKey(wallet, expectedPkh, lastAddressIndex = 0, isChipnet = false) {
+  const paths = new Set()
+  const storedPath = await fetchVaultKeyPath(expectedPkh, isChipnet)
+  if (storedPath) paths.add(storedPath)
+  paths.add('0/0')
   const last = Math.max(0, Number(lastAddressIndex) || 0)
   for (let index = 0; index <= last; index++) paths.add(`0/${index}`)
   for (const path of paths) {
-    const wif = await wallet.getPrivateKey(path)
+    let wif
+    try {
+      wif = await wallet.getPrivateKey(path)
+    } catch {
+      continue
+    }
+    if (!wif) continue
     const template = new SignatureTemplate(wif)
     if (pkhOfTemplate(template) === expectedPkh) {
       return { template, publicKey: binToHex(template.getPublicKey()) }
@@ -155,7 +186,7 @@ export async function reclaimTransferVault({ wallet, vault, lastAddressIndex, re
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
   const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
-  const key = await resolveSigningKey(wallet, vault.params.sender, lastAddressIndex)
+  const key = await resolveSigningKey(wallet, vault.params.sender, lastAddressIndex, isChipnet)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(builder, utxos, contract.unlock.timeout(key.template, hexToBin(key.publicKey)))
   builder.setLocktime(Number(vault.params.timeout))
@@ -169,7 +200,7 @@ export async function releaseTransferVault({ wallet, vault, lastAddressIndex, re
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
   const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
-  const key = await resolveSigningKey(wallet, vault.params.recipient, lastAddressIndex)
+  const key = await resolveSigningKey(wallet, vault.params.recipient, lastAddressIndex, isChipnet)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(builder, utxos, contract.unlock.transfer(key.template, hexToBin(key.publicKey)))
   addSweepOutput(builder, sumUtxos(utxos), destination)
@@ -182,27 +213,44 @@ export async function reclaimMecenasVault({ wallet, vault, lastAddressIndex, rec
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
   const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
-  const key = await resolveSigningKey(wallet, vault.params.funder, lastAddressIndex)
-  const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
-  addInputs(builder, utxos, contract.unlock.reclaim(hexToBin(key.publicKey), key.template))
-  addSweepOutput(builder, sumUtxos(utxos), destination)
-  return builder.send()
+  const key = await resolveSigningKey(wallet, vault.params.funder, lastAddressIndex, isChipnet)
+  const receipts = []
+  for (const utxo of utxos) {
+    const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
+    addInputs(builder, [utxo], contract.unlock.reclaim(hexToBin(key.publicKey), key.template))
+    addSweepOutput(builder, BigInt(utxo.value), destination)
+    receipts.push(await builder.send())
+  }
+  return receipts[receipts.length - 1]
 }
 
 export async function pledgeMecenasVault({ vault, isChipnet }) {
   const contract = buildVaultContract(vault, isChipnet)
   const pledge = BigInt(vault.params.pledge)
+  const period = Number(vault.params.period || 0)
   const utxos = await fetchVaultUtxos(contract.address, isChipnet)
-  const spendable = utxos
-    .filter((utxo) => BigInt(utxo.value) > pledge + MECENAS_MINER_FEE + 1000n)
-    .sort((a, b) => Number(b.value) - Number(a.value))[0]
-  if (!spendable) throw new Error('Deposit more BCH to the vault before pledging')
+  const funded = mecenasEligibleUtxos(utxos, pledge)
+    .sort((a, b) => Number(b.value) - Number(a.value))
+  if (!funded.length) throw new Error('Deposit BCH to the vault before pledging')
+  if (funded.length > 1) {
+    throw new Error('This vault has multiple deposits. Reclaim the extra deposits before pledging.')
+  }
+
+  const tipHeight = period ? await fetchVaultTipHeight(isChipnet) : null
+  const spendable = funded.find((utxo) => mecenasUtxoMatures(utxo, tipHeight, period))
+  if (!spendable) {
+    throw new Error('The next pledge is not available yet. Wait for the vault UTXO to reach the required age.')
+  }
 
   const value = BigInt(spendable.value)
   const recipientAddress = pkhToAddress(vault.params.recipient, isChipnet)
   const outputs = mecenasOutputs(value, pledge)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
-  builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive())
+  if (period) {
+    builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive(), { sequence: period })
+  } else {
+    builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive())
+  }
   builder.addOutput({ to: recipientAddress, amount: outputs.recipient })
   if (outputs.vault > 0n) {
     builder.addOutput({ to: contract.address, amount: outputs.vault })
@@ -227,7 +275,8 @@ export async function spendHodlVault({ wallet, vault, lastAddressIndex, receiveA
   const key = await resolveSigningKey(
     wallet,
     pubkeyToPkh(vault.params.owner_pk),
-    lastAddressIndex
+    lastAddressIndex,
+    isChipnet
   )
   const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
