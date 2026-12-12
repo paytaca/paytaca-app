@@ -26,14 +26,17 @@
         <!-- Sale Round Selection -->
         <div class="q-mb-md">
           <!-- Swap Button -->
-          <div class="swap-button-section row flex-center q-mb-md">
-            <q-btn 
+          <div class="swap-button-section q-mb-md">
+            <q-btn
               @click="goToCauldronSwap"
-              class="swap-btn"
-              color="primary"
+              class="full-width dex-button"
+              :class="`theme-${theme}`"
+              unelevated
               no-caps
+              size="lg"
+              icon-right="arrow_forward"
             >
-              <q-icon name="swap_horiz" size="18px" class="q-mr-sm" />
+              <q-icon name="swap_horiz" size="20px" class="q-mr-sm" />
               <span>{{ $t('BuyOnDex', {}, 'Buy on DEX') }}</span>
             </q-btn>
           </div>
@@ -58,6 +61,7 @@
                 :class="[
                   'round-option-card q-pa-md cursor-pointer',
                   selectedRound === round.id ? 'selected' : '',
+                  directPurchaseDisabled ? 'round-disabled' : '',
                   getDarkModeClass(darkMode)
                 ]"
                 @click="selectRound(round.id)"
@@ -67,6 +71,7 @@
                     :model-value="selectedRound" 
                     :val="round.id"
                     :color="getThemeColor()"
+                    :disable="directPurchaseDisabled"
                     @click="selectRound(round.id)"
                   />
                   <div class="col q-ml-sm">
@@ -80,6 +85,7 @@
   
         <!-- Price & Vesting Info - Prominent Display -->
         <div 
+          v-if="selectedRound"
           :key="roundChangeKey"
           class="price-vesting-card q-pa-lg q-mb-lg"
           :class="[getDarkModeClass(darkMode), { 'glow-animation': isGlowing }]"
@@ -129,13 +135,14 @@
         </div>
   
         <!-- Amount Input -->
-        <div class="col q-mb-md">
+        <div v-if="selectedRound" class="col q-mb-md">
           <custom-input
             v-model="amountTkn"
             :inputSymbol="'LIFT'"
             :inputRules="inputValidationRules"
             :asset="null"
             :decimalObj="{ min: 0, max: 2 }"
+            :disable="directPurchaseDisabled"
             @on-amount-click="onKeyAction"
             @on-backspace-click="onKeyAction"
             @on-delete-click="onKeyAction"
@@ -143,7 +150,7 @@
         </div>
   
         <!-- Conversion Display -->
-        <div class="conversion-display q-mb-md q-pa-md" :class="getDarkModeClass(darkMode)">
+        <div v-if="selectedRound" class="conversion-display q-mb-md q-pa-md" :class="getDarkModeClass(darkMode)">
           <div class="row justify-between q-mb-xs">
             <span class="text-caption" :class="darkMode ? 'text-grey-5' : 'text-grey-8'">{{ $t('TotalCost') }}:</span>
             <span class="text-body2 text-weight-medium">{{ formatWithLocale(amountUsd) }} USD</span>
@@ -155,7 +162,7 @@
         </div>
   
         <!-- Wallet Balance Info -->
-        <div class="balance-info q-mb-md">
+        <div v-if="selectedRound" class="balance-info q-mb-md">
           <div class="row justify-between items-center">
             <span class="text-caption" :class="darkMode ? 'text-grey-5' : 'text-grey-8'">{{ $t('YourBCHBalance') }}:</span>
             <span class="text-body2">{{ walletBalance.toFixed(8) }} BCH</span>
@@ -163,7 +170,7 @@
         </div>
 
         <!-- Lockup Info -->
-        <div class="lockup-info q-mb-md q-pa-md" :class="getDarkModeClass(darkMode)">
+        <div v-if="selectedRound" class="lockup-info q-mb-md q-pa-md" :class="getDarkModeClass(darkMode)">
           <div class="row items-center q-gutter-sm">
             <q-icon 
               name="info" 
@@ -179,6 +186,7 @@
   
         <!-- Purchase Button -->
         <q-btn
+          v-if="selectedRound"
           :label="$t('ProceedToPurchase')"
           text-color="white"
           unelevated
@@ -186,7 +194,7 @@
           class="full-width purchase-button"
           :class="`theme-${theme}`"
           :loading="isProcessing"
-          :disable="!canPurchase || isProcessing"
+          :disable="directPurchaseDisabled || !canPurchase || isProcessing"
           @click="proceedToPurchase"
         />
       </div>
@@ -227,7 +235,7 @@ export default {
     return {
       innerVal: this.modelValue,
       contractAddress: this.liftSwapContractAddress || '',
-      selectedRound: 'seed',
+      selectedRound: null,
       amountTkn: 0,
       amountUsd: 0,
       amountBch: 0,
@@ -236,6 +244,7 @@ export default {
       isProcessing: false,
       isGlowing: false,
       roundChangeKey: 0,
+      directPurchaseDisabled: true,
       wallet: null,
       displayedPrice: 0.05, // Animated price display
       displayedMinPurchase: 1000, // Animated minimum purchase display
@@ -437,6 +446,7 @@ export default {
       this.minPurchaseAnimationFrame = requestAnimationFrame(animate)
     },
     selectRound(roundId) {
+      if (this.directPurchaseDisabled) return
       if (this.selectedRound !== roundId) {
         const newRound = this.saleRounds.find(r => r.id === roundId)
         const targetPrice = newRound.price
@@ -486,6 +496,7 @@ export default {
       this.innerVal = false
     },
     async proceedToPurchase() {
+      if (this.directPurchaseDisabled) return
       if (this.isProcessing) return
       if (!this.canPurchase) return
 
@@ -595,9 +606,14 @@ export default {
       background-color: rgba(255, 255, 255, 0.05);
     }
     
-    &:hover {
+    &:hover:not(.round-disabled) {
       border-color: rgba(66, 165, 245, 0.3);
       transform: translateY(-1px);
+    }
+
+    &.round-disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     
     &.selected {
@@ -714,6 +730,41 @@ export default {
     }
   }
   
+  .dex-button {
+    height: 56px;
+    border-radius: 28px;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.5px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+    &.theme-glassmorphic-blue {
+      background: linear-gradient(135deg, #42a5f5 0%, #1976d2 100%);
+    }
+
+    &.theme-glassmorphic-gold {
+      background: linear-gradient(135deg, #ffa726 0%, #f57c00 100%);
+    }
+
+    &.theme-glassmorphic-green {
+      background: linear-gradient(135deg, #66bb6a 0%, #388e3c 100%);
+    }
+
+    &.theme-glassmorphic-red {
+      background: linear-gradient(135deg, #ef5350 0%, #c62828 100%);
+    }
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+
+    &:active {
+      transform: translateY(0);
+    }
+  }
+
   .purchase-button {
     height: 48px;
     border-radius: 24px;
