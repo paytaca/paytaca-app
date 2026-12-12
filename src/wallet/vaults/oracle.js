@@ -43,3 +43,11 @@ export async function fetchOracleMessage(expectedPublicKey = VAULT_ORACLE_PUBKEY
   )
   return parseOracleResponse(response.data, expectedPublicKey)
 }
+
+export function priceTargetFromPercentIncrease(currentPrice, percent) {
+  const price = Number(currentPrice)
+  const increase = Number(percent)
+  if (!Number.isFinite(price) || price <= 0) throw new Error('The current oracle price is invalid')
+  if (!Number.isFinite(increase) || increase < 0) throw new Error('The price increase is invalid')
+  return Math.round((price * (100 + increase)) / 100)
+}

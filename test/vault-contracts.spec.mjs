@@ -23,7 +23,7 @@ import {
   deriveVaultAddress,
   getVaultArtifactHash,
 } from '../src/wallet/vaults/contract.js'
-import { parseOracleResponse } from '../src/wallet/vaults/oracle.js'
+import { parseOracleResponse, priceTargetFromPercentIncrease } from '../src/wallet/vaults/oracle.js'
 import { resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
 
 const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
@@ -135,6 +135,7 @@ describe('vault contract version registry', () => {
     assert.equal(params.owner_pk, OWNER_PUBKEY)
     assert.equal(params.oracle_pk, VAULT_ORACLE_PUBKEY)
     assert.equal(params.price_target, 123456)
+    assert.equal(getVaultTemplate('hodl-vault', '1').oracle.publicKey, VAULT_ORACLE_PUBKEY)
     assert.throws(
       () =>
         buildTemplateParams(
@@ -145,6 +146,34 @@ describe('vault contract version registry', () => {
         ),
       /Unsupported vault template: hodl-vault@2/
     )
+  })
+
+  it('describes the HODL oracle by provider and feed', () => {
+    const labels = describeVaultParams(
+      {
+        template_id: 'hodl-vault',
+        template_version: '1',
+        params: HODL_PARAMS,
+      },
+      false
+    )
+    assert.deepEqual(
+      labels.map((item) => item.labelKey),
+      ['OwnerAddress', 'PriceOracle', 'OraclePublicKey', 'PriceTargetUSD', 'OracleMessageAfter']
+    )
+    assert.equal(labels.find((item) => item.labelKey === 'PriceOracle').value, 'General Protocols (BCH/USD)')
+  })
+
+  it('does not mislabel a HODL vault with an unknown oracle key', () => {
+    const labels = describeVaultParams(
+      {
+        template_id: 'hodl-vault',
+        template_version: '1',
+        params: { ...HODL_PARAMS, oracle_pk: '02' + '33'.repeat(32) },
+      },
+      false
+    )
+    assert.equal(labels.find((item) => item.labelKey === 'PriceOracle').value, 'Unrecognized oracle (Unknown feed)')
   })
 })
 
@@ -311,6 +340,15 @@ describe('oracle message verification', () => {
   const privateKey = new Uint8Array(32).fill(7)
   const publicKey = binToHex(secp256k1.derivePublicKeyCompressed(privateKey))
   const wif = encodePrivateKeyWif(privateKey, 'mainnet')
+
+  it('computes a target from the current price and a percentage increase', () => {
+    assert.equal(priceTargetFromPercentIncrease(18629, 0), 18629)
+    assert.equal(priceTargetFromPercentIncrease(18629, 5), 19560)
+    assert.equal(priceTargetFromPercentIncrease(18629, 10), 20492)
+    assert.equal(priceTargetFromPercentIncrease(18629, 20), 22355)
+    assert.throws(() => priceTargetFromPercentIncrease(0, 5), /current oracle price/)
+    assert.throws(() => priceTargetFromPercentIncrease(18629, -1), /increase is invalid/)
+  })
 
   it('accepts a signed price message and exposes timestamp and price', async () => {
     const message = await OracleData.createPriceMessage(1780000000, 12, 3, 18629)

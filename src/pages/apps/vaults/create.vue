@@ -36,6 +36,35 @@
                   </div>
                 </div>
 
+                <div v-if="template?.oracle" class="vault-oracle q-mt-sm">
+                  <div class="row items-center q-gutter-x-xs">
+                    <q-icon name="verified_user" size="18px" />
+                    <span class="text-subtitle2 text-bold">
+                      {{ $t('PriceOracle', {}, 'Price oracle') }}: {{ template.oracle.name }}
+                    </span>
+                  </div>
+                  <div class="vault-text q-mt-sm">
+                    {{ $t('VaultOracleDisclosure', {
+                      oracle: template.oracle.name,
+                      feed: template.oracle.feed
+                    }, 'This vault relies on the selected oracle to publish a signed price. Funds can only be withdrawn when that oracle reports your target price or higher. You are trusting the oracle to report accurately and remain available.') }}
+                  </div>
+                  <div class="vault-subtext q-mt-sm">
+                    {{ $t('OracleFeed', {}, 'Oracle feed') }}: {{ template.oracle.feed }}
+                  </div>
+                  <div class="vault-label q-mt-sm">{{ $t('OraclePublicKey', {}, 'Oracle public key') }}</div>
+                  <div class="vault-mono">{{ template.oracle.publicKey }}</div>
+                  <a
+                    v-if="template.oracle.url"
+                    :href="template.oracle.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="vault-link q-mt-sm inline-block"
+                  >
+                    {{ $t('LearnAboutOracle', {}, 'View oracle details') }}
+                  </a>
+                </div>
+
                 <q-input
                   v-model="name"
                   :label="$t('NameOptional', {}, 'Name (optional)')"
@@ -44,6 +73,67 @@
                 />
 
                 <template v-for="field in fields" :key="field.key">
+                  <div
+                    v-if="field.key === 'priceUsd' && template?.oracle"
+                    class="vault-price-market q-mb-md"
+                  >
+                    <div class="row items-center justify-between">
+                      <div class="vault-label">{{ $t('CurrentOraclePrice', {}, 'Current oracle price') }}</div>
+                      <q-btn
+                        flat
+                        dense
+                        round
+                        size="sm"
+                        icon="refresh"
+                        color="primary"
+                        :loading="oracleLoading"
+                        :aria-label="$t('RefreshOraclePrice', {}, 'Refresh oracle price')"
+                        @click="loadOraclePrice"
+                      />
+                    </div>
+                    <div v-if="oracleLoading" class="vault-subtext text-grey q-mt-xs">
+                      {{ $t('OraclePriceLoading', {}, 'Fetching the latest oracle price...') }}
+                    </div>
+                    <template v-else-if="oraclePrice">
+                      <div class="vault-oracle-price q-mt-xs">
+                        ${{ (oraclePrice.price / 100).toFixed(2) }}
+                        <span>USD / BCH</span>
+                      </div>
+                      <div class="vault-subtext text-grey q-mt-xs">
+                        {{ $t('OraclePriceMessageTime', { time: oraclePriceTime }, 'Oracle message: {time}') }}
+                      </div>
+                      <div class="vault-quick-targets q-mt-md">
+                        <div class="vault-label">
+                          {{ $t('SetTargetFromCurrentPrice', {}, 'Set target from current price') }}
+                        </div>
+                        <div class="row q-gutter-sm q-mt-sm">
+                          <q-btn
+                            v-for="percent in ORACLE_TARGET_PERCENTAGES"
+                            :key="percent"
+                            unelevated
+                            no-caps
+                            size="md"
+                            color="primary"
+                            class="vault-percent-btn"
+                            :label="`+${percent}%`"
+                            @click="applyPriceIncrease(percent)"
+                          />
+                        </div>
+                      </div>
+                    </template>
+                    <div v-else class="vault-subtext text-negative q-mt-xs">
+                      {{ oracleError || $t('OraclePriceUnavailable', {}, 'Current oracle price is unavailable.') }}
+                      <q-btn
+                        flat
+                        dense
+                        no-caps
+                        size="sm"
+                        color="primary"
+                        :label="$t('Retry', {}, 'Retry')"
+                        @click="loadOraclePrice"
+                      />
+                    </div>
+                  </div>
                   <q-input
                     v-if="field.kind === 'datetime-local'"
                     v-model="values[field.key]"
@@ -153,6 +243,7 @@ import {
   pubkeyToPkh,
 } from 'src/wallet/vaults/templates'
 import { deriveVaultAddress, getVaultArtifactHash } from 'src/wallet/vaults/contract'
+import { fetchOracleMessage, priceTargetFromPercentIncrease } from 'src/wallet/vaults/oracle'
 
 const store = useStore()
 const router = useRouter()
@@ -187,13 +278,31 @@ const error = ref('')
 const reviewOpen = ref(false)
 const review = ref(null)
 const recipientCheck = ref(null)
+const oraclePrice = ref(null)
+const oracleLoading = ref(false)
+const oracleError = ref('')
+const ORACLE_TARGET_PERCENTAGES = [5, 10, 15, 20]
 let recipientValidation = null
+let oracleRequest = 0
 
 const template = computed(() => {
   const [id, version] = String(templateKey.value).split('@')
   return getVaultTemplate(id, version)
 })
 const fields = computed(() => template.value?.fields || [])
+const oraclePriceTime = computed(() => {
+  if (!oraclePrice.value) return ''
+  const date = new Date(oraclePrice.value.timestamp * 1000)
+  if (Number.isNaN(date.getTime())) return ''
+  const formatted = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+  return localTimeZone ? `${formatted} (${localTimeZone})` : formatted
+})
 
 function defaultValues (current) {
   for (const key of Object.keys(values)) delete values[key]
@@ -209,9 +318,44 @@ function defaultValues (current) {
   }
 }
 
+async function loadOraclePrice () {
+  const expectedKey = template.value?.oracle?.publicKey
+  if (!expectedKey) return
+  const request = ++oracleRequest
+  oracleLoading.value = true
+  oracleError.value = ''
+  try {
+    const message = await fetchOracleMessage(expectedKey)
+    if (request !== oracleRequest) return
+    oraclePrice.value = message
+  } catch (err) {
+    if (request !== oracleRequest) return
+    oraclePrice.value = null
+    oracleError.value = formatVaultError(err)
+  } finally {
+    if (request === oracleRequest) oracleLoading.value = false
+  }
+}
+
+function applyPriceIncrease (percent) {
+  if (!oraclePrice.value) return
+  try {
+    error.value = ''
+    const targetCents = priceTargetFromPercentIncrease(oraclePrice.value.price, percent)
+    values.priceUsd = targetCents / 100
+  } catch (err) {
+    error.value = formatVaultError(err)
+  }
+}
+
 watch(template, (current) => {
   defaultValues(current)
   recipientCheck.value = null
+  oracleRequest += 1
+  oraclePrice.value = null
+  oracleError.value = ''
+  oracleLoading.value = false
+  if (current?.oracle) loadOraclePrice()
 }, { immediate: true })
 watch(() => values.recipient, () => {
   recipientCheck.value = null

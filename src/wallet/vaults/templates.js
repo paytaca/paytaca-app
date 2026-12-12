@@ -1,7 +1,18 @@
 import { CashAddressType, binToHex, decodeCashAddress, encodeCashAddress, hash160, hexToBin } from '@bitauth/libauth'
 
 export const VAULT_CONTRACT_TYPE = 'p2sh32'
-export const VAULT_ORACLE_PUBKEY = '02d09db08af1ff4e8453919cc866a4be427d7bfe18f2c05e5444c196fcf6fd2818'
+const GENERAL_PROTOCOLS_ORACLE_PUBKEY = '02d09db08af1ff4e8453919cc866a4be427d7bfe18f2c05e5444c196fcf6fd2818'
+export const VAULT_ORACLES = Object.freeze([
+  Object.freeze({
+    id: 'general-protocols',
+    name: 'General Protocols',
+    feed: 'BCH/USD',
+    url: `https://oracles.cash/oracles/${GENERAL_PROTOCOLS_ORACLE_PUBKEY}`,
+    publicKey: GENERAL_PROTOCOLS_ORACLE_PUBKEY,
+  }),
+])
+export const VAULT_ORACLE = VAULT_ORACLES[0]
+export const VAULT_ORACLE_PUBKEY = VAULT_ORACLE.publicKey
 
 export const VAULT_TEMPLATES = [
   {
@@ -28,6 +39,7 @@ export const VAULT_TEMPLATES = [
     descriptionFallback: 'You lock BCH in a contract. It can only be withdrawn after a trusted price oracle reports BCH at or above your target price.',
     icon: 'mdi-lock-clock',
     color: 'deep-purple',
+    oracle: VAULT_ORACLE,
     fields: [
       { key: 'priceUsd', kind: 'fiat', required: true, labelKey: 'PriceTargetUSD' },
     ],
@@ -204,6 +216,16 @@ export function shouldArchiveExpiredVault(
   return BigInt(balance) === 0n
 }
 
+export function getVaultOracle(publicKey) {
+  const normalized = String(publicKey || '').toLowerCase()
+  return VAULT_ORACLES.find((oracle) => oracle.publicKey === normalized) || {
+    name: 'Unrecognized oracle',
+    feed: 'Unknown feed',
+    publicKey: normalized,
+    url: null,
+  }
+}
+
 export function describeVaultParams(vault, isChipnet) {
   const params = vault.params || {}
   const pkh = (value) => pkhToAddress(value, isChipnet)
@@ -219,13 +241,16 @@ export function describeVaultParams(vault, isChipnet) {
           : []),
         { labelKey: 'ReclaimAfter', value: formatTimestamp(params.timeout) },
       ]
-    case 'hodl-vault@1':
+    case 'hodl-vault@1': {
+      const oracle = getVaultOracle(params.oracle_pk)
       return [
         { labelKey: 'OwnerAddress', value: pkh(pubkeyToPkh(params.owner_pk)) },
+        { labelKey: 'PriceOracle', value: `${oracle.name} (${oracle.feed})` },
         { labelKey: 'OraclePublicKey', value: params.oracle_pk },
         { labelKey: 'PriceTargetUSD', value: `$${(Number(params.price_target) / 100).toFixed(2)}` },
         { labelKey: 'OracleMessageAfter', value: formatTimestamp(params.min_timestamp) },
       ]
+    }
     case 'mecenas@1':
       return [
         { labelKey: 'Funder', value: pkh(params.funder) },

@@ -784,6 +784,38 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     background: rgba(59, 123, 246, 0.08);
   }
 
+  .vault-oracle,
+  .vault-price-market {
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(59, 123, 246, 0.22);
+    background: rgba(59, 123, 246, 0.04);
+  }
+
+  .vault-price-market {
+    background: rgba(59, 123, 246, 0.08);
+  }
+
+  .vault-oracle-price {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+
+    span {
+      margin-left: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0;
+      opacity: 0.6;
+    }
+  }
+
+  .vault-percent-btn {
+    min-width: 62px;
+    font-weight: 600;
+  }
+
   .vault-empty {
     display: flex;
     flex-direction: column;
