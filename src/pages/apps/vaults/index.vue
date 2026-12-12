@@ -154,12 +154,19 @@ async function loadVaults () {
   loading.value = true
   error.value = ''
   try {
-    vaults.value = await vaultRequest(wallet.value, 'get', '/vaults/', {
-      params: {
-        include_archived: includeArchived.value ? 1 : 0,
-        role: viewMode.value === 'received' ? 'recipient' : undefined,
-      },
-    })
+    const baseParams = { include_archived: includeArchived.value ? 1 : 0 }
+    if (viewMode.value === 'received') {
+      const owned = await vaultRequest(wallet.value, 'get', '/vaults/', { params: baseParams })
+      const ownedAddresses = new Set(owned.map((vault) => String(vault.address || '').toLowerCase()))
+      const received = await vaultRequest(wallet.value, 'get', '/vaults/', {
+        params: { ...baseParams, role: 'recipient' },
+      })
+      vaults.value = received.filter(
+        (vault) => !ownedAddresses.has(String(vault.address || '').toLowerCase())
+      )
+    } else {
+      vaults.value = await vaultRequest(wallet.value, 'get', '/vaults/', { params: baseParams })
+    }
   } catch (err) {
     error.value = formatVaultError(err)
   } finally {
