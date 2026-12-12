@@ -1,0 +1,44 @@
+{
+  "contractName": "HodlVault",
+  "constructorInputs": [
+    { "name": "ownerPk", "type": "pubkey" },
+    { "name": "oraclePk", "type": "pubkey" },
+    { "name": "minTimestamp", "type": "int" },
+    { "name": "priceTarget", "type": "int" }
+  ],
+  "abi": [
+    {
+      "name": "spend",
+      "inputs": [
+        { "name": "ownerSig", "type": "sig" },
+        { "name": "oracleSig", "type": "datasig" },
+        { "name": "oracleMessage", "type": "bytes16" }
+      ]
+    }
+  ],
+  "bytecode": "OP_6 OP_ROLL OP_SIZE OP_16 OP_EQUALVERIFY OP_DUP OP_4 OP_SPLIT OP_8 OP_SPLIT OP_SWAP OP_SIZE OP_NIP OP_8 OP_NUMEQUALVERIFY OP_SWAP OP_BIN2NUM OP_5 OP_ROLL OP_GREATERTHANOREQUAL OP_VERIFY OP_BIN2NUM OP_4 OP_ROLL OP_GREATERTHANOREQUAL OP_VERIFY OP_4 OP_ROLL OP_SWAP OP_3 OP_ROLL OP_CHECKDATASIGVERIFY OP_CHECKSIG",
+  "source": "pragma cashscript ^0.13.0;\n\ncontract HodlVault(pubkey ownerPk, pubkey oraclePk, int minTimestamp, int priceTarget) {\n    function spend(sig ownerSig, datasig oracleSig, bytes16 oracleMessage) {\n        bytes4 timestampBin, bytes12 rest = oracleMessage.split(4);\n        bytes8 head, bytes4 priceBin = rest.split(8);\n        require(head.length == 8);\n        require(int(timestampBin) >= minTimestamp);\n        require(int(priceBin) >= priceTarget);\n        require(checkDataSig(oracleSig, oracleMessage, oraclePk));\n        require(checkSig(ownerSig, ownerPk));\n    }\n}\n",
+  "fingerprint": "daea70845e193d6683b2cb3fb306af4247da5d7fcf4d4fadedbebb74b263a1bf",
+  "debug": {
+    "bytecode": "567a82608876547f587f7c8277589d7c81557aa26981547aa269547a7c537abbac",
+    "sourceMap": "4:52:4:73;;;;;5:44:5:57;:64::65;:44::66:1;6:50:6:51:0;:39::52:1;7:16:7:20:0;:::27:1;;:31::32:0;:8::34:1;8:20:8:32:0;:16::33:1;:37::49:0;;:16:::1;:8::51;9:16:9:29;:33::44:0;;:16:::1;:8::46;10:29:10:38:0;;:40::53;:55::63;;:8::66:1;11::11:45",
+    "logs": [],
+    "requires": [
+      { "ip": 18, "line": 7 },
+      { "ip": 24, "line": 8 },
+      { "ip": 29, "line": 9 },
+      { "ip": 35, "line": 10 },
+      { "ip": 37, "line": 11 }
+    ],
+    "sourceTags": "0:4:pv"
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.13.3",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-11T15:47:51.428Z"
+}

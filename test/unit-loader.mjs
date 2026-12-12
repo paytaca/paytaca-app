@@ -9,16 +9,22 @@
 // depend on hook order; where a stub must only apply to some importers, it is
 // listed in SCOPED_STUBS with those importers.
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const ROOT = new URL('../', import.meta.url)
 const SRC = new URL('src/', ROOT).href
+const VAULT_SPEC = new URL('./vault-contracts.spec.mjs', import.meta.url).href
 
 const mock = name => new URL(`./mocks/${name}`, import.meta.url).href
 const srcFile = path => new URL(path, SRC).href
 const dataModule = source => (
   `data:text/javascript,${encodeURIComponent(source)}`
 )
+const jsonModule = path => dataModule(
+  `export default ${readFileSync(new URL(path, ROOT), 'utf8')}`
+)
+const realCashscript = new URL('../node_modules/cashscript/dist/index.js', import.meta.url).href
+const realPriceOracle = new URL('../node_modules/@generalprotocols/price-oracle/dist/index.mjs.js', import.meta.url).href
 
 // Same values as `src/utils/subscription-utils.js`, without booting watchtower.
 const SUBSCRIPTION_STUB = dataModule(
@@ -48,6 +54,10 @@ const STUBS = {
   'src/cashscripts/lift-token/VestingContractv3.json': dataModule('export default {}'),
   'src/cashscripts/rewards/PromoContractv1.json': dataModule('export default {}'),
   'src/cashscripts/rewards/PromoContractv2.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/TransferWithTimeout.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/HodlVault.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/Mecenas.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/MecenasV2.json': dataModule('export default {}'),
 
   // Contract/provider stack: construction only, never invoked by the specs.
   cashscript: dataModule(`
@@ -151,6 +161,32 @@ const SCOPED_STUBS = {
   '../subscription-utils': {
     url: SUBSCRIPTION_STUB,
     parents: [srcFile('utils/engagementhub-utils/shared.js')]
+  },
+  // The vault contract spec derives real addresses from the checked-in
+  // artifacts, so it needs the real compiler runtime rather than the stubs.
+  cashscript: {
+    url: realCashscript,
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/TransferWithTimeout.json': {
+    url: jsonModule('src/cashscripts/vaults/TransferWithTimeout.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/HodlVault.json': {
+    url: jsonModule('src/cashscripts/vaults/HodlVault.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/Mecenas.json': {
+    url: jsonModule('src/cashscripts/vaults/Mecenas.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/MecenasV2.json': {
+    url: jsonModule('src/cashscripts/vaults/MecenasV2.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  '@generalprotocols/price-oracle': {
+    url: realPriceOracle,
+    parents: [srcFile('wallet/vaults/oracle.js'), VAULT_SPEC]
   }
 }
 

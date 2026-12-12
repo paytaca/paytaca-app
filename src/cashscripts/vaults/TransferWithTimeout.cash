@@ -1,0 +1,13 @@
+pragma cashscript ^0.13.0;
+
+contract TransferWithTimeout(bytes20 sender, bytes20 recipient, int timeout) {
+    function transfer(sig recipientSig, pubkey recipientPk) {
+        require(hash160(recipientPk) == recipient);
+        require(checkSig(recipientSig, recipientPk));
+    }
+    function timeout(sig senderSig, pubkey senderPk) {
+        require(hash160(senderPk) == sender);
+        require(checkSig(senderSig, senderPk));
+        require(tx.time >= timeout);
+    }
+}
