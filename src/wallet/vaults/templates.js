@@ -1,0 +1,234 @@
+import { CashAddressType, binToHex, decodeCashAddress, encodeCashAddress, hash160, hexToBin } from '@bitauth/libauth'
+
+export const VAULT_CONTRACT_TYPE = 'p2sh32'
+export const VAULT_ORACLE_PUBKEY = '02d09db08af1ff4e8453919cc866a4be427d7bfe18f2c05e5444c196fcf6fd2818'
+
+export const VAULT_TEMPLATES = [
+  {
+    id: 'transfer-with-timeout',
+    version: '1',
+    nameKey: 'TransferWithTimeout',
+    descriptionKey: 'TransferWithTimeoutDescription',
+    nameFallback: 'Transfer with timeout',
+    descriptionFallback: 'You send BCH into a contract. The recipient can claim it at any time; if they do not, you can take it back after the date you choose.',
+    icon: 'mdi-swap-horizontal',
+    color: 'primary',
+    fields: [
+      { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
+      { key: 'recipientPubkey', kind: 'pubkey', required: false, labelKey: 'RecipientPublicKey' },
+      { key: 'timeoutAt', kind: 'datetime-local', required: true, labelKey: 'ReclaimAfter' },
+    ],
+  },
+  {
+    id: 'hodl-vault',
+    version: '1',
+    nameKey: 'HodlVault',
+    descriptionKey: 'HodlVaultDescription',
+    nameFallback: 'HODL vault',
+    descriptionFallback: 'You lock BCH in a contract. It can only be withdrawn after a trusted price oracle reports BCH at or above your target price.',
+    icon: 'mdi-lock-clock',
+    color: 'deep-purple',
+    fields: [
+      { key: 'priceUsd', kind: 'fiat', required: true, labelKey: 'PriceTargetUSD' },
+    ],
+  },
+  {
+    id: 'mecenas',
+    version: '1',
+    nameKey: 'Mecenas',
+    descriptionKey: 'MecenasDescription',
+    nameFallback: 'Mecenas',
+    descriptionFallback: 'You promise recurring BCH support to a recipient. Each payout sends one pledge from the contract; you can reclaim the remaining balance at any time.',
+    icon: 'mdi-hand-heart',
+    color: 'teal',
+    fields: [
+      { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
+      { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
+    ],
+  },
+]
+
+export function getVaultTemplateVersions(templateId) {
+  return VAULT_TEMPLATES
+    .filter((template) => template.id === templateId)
+    .map((template) => template.version)
+    .sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true }))
+}
+
+export function getLatestVaultTemplateVersion(templateId) {
+  return getVaultTemplateVersions(templateId)[0]
+}
+
+export function getVaultTemplate(templateId, templateVersion = getLatestVaultTemplateVersion(templateId)) {
+  return VAULT_TEMPLATES.find(
+    (template) => template.id === templateId && template.version === String(templateVersion)
+  )
+}
+
+function networkPrefix(isChipnet) {
+  return isChipnet ? 'bchtest' : 'bitcoincash'
+}
+
+export function pkhToAddress(pkh, isChipnet) {
+  return encodeCashAddress(networkPrefix(isChipnet), CashAddressType.p2pkh, hexToBin(pkh))
+}
+
+export function addressToPkh(address, isChipnet) {
+  const decoded = decodeCashAddress(String(address || '').trim())
+  if (typeof decoded === 'string') throw new Error('Invalid BCH address')
+  if (decoded.prefix !== networkPrefix(isChipnet)) {
+    throw new Error(`Address must use the ${networkPrefix(isChipnet)} prefix`)
+  }
+  if (decoded.type !== CashAddressType.p2pkh) {
+    throw new Error('Address must be a P2PKH address')
+  }
+  if (decoded.payload.length !== 20) throw new Error('Invalid BCH address payload')
+  return binToHex(decoded.payload)
+}
+
+export function pubkeyToPkh(pubkey) {
+  const value = String(pubkey || '').trim().toLowerCase()
+  if (!/^(02|03)[0-9a-f]{64}$|^04[0-9a-f]{128}$/.test(value)) {
+    throw new Error('Invalid public key')
+  }
+  return binToHex(hash160(hexToBin(value)))
+}
+
+export function buildContractArgs(templateId, templateVersion, params) {
+  const key = `${templateId}@${templateVersion}`
+  switch (key) {
+    case 'transfer-with-timeout@1':
+      return [hexToBin(params.sender), hexToBin(params.recipient), BigInt(params.timeout)]
+    case 'hodl-vault@1':
+      return [
+        hexToBin(params.owner_pk),
+        hexToBin(params.oracle_pk),
+        BigInt(params.min_timestamp),
+        BigInt(params.price_target),
+      ]
+    case 'mecenas@1':
+      return [hexToBin(params.recipient), hexToBin(params.funder), BigInt(params.pledge)]
+    default:
+      throw new Error(`Unsupported vault template: ${key}`)
+  }
+}
+
+export const MECENAS_MINER_FEE = 1000n
+
+export function mecenasOutputs(value, pledge) {
+  const currentValue = BigInt(value)
+  const pledgeValue = BigInt(pledge)
+  if (pledgeValue <= 0n) throw new Error('Pledge amount must be positive')
+  if (currentValue <= pledgeValue + MECENAS_MINER_FEE) {
+    throw new Error('Vault balance does not cover the pledge and network fee')
+  }
+  const changeValue = currentValue - pledgeValue - MECENAS_MINER_FEE
+  if (changeValue <= pledgeValue + MECENAS_MINER_FEE) {
+    return { recipient: currentValue - MECENAS_MINER_FEE, vault: 0n }
+  }
+  return { recipient: pledgeValue, vault: changeValue }
+}
+
+export function buildTemplateParams(templateId, templateVersion, values, { pubkey, pkh, isChipnet }) {
+  const key = `${templateId}@${templateVersion}`
+  switch (key) {
+    case 'transfer-with-timeout@1': {
+      const timeout = Math.floor(new Date(values.timeoutAt).getTime() / 1000)
+      if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('Choose a reclaim date')
+      if (timeout * 1000 <= Date.now()) throw new Error('Choose a reclaim date in the future')
+      if (timeout > 0xffffffff) throw new Error('Reclaim date is too far in the future')
+      const recipientPubkey = String(values.recipientPubkey || '').trim().toLowerCase()
+      const recipientFromPubkey = recipientPubkey ? pubkeyToPkh(recipientPubkey) : null
+      const recipientFromAddress = values.recipient ? addressToPkh(values.recipient, isChipnet) : null
+      if (recipientFromPubkey && recipientFromAddress && recipientFromPubkey !== recipientFromAddress) {
+        throw new Error('Recipient public key does not match the recipient address')
+      }
+      const recipient = recipientFromPubkey || recipientFromAddress
+      if (!recipient) throw new Error('Enter a recipient address')
+      return {
+        sender: pkh,
+        recipient,
+        timeout,
+        ...(recipientPubkey ? { recipient_pubkey: recipientPubkey } : {}),
+      }
+    }
+    case 'hodl-vault@1': {
+      const price = Number(values.priceUsd)
+      if (!Number.isFinite(price) || price <= 0) throw new Error('Enter a price target')
+      return {
+        owner_pk: pubkey,
+        oracle_pk: VAULT_ORACLE_PUBKEY,
+        min_timestamp: Math.floor(Date.now() / 1000) - 3600,
+        price_target: Math.round(price * 100),
+      }
+    }
+    case 'mecenas@1': {
+      const pledge = Number(values.pledgeBch)
+      if (!Number.isFinite(pledge) || pledge <= 0) throw new Error('Enter a pledge amount')
+      const pledgeSats = Math.round(pledge * 1e8)
+      if (pledgeSats <= 0) throw new Error('Pledge amount is too small')
+      return {
+        recipient: addressToPkh(values.recipient, isChipnet),
+        funder: pkh,
+        pledge: pledgeSats,
+      }
+    }
+    default:
+      throw new Error(`Unsupported vault template: ${key}`)
+  }
+}
+
+function formatTimestamp(seconds) {
+  return new Date(Number(seconds) * 1000).toLocaleString(undefined, { timeZoneName: 'short' })
+}
+
+export function describeVaultParams(vault, isChipnet) {
+  const params = vault.params || {}
+  const pkh = (value) => pkhToAddress(value, isChipnet)
+  const key = `${vault.template_id}@${vault.template_version}`
+
+  switch (key) {
+    case 'transfer-with-timeout@1':
+      return [
+        { labelKey: 'Sender', value: pkh(params.sender) },
+        { labelKey: 'Recipient', value: pkh(params.recipient) },
+        ...(params.recipient_pubkey
+          ? [{ labelKey: 'RecipientPublicKey', value: params.recipient_pubkey }]
+          : []),
+        { labelKey: 'ReclaimAfter', value: formatTimestamp(params.timeout) },
+      ]
+    case 'hodl-vault@1':
+      return [
+        { labelKey: 'OwnerAddress', value: pkh(pubkeyToPkh(params.owner_pk)) },
+        { labelKey: 'OraclePublicKey', value: params.oracle_pk },
+        { labelKey: 'PriceTargetUSD', value: `$${(Number(params.price_target) / 100).toFixed(2)}` },
+        { labelKey: 'OracleMessageAfter', value: formatTimestamp(params.min_timestamp) },
+      ]
+    case 'mecenas@1':
+      return [
+        { labelKey: 'Funder', value: pkh(params.funder) },
+        { labelKey: 'Recipient', value: pkh(params.recipient) },
+        { labelKey: 'PledgePerSpend', value: `${(Number(params.pledge) / 1e8).toFixed(8)} BCH` },
+      ]
+    default:
+      return []
+  }
+}
+
+export function getTemplateDisplay(templateId, templateVersion, t) {
+  const template = getVaultTemplate(templateId, templateVersion)
+  if (!template) {
+    return {
+      name: templateId || 'Vault',
+      description: '',
+      icon: 'mdi-safe',
+      color: 'grey',
+    }
+  }
+  return {
+    name: t ? t(template.nameKey, {}, template.nameFallback) : template.nameFallback,
+    description: t ? t(template.descriptionKey, {}, template.descriptionFallback) : template.descriptionFallback,
+    icon: template.icon,
+    color: template.color,
+  }
+}

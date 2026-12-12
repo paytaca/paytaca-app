@@ -1,0 +1,295 @@
+import assert from 'node:assert/strict'
+import { OracleData } from '@generalprotocols/price-oracle'
+import { binToHex, encodePrivateKeyWif, secp256k1 } from '@bitauth/libauth'
+import {
+  MECENAS_MINER_FEE,
+  VAULT_ORACLE_PUBKEY,
+  VAULT_TEMPLATES,
+  addressToPkh,
+  buildContractArgs,
+  buildTemplateParams,
+  describeVaultParams,
+  getLatestVaultTemplateVersion,
+  getVaultTemplate,
+  getVaultTemplateVersions,
+  mecenasOutputs,
+  pubkeyToPkh,
+  pkhToAddress,
+} from '../src/wallet/vaults/templates.js'
+import {
+  buildVaultContract,
+  deriveVaultAddress,
+  getVaultArtifactHash,
+} from '../src/wallet/vaults/contract.js'
+import { parseOracleResponse } from '../src/wallet/vaults/oracle.js'
+
+const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
+const OWNER_PUBKEY = '02' + '11'.repeat(32)
+const RECIPIENT_PUBKEY = '03' + '22'.repeat(32)
+const OWNER_PKH = pubkeyToPkh(OWNER_PUBKEY)
+const RECIPIENT_ADDRESS = pkhToAddress(pubkeyToPkh(RECIPIENT_PUBKEY), false)
+const TRANSFER_PARAMS = {
+  sender: OWNER_PKH,
+  recipient: pubkeyToPkh(RECIPIENT_PUBKEY),
+  timeout: 1780000000,
+}
+const HODL_PARAMS = {
+  owner_pk: OWNER_PUBKEY,
+  oracle_pk: VAULT_ORACLE_PUBKEY,
+  min_timestamp: 1780000000,
+  price_target: 123456,
+}
+const MECENAS_PARAMS = {
+  recipient: pubkeyToPkh(RECIPIENT_PUBKEY),
+  funder: '44'.repeat(20),
+  pledge: 100000,
+}
+
+describe('vault contract version registry', () => {
+  it('resolves the registered version and refuses an unknown one', () => {
+    assert.deepEqual(getVaultTemplateVersions('transfer-with-timeout'), ['1'])
+    assert.equal(getLatestVaultTemplateVersion('transfer-with-timeout'), '1')
+    assert.equal(getVaultTemplate('transfer-with-timeout', '1').id, 'transfer-with-timeout')
+    assert.equal(getVaultTemplate('transfer-with-timeout', '2'), undefined)
+    assert.equal(getVaultTemplate('unknown-template', '1'), undefined)
+  })
+
+  it('builds constructor arguments only for a registered id and version', () => {
+    const params = { sender: OWNER_PKH, recipient: '33'.repeat(20), timeout: 1780000000 }
+    const args = buildContractArgs('transfer-with-timeout', '1', params)
+    assert.deepEqual(args.map((arg) => typeof arg === 'bigint' ? arg : Buffer.from(arg).toString('hex')), [
+      OWNER_PKH,
+      '33'.repeat(20),
+      1780000000n,
+    ])
+    assert.throws(
+      () => buildContractArgs('transfer-with-timeout', '2', params),
+      /Unsupported vault template: transfer-with-timeout@2/
+    )
+  })
+
+  it('binds a new vault to the selected version and stores its parameters', () => {
+    const params = buildTemplateParams(
+      'transfer-with-timeout',
+      '1',
+      {
+        recipient: RECIPIENT_ADDRESS,
+        recipientPubkey: RECIPIENT_PUBKEY,
+        timeoutAt: '2030-01-01T00:00:00Z',
+      },
+      { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+    )
+    assert.equal(params.sender, OWNER_PKH)
+    assert.equal(params.recipient, pubkeyToPkh(RECIPIENT_PUBKEY))
+    assert.equal(params.recipient_pubkey, RECIPIENT_PUBKEY)
+    assert.equal(params.timeout, Math.floor(new Date('2030-01-01T00:00:00Z').getTime() / 1000))
+  })
+
+  it('rejects a recipient public key that does not match the address', () => {
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'transfer-with-timeout',
+          '1',
+          {
+            recipient: OTHER_ADDRESS,
+            recipientPubkey: RECIPIENT_PUBKEY,
+            timeoutAt: '2030-01-01T00:00:00Z',
+          },
+          { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+        ),
+      /does not match/
+    )
+  })
+
+  it('describes a versioned record with its stored parameters', () => {
+    const labels = describeVaultParams(
+      {
+        template_id: 'transfer-with-timeout',
+        template_version: '1',
+        params: {
+          sender: OWNER_PKH,
+          recipient: pubkeyToPkh(RECIPIENT_PUBKEY),
+          recipient_pubkey: RECIPIENT_PUBKEY,
+          timeout: 1780000000,
+        },
+      },
+      false
+    )
+    assert.deepEqual(
+      labels.map((item) => item.labelKey),
+      ['Sender', 'Recipient', 'RecipientPublicKey', 'ReclaimAfter']
+    )
+  })
+
+  it('keeps the oracle key the HODL vault was created with', () => {
+    const params = buildTemplateParams(
+      'hodl-vault',
+      '1',
+      { priceUsd: 1234.56 },
+      { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+    )
+    assert.equal(params.owner_pk, OWNER_PUBKEY)
+    assert.equal(params.oracle_pk, VAULT_ORACLE_PUBKEY)
+    assert.equal(params.price_target, 123456)
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'hodl-vault',
+          '2',
+          { priceUsd: 1234.56 },
+          { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+        ),
+      /Unsupported vault template: hodl-vault@2/
+    )
+  })
+})
+
+describe('vault contract addresses', () => {
+  it('derives deterministic addresses from the checked-in artifacts', () => {
+    assert.equal(
+      deriveVaultAddress('transfer-with-timeout', '1', TRANSFER_PARAMS, true),
+      'bchtest:p0rjzsl9pa8urdmvwwkr630ychl7kd427q6lvqnh4m93qf84mrq5xdt7tg8ea'
+    )
+    assert.equal(
+      deriveVaultAddress('hodl-vault', '1', HODL_PARAMS, true),
+      'bchtest:pw4dzycl3svx0td59ckaqveg0h4rf0yxduqkk3qcnae286ken6z0csk4v7uzn'
+    )
+    assert.equal(
+      deriveVaultAddress('mecenas', '1', MECENAS_PARAMS, true),
+      'bchtest:pvclp6hx83tf27r2ufd7ps30uammrp4zvlmv65x40mweqm6nlkm8x03jhgjwy'
+    )
+  })
+
+  it('refuses a stored address that does not match the rebuilt contract', () => {
+    const vault = {
+      template_id: 'transfer-with-timeout',
+      template_version: '1',
+      contract_type: 'p2sh32',
+      address: 'bchtest:p0rjzsl9pa8urdmvwwkr630ychl7kd427q6lvqnh4m93qf84mrq5xdt7tg8ea',
+      params: TRANSFER_PARAMS,
+    }
+    assert.equal(buildVaultContract(vault, true).address, vault.address)
+    assert.throws(
+      () => buildVaultContract({ ...vault, address: 'bchtest:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w' }, true),
+      /does not match/
+    )
+  })
+
+  it('hashes the artifact bytecode for display', () => {
+    const hash = getVaultArtifactHash('transfer-with-timeout', '1')
+    assert.match(hash, /^[0-9a-f]{64}$/)
+    assert.notEqual(hash, getVaultArtifactHash('mecenas', '1'))
+  })
+})
+
+describe('vault address helpers', () => {
+  it('round-trips a P2PKH address to its public key hash', () => {
+    assert.equal(addressToPkh(RECIPIENT_ADDRESS, false), pubkeyToPkh(RECIPIENT_PUBKEY))
+  })
+
+  it('rejects the wrong network and malformed public keys', () => {
+    assert.throws(() => addressToPkh(RECIPIENT_ADDRESS, true), /bchtest/)
+    assert.throws(() => pubkeyToPkh('02not-a-key'), /Invalid public key/)
+  })
+})
+
+describe('mecenas payout math', () => {
+  it('splits the pledge and change while leaving the miner fee', () => {
+    const outputs = mecenasOutputs(1000000n, 100000n)
+    assert.equal(outputs.recipient, 100000n)
+    assert.equal(outputs.vault, 899000n)
+    assert.equal(
+      outputs.recipient + outputs.vault + MECENAS_MINER_FEE,
+      1000000n
+    )
+  })
+
+  it('pays the remaining balance when the change is below the pledge', () => {
+    const outputs = mecenasOutputs(201000n, 100000n)
+    assert.equal(outputs.recipient, 200000n)
+    assert.equal(outputs.vault, 0n)
+  })
+
+  it('refuses a balance that only covers the fee', () => {
+    assert.throws(() => mecenasOutputs(100000n, 100000n), /does not cover/)
+  })
+})
+
+describe('vault template versioning', () => {
+  it('keeps resolving an existing record to its stored version after a new one is registered', () => {
+    const v1 = getVaultTemplate('transfer-with-timeout', '1')
+    VAULT_TEMPLATES.push({ ...v1, version: '2' })
+    try {
+      assert.deepEqual(getVaultTemplateVersions('transfer-with-timeout'), ['2', '1'])
+      assert.equal(getLatestVaultTemplateVersion('transfer-with-timeout'), '2')
+      assert.equal(getVaultTemplate('transfer-with-timeout', '1').version, '1')
+    } finally {
+      VAULT_TEMPLATES.pop()
+    }
+  })
+})
+
+describe('oracle message verification', () => {
+  const privateKey = new Uint8Array(32).fill(7)
+  const publicKey = binToHex(secp256k1.derivePublicKeyCompressed(privateKey))
+  const wif = encodePrivateKeyWif(privateKey, 'mainnet')
+
+  it('accepts a signed price message and exposes timestamp and price', async () => {
+    const message = await OracleData.createPriceMessage(1780000000, 12, 3, 18629)
+    const signature = await OracleData.signMessage(message, wif)
+    const parsed = await parseOracleResponse(
+      {
+        oracleMessages: [
+          {
+            message: binToHex(message),
+            signature: binToHex(signature),
+            publicKey,
+          },
+        ],
+      },
+      publicKey
+    )
+    assert.equal(parsed.timestamp, 1780000000)
+    assert.equal(parsed.price, 18629)
+    assert.equal(parsed.messageSequence, 12)
+    assert.equal(parsed.priceSequence, 3)
+  })
+
+  it('rejects a tampered signature and an unexpected signer', async () => {
+    const message = await OracleData.createPriceMessage(1780000000, 12, 3, 18629)
+    const signature = await OracleData.signMessage(message, wif)
+    const tampered = new Uint8Array(signature)
+    tampered[tampered.length - 1] ^= 1
+    await assert.rejects(
+      parseOracleResponse(
+        {
+          oracleMessages: [
+            {
+              message: binToHex(message),
+              signature: binToHex(tampered),
+              publicKey,
+            },
+          ],
+        },
+        publicKey
+      ),
+      /invalid/
+    )
+    await assert.rejects(
+      parseOracleResponse(
+        {
+          oracleMessages: [
+            {
+              message: binToHex(message),
+              signature: binToHex(signature),
+              publicKey: VAULT_ORACLE_PUBKEY,
+            },
+          ],
+        },
+        publicKey
+      ),
+      /unexpected key/
+    )
+  })
+})

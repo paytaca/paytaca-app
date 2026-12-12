@@ -124,6 +124,10 @@ const routes = [
     component: () => import('layouts/Apps.vue'),
     children: [
       { path: '', component: () => import('pages/apps/index.vue'), name: 'apps-dashboard' },
+      { path: 'vaults', component: () => import('src/pages/apps/vaults/index.vue'), name: 'app-vaults' },
+      { path: 'vaults/create', component: () => import('src/pages/apps/vaults/create.vue'), name: 'app-vault-create' },
+      { path: 'vaults/:address', component: () => import('src/pages/apps/vaults/view.vue'), name: 'app-vault' },
+      { path: 'vaults/:address/funded', component: () => import('src/pages/apps/vaults/funded.vue'), name: 'app-vault-funded' },
       { path: 'dex', alias: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },
       { path: 'dex/pools', alias: 'cauldron/pools', component: () => import('src/pages/apps/cauldron/pools.vue'), name: 'app-cauldron-pools', props: route => route.query },
       { path: 'dex/add-pool', alias: 'cauldron/add-pool', component: () => import('src/pages/apps/cauldron/add-pool.vue'), name: 'app-cauldron-add-pool', props: route => route.query },

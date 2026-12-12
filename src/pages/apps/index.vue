@@ -532,6 +532,16 @@ export default {
           category: 'beta'
         },
         {
+          id: 'vaults',
+          name: this.$t('Vaults', {}, 'Vaults'),
+          description: this.$t('Apps.Vaults.Description', {}, 'Lock BCH into versioned smart contracts with timeouts, price targets, or recurring pledges.'),
+          iconName: 'mdi-safe-square-outline',
+          path: '/apps/vaults',
+          active: true,
+          iconStyle: 'font-size: 4em',
+          category: 'trade-defi'
+        },
+        {
           id: 'cauldron',
           name: 'DEX',
           description: this.$t('DexMarketsDescription'),
