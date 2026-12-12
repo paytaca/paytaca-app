@@ -4,7 +4,7 @@ import { BitcoinCashOAuthClient } from 'bitcoincash-oauth-client'
 import { binToHex, decodePrivateKeyWif } from '@bitauth/libauth'
 import { getWalletByNetwork, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadWallet } from 'src/wallet'
-import { pkhToAddress, pubkeyToPkh } from 'src/wallet/vaults/templates'
+import { addressToPkh, pkhToAddress, pubkeyToPkh } from 'src/wallet/vaults/templates'
 import { Store } from 'src/store'
 
 const memoryTokens = {}
@@ -232,6 +232,23 @@ export function formatVaultError(error) {
     .replace(/\s+/g, ' ')
     .trim()
   return message || 'Vault request failed'
+}
+
+export async function validateVaultRecipient(address, isChipnet) {
+  let canonical
+  try {
+    canonical = pkhToAddress(addressToPkh(address, isChipnet), isChipnet)
+  } catch {
+    return { valid: false, reason: 'not_p2pkh' }
+  }
+
+  const { data } = await axios.get(
+    `${getWatchtowerApiUrl(isChipnet)}/address-info/bch/${encodeURIComponent(canonical)}/`,
+    { timeout: 10000 }
+  )
+  if (!data?.wallet_digest) return { valid: false, reason: 'not_paytaca' }
+  if (data.is_subscribed === false) return { valid: false, reason: 'not_subscribed' }
+  return { valid: true, address: canonical }
 }
 
 export async function vaultRequest(wallet, method, path, options = {}) {

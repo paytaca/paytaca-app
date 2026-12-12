@@ -12,9 +12,11 @@ import {
   getLatestVaultTemplateVersion,
   getVaultTemplate,
   getVaultTemplateVersions,
+  isVaultDepositClosed,
   mecenasOutputs,
   pubkeyToPkh,
   pkhToAddress,
+  shouldArchiveExpiredVault,
 } from '../src/wallet/vaults/templates.js'
 import {
   buildVaultContract,
@@ -22,6 +24,7 @@ import {
   getVaultArtifactHash,
 } from '../src/wallet/vaults/contract.js'
 import { parseOracleResponse } from '../src/wallet/vaults/oracle.js'
+import { resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
 
 const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
 const OWNER_PUBKEY = '02' + '11'.repeat(32)
@@ -216,6 +219,80 @@ describe('mecenas payout math', () => {
   })
 })
 
+describe('vault deposit lifecycle', () => {
+  const vault = { template_id: 'transfer-with-timeout', params: { timeout: 1000 } }
+
+  it('closes deposits for archived vaults', () => {
+    assert.equal(isVaultDepositClosed({ ...vault, is_archived: true }, 0, 0), true)
+  })
+
+  it('closes deposits once the network median time passes the timeout', () => {
+    assert.equal(isVaultDepositClosed(vault, 1001, 999000), true)
+  })
+
+  it('falls back to local time when network time is unavailable', () => {
+    assert.equal(isVaultDepositClosed(vault, null, 1000000), true)
+  })
+
+  it('keeps deposits open before the timeout', () => {
+    assert.equal(isVaultDepositClosed(vault, 999, 999000), false)
+  })
+
+  it('does not close templates without a timeout', () => {
+    assert.equal(isVaultDepositClosed({ template_id: 'mecenas', params: {} }, 9999, 9999), false)
+  })
+})
+
+describe('vault retirement', () => {
+  const vault = { template_id: 'transfer-with-timeout', params: { timeout: 1000 } }
+
+  it('archives only after the reclaim deadline with an empty balance', () => {
+    assert.equal(
+      shouldArchiveExpiredVault(vault, { deadlinePassed: true, balance: 0n }),
+      true
+    )
+  })
+
+  it('keeps the vault while it still has a balance', () => {
+    assert.equal(
+      shouldArchiveExpiredVault(vault, { deadlinePassed: true, balance: 1n }),
+      false
+    )
+  })
+
+  it('keeps the vault before the reclaim deadline', () => {
+    assert.equal(
+      shouldArchiveExpiredVault(vault, { deadlinePassed: false, balance: 0n }),
+      false
+    )
+  })
+
+  it('does not archive archived, unsubscribed, or non-timeout vaults', () => {
+    assert.equal(
+      shouldArchiveExpiredVault({ ...vault, is_archived: true }, {
+        deadlinePassed: true,
+        balance: 0n,
+      }),
+      false
+    )
+    assert.equal(
+      shouldArchiveExpiredVault(vault, {
+        deadlinePassed: true,
+        balance: 0n,
+        isSubscribed: false,
+      }),
+      false
+    )
+    assert.equal(
+      shouldArchiveExpiredVault(
+        { template_id: 'mecenas', params: {} },
+        { deadlinePassed: true, balance: 0n }
+      ),
+      false
+    )
+  })
+})
+
 describe('vault template versioning', () => {
   it('keeps resolving an existing record to its stored version after a new one is registered', () => {
     const v1 = getVaultTemplate('transfer-with-timeout', '1')
@@ -290,6 +367,28 @@ describe('oracle message verification', () => {
         publicKey
       ),
       /unexpected key/
+    )
+  })
+})
+
+describe('vault transaction destinations', () => {
+  it('derives the wallet address when the stored receive address is empty', async () => {
+    const wallet = {
+      getAddressSetAt: async (index) => ({
+        receiving: `bitcoincash:qreceive${index}`,
+        change: `bitcoincash:qchange${index}`,
+      }),
+    }
+
+    assert.equal(await resolveWalletAddress(wallet, '', 3, 'receiving'), 'bitcoincash:qreceive3')
+    assert.equal(await resolveWalletAddress(wallet, '  ', 4, 'change'), 'bitcoincash:qchange4')
+    assert.equal(
+      await resolveWalletAddress(wallet, 'bitcoincash:qprovided', 3, 'receiving'),
+      'bitcoincash:qprovided'
+    )
+    await assert.rejects(
+      resolveWalletAddress({}, '', 0, 'receiving'),
+      /receive address is unavailable/
     )
   })
 })

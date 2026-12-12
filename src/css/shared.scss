@@ -625,6 +625,10 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     overflow-wrap: anywhere;
   }
 
+  .vault-recipient-status {
+    min-height: 1.55em;
+  }
+
   .vault-mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 13px;

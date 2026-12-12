@@ -126,6 +126,7 @@ const routes = [
       { path: '', component: () => import('pages/apps/index.vue'), name: 'apps-dashboard' },
       { path: 'vaults', component: () => import('src/pages/apps/vaults/index.vue'), name: 'app-vaults' },
       { path: 'vaults/create', component: () => import('src/pages/apps/vaults/create.vue'), name: 'app-vault-create' },
+      { path: 'vaults/received/:address', component: () => import('src/pages/apps/vaults/received.vue'), name: 'app-vault-received' },
       { path: 'vaults/:address', component: () => import('src/pages/apps/vaults/view.vue'), name: 'app-vault' },
       { path: 'vaults/:address/funded', component: () => import('src/pages/apps/vaults/funded.vue'), name: 'app-vault-funded' },
       { path: 'dex', alias: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },

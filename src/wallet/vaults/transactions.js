@@ -4,6 +4,7 @@ import { binToHex, hash160, hexToBin } from '@bitauth/libauth'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { buildVaultContract, getVaultProvider } from 'src/wallet/vaults/contract'
 import {
+  isVaultDepositClosed,
   MECENAS_MINER_FEE,
   mecenasOutputs,
   pkhToAddress,
@@ -105,6 +106,7 @@ function addInputs(builder, utxos, unlock) {
 }
 
 function addSweepOutput(builder, total, address) {
+  if (!String(address || '').trim()) throw new Error('Wallet receive address is unavailable')
   const output = { to: address, amount: total }
   builder.addOutput(output)
   const fee = builder.getTransactionSize() * BigInt(FEE_RATE)
@@ -112,10 +114,31 @@ function addSweepOutput(builder, total, address) {
   output.amount = total - fee
 }
 
-export async function depositToVault({ wallet, vault, sats, changeAddress, isChipnet }) {
+export async function resolveWalletAddress(wallet, provided, lastAddressIndex, type) {
+  const address = String(provided || '').trim()
+  if (address) return address
+
+  const set = await wallet?.getAddressSetAt?.(Math.max(0, Number(lastAddressIndex) || 0))
+  const derived = set?.[type]
+  if (!derived) throw new Error('Wallet receive address is unavailable')
+  return derived
+}
+
+export async function depositToVault({ wallet, vault, sats, changeAddress, lastAddressIndex, isChipnet }) {
   const amount = BigInt(Math.round(Number(sats)))
   if (amount <= 0n) throw new Error('Enter a deposit amount')
-  if (!changeAddress) throw new Error('Wallet change address is unavailable')
+  if (!changeAddress) {
+    changeAddress = await resolveWalletAddress(wallet, '', lastAddressIndex, 'change')
+  }
+
+  if (isVaultDepositClosed(vault)) throw new Error('Deposits are closed for this vault')
+  let networkTime = null
+  try {
+    networkTime = await fetchVaultNetworkTime(isChipnet)
+  } catch {}
+  if (isVaultDepositClosed(vault, networkTime)) {
+    throw new Error('Deposits are closed for this vault')
+  }
 
   const contract = buildVaultContract(vault, isChipnet)
   if (typeof wallet.sendBch !== 'function') throw new Error('Wallet is not ready')
@@ -131,11 +154,12 @@ export async function reclaimTransferVault({ wallet, vault, lastAddressIndex, re
   const utxos = await fetchVaultUtxos(contract.address, isChipnet)
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
+  const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
   const key = await resolveSigningKey(wallet, vault.params.sender, lastAddressIndex)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(builder, utxos, contract.unlock.timeout(key.template, hexToBin(key.publicKey)))
   builder.setLocktime(Number(vault.params.timeout))
-  addSweepOutput(builder, sumUtxos(utxos), receiveAddress)
+  addSweepOutput(builder, sumUtxos(utxos), destination)
   return builder.send()
 }
 
@@ -144,10 +168,11 @@ export async function releaseTransferVault({ wallet, vault, lastAddressIndex, re
   const utxos = await fetchVaultUtxos(contract.address, isChipnet)
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
+  const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
   const key = await resolveSigningKey(wallet, vault.params.recipient, lastAddressIndex)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(builder, utxos, contract.unlock.transfer(key.template, hexToBin(key.publicKey)))
-  addSweepOutput(builder, sumUtxos(utxos), receiveAddress)
+  addSweepOutput(builder, sumUtxos(utxos), destination)
   return builder.send()
 }
 
@@ -156,10 +181,11 @@ export async function reclaimMecenasVault({ wallet, vault, lastAddressIndex, rec
   const utxos = await fetchVaultUtxos(contract.address, isChipnet)
   if (!utxos.length) throw new Error('The vault has no spendable balance')
 
+  const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
   const key = await resolveSigningKey(wallet, vault.params.funder, lastAddressIndex)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(builder, utxos, contract.unlock.reclaim(hexToBin(key.publicKey), key.template))
-  addSweepOutput(builder, sumUtxos(utxos), receiveAddress)
+  addSweepOutput(builder, sumUtxos(utxos), destination)
   return builder.send()
 }
 
@@ -203,12 +229,13 @@ export async function spendHodlVault({ wallet, vault, lastAddressIndex, receiveA
     pubkeyToPkh(vault.params.owner_pk),
     lastAddressIndex
   )
+  const destination = await resolveWalletAddress(wallet, receiveAddress, lastAddressIndex, 'receiving')
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   addInputs(
     builder,
     utxos,
     contract.unlock.spend(key.template, oracle.signature, oracle.message)
   )
-  addSweepOutput(builder, sumUtxos(utxos), receiveAddress)
+  addSweepOutput(builder, sumUtxos(utxos), destination)
   return builder.send()
 }

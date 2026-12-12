@@ -182,6 +182,28 @@ function formatTimestamp(seconds) {
   return new Date(Number(seconds) * 1000).toLocaleString(undefined, { timeZoneName: 'short' })
 }
 
+export function isVaultDepositClosed(vault, networkMedianTime = null, now = Date.now()) {
+  if (!vault) return true
+  if (vault.is_archived) return true
+  if (vault.template_id !== 'transfer-with-timeout') return false
+
+  const timeout = Number(vault.params?.timeout || 0)
+  if (!timeout) return false
+  if (Number.isFinite(networkMedianTime) && networkMedianTime > timeout) return true
+  return timeout * 1000 <= now
+}
+
+export function shouldArchiveExpiredVault(
+  vault,
+  { deadlinePassed = false, balance = 0n, isSubscribed = true } = {}
+) {
+  if (!vault || vault.is_archived) return false
+  if (vault.template_id !== 'transfer-with-timeout') return false
+  if (!isSubscribed) return false
+  if (!deadlinePassed) return false
+  return BigInt(balance) === 0n
+}
+
 export function describeVaultParams(vault, isChipnet) {
   const params = vault.params || {}
   const pkh = (value) => pkhToAddress(value, isChipnet)

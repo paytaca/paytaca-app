@@ -70,7 +70,21 @@
                     :hint="field.required ? '' : $t('Optional', {}, 'Optional')"
                     outlined
                     :rules="field.required ? [value => !!value || $t('Required', {}, 'Required')] : []"
+                    @blur="field.key === 'recipient' && validateRecipient()"
                   />
+                  <div
+                    v-if="field.key === 'recipient'"
+                    class="vault-subtext q-mt-xs vault-recipient-status"
+                  >
+                    <div
+                      v-if="recipientCheck"
+                      :class="recipientCheck.state === 'valid'
+                        ? 'text-positive'
+                        : recipientCheck.state === 'checking' ? 'text-grey' : 'text-negative'"
+                    >
+                      {{ recipientCheck.message }}
+                    </div>
+                  </div>
                 </template>
 
                 <q-banner v-if="error" class="bg-red-1 text-red-9" rounded>{{ error }}</q-banner>
@@ -128,7 +142,7 @@ import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import HeaderNav from 'src/components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { formatVaultError, vaultRequest, getActiveWallet } from 'src/wallet/vaults/api'
+import { formatVaultError, vaultRequest, getActiveWallet, validateVaultRecipient } from 'src/wallet/vaults/api'
 import {
   VAULT_CONTRACT_TYPE,
   VAULT_TEMPLATES,
@@ -172,6 +186,8 @@ const preparing = ref(false)
 const error = ref('')
 const reviewOpen = ref(false)
 const review = ref(null)
+const recipientCheck = ref(null)
+let recipientValidation = null
 
 const template = computed(() => {
   const [id, version] = String(templateKey.value).split('@')
@@ -193,7 +209,13 @@ function defaultValues (current) {
   }
 }
 
-watch(template, (current) => defaultValues(current), { immediate: true })
+watch(template, (current) => {
+  defaultValues(current)
+  recipientCheck.value = null
+}, { immediate: true })
+watch(() => values.recipient, () => {
+  recipientCheck.value = null
+})
 
 onMounted(async () => {
   try {
@@ -202,6 +224,66 @@ onMounted(async () => {
     error.value = formatVaultError(err)
   }
 })
+
+async function validateRecipient () {
+  const address = String(values.recipient || '').trim()
+  if (!address) {
+    recipientCheck.value = null
+    return false
+  }
+  if (!wallet.value?.walletHash) {
+    recipientCheck.value = {
+      state: 'invalid',
+      message: t('WalletNotReady', {}, 'Wallet is not ready'),
+    }
+    return false
+  }
+  if (recipientCheck.value?.state === 'valid' && recipientCheck.value.address === address) {
+    return true
+  }
+
+  if (recipientValidation?.address === address) return recipientValidation.promise
+
+  recipientCheck.value = {
+    state: 'checking',
+    message: t('CheckingRecipient', {}, 'Checking recipient...'),
+  }
+  const promise = (async () => {
+    try {
+      const result = await validateVaultRecipient(address, isChipnet.value)
+      if (String(values.recipient || '').trim() !== address) return false
+      if (result.valid) {
+        recipientCheck.value = {
+          state: 'valid',
+          address,
+          message: t('RecipientIsPaytaca', {}, 'Subscribed Paytaca address'),
+        }
+        return true
+      }
+      const notSubscribed = result.reason === 'not_subscribed' || result.reason === 'not_paytaca'
+      recipientCheck.value = {
+        state: 'invalid',
+        message: notSubscribed
+          ? t('RecipientNotPaytaca', {}, 'This address is not subscribed to Paytaca. The recipient cannot claim the vault.')
+          : t('RecipientMustBeP2pkh', {}, 'The recipient must be a Paytaca P2PKH address.'),
+      }
+      return false
+    } catch (err) {
+      if (String(values.recipient || '').trim() !== address) return false
+      recipientCheck.value = {
+        state: 'invalid',
+        message: formatVaultError(err),
+      }
+      return false
+    }
+  })()
+  recipientValidation = { address, promise }
+  try {
+    return await promise
+  } finally {
+    if (recipientValidation?.promise === promise) recipientValidation = null
+  }
+}
 
 async function createVault () {
   error.value = ''
@@ -216,6 +298,13 @@ async function createVault () {
 
   preparing.value = true
   try {
+    if (template.value.fields.some((field) => field.key === 'recipient')) {
+      const validRecipient = await validateRecipient()
+      if (!validRecipient) {
+        error.value = recipientCheck.value?.message || t('RecipientNotPaytaca', {}, 'This address is not subscribed to Paytaca. The recipient cannot claim the vault.')
+        return
+      }
+    }
     const publicKey = await wallet.value.getPublicKey('0/0')
     const params = buildTemplateParams(
       template.value.id,

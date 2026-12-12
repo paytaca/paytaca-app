@@ -22,3 +22,7 @@ export function convertCashAddress (address) {
 export function getWalletByNetwork () {
   return { sendBch: async () => ({ success: true }) }
 }
+
+export function getWatchtowerApiUrl () {
+  return 'http://watchtower.test'
+}

@@ -23,6 +23,16 @@
                   <q-chip v-if="vault.is_archived" dense square size="sm" color="grey-3" text-color="grey-9">
                     {{ $t('Archived', {}, 'Archived') }}
                   </q-chip>
+                  <q-chip
+                    v-else-if="vaultExpired"
+                    dense
+                    square
+                    size="sm"
+                    color="orange-1"
+                    text-color="orange-9"
+                  >
+                    {{ $t('VaultExpired', {}, 'Expired') }}
+                  </q-chip>
                 </div>
                 <div class="vault-subtext text-grey q-mt-xs">{{ templateName }}</div>
               </div>
@@ -61,6 +71,9 @@
                 {{ vault.is_subscribed ? $t('Indexed', {}, 'Address indexed') : $t('NotIndexed', {}, 'Address not indexed yet') }}
               </span>
             </div>
+            <q-banner v-if="depositClosedMessage" class="bg-orange-1 text-orange-9 q-mt-md" rounded>
+              <div class="vault-text">{{ depositClosedMessage }}</div>
+            </q-banner>
           </q-card-section>
         </q-card>
 
@@ -82,7 +95,7 @@
           <q-card-section class="vault-card-body">
             <div class="vault-section-title q-mb-md">{{ $t('VaultActions', {}, 'Actions') }}</div>
             <div class="vault-actions">
-              <q-btn color="blue-6" icon="download" :label="$t('Deposit', {}, 'Deposit')" :disable="busy" @click="openDeposit" />
+              <q-btn color="blue-6" icon="download" :label="$t('Deposit', {}, 'Deposit')" :disable="busy || depositsClosed" @click="openDeposit" />
               <q-btn
                 v-if="isTransferSender"
                 color="orange-8"
@@ -179,7 +192,9 @@ import { formatVaultError, vaultRequest, getActiveWallet } from 'src/wallet/vaul
 import {
   describeVaultParams,
   getTemplateDisplay,
+  isVaultDepositClosed,
   pubkeyToPkh,
+  shouldArchiveExpiredVault,
 } from 'src/wallet/vaults/templates'
 import { buildVaultContract } from 'src/wallet/vaults/contract'
 import {
@@ -203,6 +218,7 @@ const { t } = useI18n()
 
 const vault = ref(null)
 const utxos = ref([])
+const balanceKnown = ref(false)
 const error = ref('')
 const busy = ref(false)
 const depositOpen = ref(false)
@@ -216,6 +232,7 @@ let networkTimePoll = null
 let previousBalance = null
 let checkingBalance = false
 let checkingNetworkTime = false
+const archiving = ref(false)
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => Boolean(store.getters['global/isChipnet']))
@@ -308,6 +325,31 @@ const canReclaimMecenas = computed(
     Boolean(walletPkh.value) &&
     walletPkh.value === vault.value?.params?.funder
 )
+const vaultExpired = computed(() => isTransfer.value && reclaimDeadlinePassed.value)
+const depositsClosed = computed(() =>
+  isVaultDepositClosed(vault.value, networkMedianTime.value, now.value)
+)
+const depositClosedMessage = computed(() => {
+  if (!vault.value) return ''
+  if (vault.value.is_archived) {
+    return t('VaultArchivedDepositsClosed', {}, 'This vault is archived. Deposits are disabled.')
+  }
+  if (depositsClosed.value) {
+    if (reclaimDeadlinePassed.value) {
+      return t(
+        'VaultExpiredDepositsClosed',
+        {},
+        'The reclaim deadline has passed. Deposits are disabled; use the available actions to withdraw any remaining balance.'
+      )
+    }
+    return t(
+      'VaultDepositDeadlinePending',
+      {},
+      'The reclaim deadline has been reached locally. Deposits are disabled while the network catches up.'
+    )
+  }
+  return ''
+})
 const depositUri = computed(() => {
   if (!vault.value?.address) return ''
   const scheme = isChipnet.value ? 'bchtest' : 'bitcoincash'
@@ -316,6 +358,36 @@ const depositUri = computed(() => {
   const query = Number.isFinite(amount) && amount > 0 ? `?amount=${amount}` : ''
   return `${scheme}:${address}${query}`
 })
+
+async function setArchived (archived) {
+  if (!vault.value || !wallet.value?.walletHash) return null
+  vault.value = await vaultRequest(
+    wallet.value,
+    'patch',
+    `/vaults/${encodeURIComponent(vault.value.address)}/`,
+    { data: { is_archived: archived } }
+  )
+  return vault.value
+}
+
+async function autoArchiveRetiredVault () {
+  if (archiving.value || !balanceKnown.value) return false
+  if (!shouldArchiveExpiredVault(vault.value, {
+    deadlinePassed: reclaimDeadlinePassed.value,
+    balance: sumUtxos(utxos.value),
+    isSubscribed: Boolean(vault.value?.is_subscribed),
+  })) return false
+
+  archiving.value = true
+  try {
+    await setArchived(true)
+    return true
+  } catch {
+    return false
+  } finally {
+    archiving.value = false
+  }
+}
 
 async function load () {
   if (!wallet.value?.walletHash) {
@@ -331,8 +403,19 @@ async function load () {
       `/vaults/${encodeURIComponent(address)}/`
     )
     buildVaultContract(vault.value, isChipnet.value)
-    await Promise.all([loadWalletPkh(), refreshNetworkTime()])
+    await loadWalletPkh()
+    if (vault.value.viewer_role === 'recipient') {
+      await router.replace({
+        name: 'app-vault-received',
+        params: { address: vault.value.address },
+      })
+      return
+    }
+    await refreshNetworkTime()
     await refreshVaultBalance()
+    if (!vault.value.is_archived && isTransfer.value && reclaimDeadlinePassed.value) {
+      startBalancePoll()
+    }
     startNetworkTimePoll()
   } catch (err) {
     error.value = formatVaultError(err)
@@ -373,6 +456,7 @@ function startNetworkTimePoll () {
     now.value = Date.now()
     if (reclaimDeadlinePassed.value && !reclaimNetworkPending.value) {
       stopNetworkTimePoll()
+      if (!vault.value?.is_archived) startBalancePoll()
       return
     }
     refreshNetworkTime()
@@ -382,19 +466,37 @@ function startNetworkTimePoll () {
 async function refreshVaultBalance () {
   if (!vault.value || checkingBalance) return
   checkingBalance = true
+  balanceKnown.value = false
   try {
     const next = await fetchVaultUtxos(vault.value.address, isChipnet.value)
     const current = sumUtxos(next)
     utxos.value = next
+    balanceKnown.value = true
     if (previousBalance !== null && previousBalance === 0n && current > 0n) {
       goToFunded(next[0]?.txid)
     }
     previousBalance = current
-    if (current > 0n) stopBalancePoll()
+    if (current > 0n) {
+      if (!isTransfer.value || !reclaimDeadlinePassed.value || vault.value?.is_archived) {
+        stopBalancePoll()
+      }
+    } else if (await autoArchiveRetiredVault()) {
+      stopBalancePoll()
+      $q.notify({
+        type: 'info',
+        message: t('VaultRetired', {}, 'Expired vault archived.'),
+        timeout: 5000,
+      })
+    }
   } catch {
   } finally {
     checkingBalance = false
   }
+}
+
+function startBalancePoll () {
+  stopBalancePoll()
+  balancePoll = setInterval(refreshVaultBalance, 10000)
 }
 
 function stopBalancePoll () {
@@ -503,12 +605,21 @@ function spendHodl (params) {
 }
 
 function openDeposit () {
+  if (depositsClosed.value) {
+    $q.notify({ type: 'warning', message: depositClosedMessage.value, timeout: 5000 })
+    return
+  }
   depositAmount.value = ''
   depositOpen.value = true
 }
 
 async function deposit () {
   if (!vault.value) return
+  if (depositsClosed.value) {
+    depositOpen.value = false
+    $q.notify({ type: 'warning', message: depositClosedMessage.value, timeout: 5000 })
+    return
+  }
   const amount = Number(depositAmount.value)
   if (!Number.isFinite(amount) || amount <= 0) return
   busy.value = true
@@ -534,12 +645,7 @@ async function deposit () {
 async function toggleArchive () {
   if (!vault.value) return
   try {
-    vault.value = await vaultRequest(
-      wallet.value,
-      'patch',
-      `/vaults/${encodeURIComponent(vault.value.address)}/`,
-      { data: { is_archived: !vault.value.is_archived } }
-    )
+    await setArchived(!vault.value.is_archived)
   } catch (err) {
     $q.notify({ type: 'error', message: formatVaultError(err), timeout: 5000 })
   }
@@ -585,9 +691,9 @@ onMounted(async () => {
     return
   }
   await load()
-  if (sumUtxos(utxos.value) === 0n) {
-    stopBalancePoll()
-    balancePoll = setInterval(refreshVaultBalance, 10000)
+  if (vault.value?.viewer_role === 'recipient') return
+  if (!vault.value?.is_archived && sumUtxos(utxos.value) === 0n) {
+    startBalancePoll()
   }
 })
 

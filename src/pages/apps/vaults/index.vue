@@ -13,10 +13,11 @@
               <div class="vault-hero-copy">
                 <div class="text-h5 text-bold">{{ $t('Vaults', {}, 'Vaults') }}</div>
                 <div class="vault-subtext text-grey q-mt-xs">
-                  {{ $t('VaultsDescription', {}, 'Smart contract vaults owned by this wallet.') }}
+                  {{ vaultsDescription }}
                 </div>
               </div>
               <q-btn
+                v-if="viewMode === 'owned'"
                 class="vault-new-btn"
                 rounded
                 glossy
@@ -29,7 +30,20 @@
           </q-card-section>
         </q-card>
 
-        <div class="row items-center q-mt-md q-mb-sm">
+        <q-tabs
+          v-model="viewMode"
+          dense
+          no-caps
+          align="left"
+          class="q-mt-md vault-tabs"
+          active-color="primary"
+          indicator-color="primary"
+        >
+          <q-tab name="owned" icon="mdi-safe-square-outline" :label="$t('MyVaults', {}, 'My vaults')" />
+          <q-tab name="received" icon="mdi-gift-outline" :label="$t('ReceivedVaults', {}, 'Received')" />
+        </q-tabs>
+
+        <div class="row items-center q-mt-sm q-mb-sm">
           <q-toggle
             v-model="includeArchived"
             :label="$t('ShowArchived', {}, 'Show archived')"
@@ -52,10 +66,12 @@
             <q-icon name="mdi-safe-square-outline" size="36px" />
           </div>
           <div class="text-subtitle1 text-bold q-mt-md">
-            {{ $t('NoVaultsYetTitle', {}, 'No vaults yet') }}
+            {{ viewMode === 'received' ? $t('NoReceivedVaultsTitle', {}, 'No vaults received') : $t('NoVaultsYetTitle', {}, 'No vaults yet') }}
           </div>
           <div class="vault-subtext q-mt-xs" style="max-width: 320px">
-            {{ $t('NoVaultsYet', {}, 'Create a vault to lock BCH into a contract.') }}
+            {{ viewMode === 'received'
+              ? $t('NoReceivedVaults', {}, 'Vaults sent to your Paytaca addresses appear here.')
+              : $t('NoVaultsYet', {}, 'Create a vault to lock BCH into a contract.') }}
           </div>
         </div>
 
@@ -80,7 +96,7 @@
                 flat
                 round
                 icon="chevron_right"
-                :to="{ name: 'app-vault', params: { address: vault.address } }"
+                :to="vaultRoute(vault)"
               />
             </div>
           </q-card-section>
@@ -91,7 +107,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useStore } from 'vuex'
 import HeaderNav from 'src/components/header-nav'
@@ -106,9 +122,15 @@ const vaults = ref([])
 const loading = ref(false)
 const error = ref('')
 const includeArchived = ref(false)
+const viewMode = ref('owned')
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const wallet = ref(null)
+const vaultsDescription = computed(() =>
+  viewMode.value === 'received'
+    ? t('ReceivedVaultsDescription', {}, 'Vaults sent to your Paytaca addresses, ready to claim.')
+    : t('VaultsDescription', {}, 'Smart contract vaults owned by this wallet.')
+)
 
 function templateName (vault) {
   return getTemplateDisplay(vault.template_id, vault.template_version, t).name
@@ -117,6 +139,11 @@ function templateName (vault) {
 function shorten (value) {
   const text = String(value || '')
   return text.length > 24 ? `${text.slice(0, 12)}…${text.slice(-8)}` : text
+}
+
+function vaultRoute (vault) {
+  const name = viewMode.value === 'received' ? 'app-vault-received' : 'app-vault'
+  return { name, params: { address: vault.address } }
 }
 
 async function loadVaults () {
@@ -128,7 +155,10 @@ async function loadVaults () {
   error.value = ''
   try {
     vaults.value = await vaultRequest(wallet.value, 'get', '/vaults/', {
-      params: { include_archived: includeArchived.value ? 1 : 0 },
+      params: {
+        include_archived: includeArchived.value ? 1 : 0,
+        role: viewMode.value === 'received' ? 'recipient' : undefined,
+      },
     })
   } catch (err) {
     error.value = formatVaultError(err)
@@ -136,6 +166,11 @@ async function loadVaults () {
     loading.value = false
   }
 }
+
+watch(viewMode, () => {
+  vaults.value = []
+  loadVaults()
+})
 
 onMounted(async () => {
   try {
