@@ -34,6 +34,9 @@ async function signOAuthMessage(userId, wif, timestamp, domain) {
     return binToHex(signature)
   } finally {
     decoded.privateKey.fill(0)
+    // Strings are immutable; overwriting the copy this function owns is the
+    // best-effort way to keep the WIF out of the live heap.
+    wif.replace(/[^\n]/g, '0')
   }
 }
 
@@ -262,6 +265,9 @@ export function formatVaultError(error) {
   return message || 'Vault request failed'
 }
 
+// Privacy note: this calls the unauthenticated watchtower /address-info/
+// endpoint with the user-supplied recipient address, so the lookup is
+// observable server-side and timestamps who the user is about to pay.
 export async function validateVaultRecipient(address, isChipnet) {
   let canonical
   try {

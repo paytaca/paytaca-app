@@ -161,6 +161,9 @@ export function buildContractArgs(templateId, templateVersion, params) {
   }
 }
 
+// Must match `int minerFee = 1000` hardcoded in Mecenas.cash and
+// MecenasV2.cash; a mismatch breaks every claim at the contract's
+// changeValue check and skews mecenasEligibleUtxos headroom.
 export const MECENAS_MINER_FEE = 1000n
 const MECENAS_FEE_HEADROOM = 1000n
 export const MECENAS_BLOCKS_PER_DAY = 144

@@ -249,6 +249,7 @@ let previousBalance = null
 let checkingBalance = false
 let checkingNetworkTime = false
 const archiving = ref(false)
+const pendingDepositRecords = new Set()
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => Boolean(store.getters['global/isChipnet']))
@@ -486,6 +487,15 @@ async function load () {
     error.value = formatVaultError(err)
     return
   }
+  // Redirect recipients before the contract rebuild: they never act on this
+  // page and the build initializes the Electrum provider they don't need.
+  if (vault.value.viewer_role === 'recipient') {
+    await router.replace({
+      name: 'app-vault-received',
+      params: { address: vault.value.address },
+    })
+    return
+  }
   try {
     buildVaultContract(vault.value, isChipnet.value)
   } catch (err) {
@@ -494,13 +504,6 @@ async function load () {
   }
   try {
     await loadWalletPkh()
-    if (vault.value.viewer_role === 'recipient') {
-      await router.replace({
-        name: 'app-vault-received',
-        params: { address: vault.value.address },
-      })
-      return
-    }
     await refreshNetworkTime()
     await refreshVaultBalance()
     if (
@@ -563,11 +566,38 @@ function startNetworkTimePoll () {
   }, 60000)
 }
 
+function recordDepositWithRetry (address, txid) {
+  const key = `${address}:${txid}`
+  pendingDepositRecords.add(key)
+  recordVaultDeposit(wallet.value, address, txid)
+    .then(() => pendingDepositRecords.delete(key))
+    .catch(() => {
+      $q.notify({
+        type: 'warning',
+        message: t(
+          'VaultDepositRecordFailed',
+          {},
+          'The deposit was sent but could not be recorded with the watchtower. It may not appear in the vault list until it syncs.'
+        ),
+        timeout: 5000,
+      })
+    })
+}
+
+function retryPendingDepositRecords () {
+  if (!pendingDepositRecords.size || !wallet.value) return
+  for (const key of [...pendingDepositRecords]) {
+    const [address, txid] = key.split(':')
+    recordDepositWithRetry(address, txid)
+  }
+}
+
 async function refreshVaultBalance () {
   if (!vault.value || checkingBalance) return
   checkingBalance = true
   balanceKnown.value = false
   try {
+    retryPendingDepositRecords()
     const next = await fetchVaultUtxos(vault.value.address, isChipnet.value)
     const current = sumUtxos(next)
     utxos.value = next
@@ -743,17 +773,7 @@ async function deposit () {
       sats: Math.round(amount * 1e8),
     })
     if (isMecenas.value && tx?.txid) {
-      recordVaultDeposit(wallet.value, vault.value.address, tx.txid).catch(() => {
-        $q.notify({
-          type: 'warning',
-          message: t(
-            'VaultDepositRecordFailed',
-            {},
-            'The deposit was sent but could not be recorded with the watchtower. It may not appear in the vault list until it syncs.'
-          ),
-          timeout: 5000,
-        })
-      })
+      recordDepositWithRetry(vault.value.address, tx.txid)
     }
     depositOpen.value = false
     $q.notify({

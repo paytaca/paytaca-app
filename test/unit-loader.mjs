@@ -178,11 +178,11 @@ const SCOPED_STUBS = {
   },
   'src/cashscripts/vaults/Mecenas.json': {
     url: jsonModule('src/cashscripts/vaults/Mecenas.json'),
-    parents: [srcFile('wallet/vaults/contract.js')]
+    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
   },
   'src/cashscripts/vaults/MecenasV2.json': {
     url: jsonModule('src/cashscripts/vaults/MecenasV2.json'),
-    parents: [srcFile('wallet/vaults/contract.js')]
+    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
   },
   '@generalprotocols/price-oracle': {
     url: realPriceOracle,

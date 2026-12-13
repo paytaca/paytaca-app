@@ -28,6 +28,8 @@ import {
 } from '../src/wallet/vaults/contract.js'
 import { parseOracleResponse, priceTargetFromPercentIncrease } from '../src/wallet/vaults/oracle.js'
 import { resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
+import MecenasArtifact from 'src/cashscripts/vaults/Mecenas.json'
+import MecenasV2Artifact from 'src/cashscripts/vaults/MecenasV2.json'
 
 const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
 const OWNER_PUBKEY = binToHex(secp256k1.derivePublicKeyCompressed(new Uint8Array(32).fill(1)))
@@ -280,6 +282,16 @@ describe('vault address helpers', () => {
 })
 
 describe('mecenas payout math', () => {
+  it('keeps the JS miner fee in sync with the contract sources', () => {
+    for (const artifact of [MecenasArtifact, MecenasV2Artifact]) {
+      assert.match(
+        artifact.source,
+        /int minerFee = 1000;/,
+        `${artifact.contractName} must declare minerFee = 1000 to match MECENAS_MINER_FEE`
+      )
+    }
+  })
+
   it('splits the pledge and change while leaving the miner fee', () => {
     const outputs = mecenasOutputs(1000000n, 100000n)
     assert.equal(outputs.recipient, 100000n)
