@@ -47,10 +47,11 @@ function networkKey() {
   return Store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
 }
 
-// Dedicated branch for vault OAuth identity (same pattern as the payment
-// hub's `7/0`), so the key that authenticates to the watchtower never
-// doubles as a receive address that holds funds.
-const OAUTH_ADDRESS_PATH = '7/0'
+// Watchtower binds the OAuth user to the wallet's registered `0/0` address:
+// /token re-derives the address from the pubkey and compares it to the stored
+// registration, and vault auth rejects tokens for addresses not registered
+// to the wallet. A dedicated branch would fail both checks.
+const OAUTH_ADDRESS_PATH = '0/0'
 
 export async function getActiveWallet() {
   const index = Store.getters['global/getWalletIndex']
