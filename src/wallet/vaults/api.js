@@ -21,21 +21,24 @@ async function getCrypto() {
 }
 
 // Signs the OAuth challenge with key material that never leaves this call:
-// the decoded private key is consumed, cleared immediately after signing,
-// and only the resulting DER signature escapes the function scope.
-async function signOAuthMessage(userId, wif, timestamp, domain) {
-  const message = `bitcoincash-oauth|${domain}|${userId}|${timestamp}`
+// the WIF, its decoded private key, and the signature all live in one scope;
+// the decoded bytes are zeroed and the WIF string overwritten before return.
+// Only the signature hex and the timestamp escape.
+async function signWithWalletPath(wallet, path, userId) {
+  const wif = await wallet.getPrivateKey(path)
+  const timestamp = Math.floor(Date.now() / 1000)
+  const message = `bitcoincash-oauth|${oauthDomain()}|${userId}|${timestamp}`
   const { secp256k1: secp, sha256: sha } = await getCrypto()
   const decoded = decodePrivateKeyWif(wif)
   if (typeof decoded === 'string') throw new Error(decoded)
   try {
     const messageHash = sha.hash(new TextEncoder().encode(message))
     const signature = secp.signMessageHashDER(decoded.privateKey, messageHash)
-    return binToHex(signature)
+    return { timestamp, signature: binToHex(signature) }
   } finally {
     decoded.privateKey.fill(0)
-    // Strings are immutable; overwriting the copy this function owns is the
-    // best-effort way to keep the WIF out of the live heap.
+    // Strings are immutable; overwriting the copy this function owns is
+    // the best-effort way to keep the WIF out of the live heap.
     wif.replace(/[^\n]/g, '0')
   }
 }
@@ -43,6 +46,11 @@ async function signOAuthMessage(userId, wif, timestamp, domain) {
 function networkKey() {
   return Store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
 }
+
+// Dedicated branch for vault OAuth identity (same pattern as the payment
+// hub's `7/0`), so the key that authenticates to the watchtower never
+// doubles as a receive address that holds funds.
+const OAUTH_ADDRESS_PATH = '7/0'
 
 export async function getActiveWallet() {
   const index = Store.getters['global/getWalletIndex']
@@ -122,9 +130,7 @@ async function oauthRequest(path, body, signature) {
 }
 
 async function registerOAuth(wallet, path, identity, walletHash) {
-  const timestamp = Math.floor(Date.now() / 1000)
-  const wif = await wallet.getPrivateKey(path)
-  const signature = await signOAuthMessage(walletHash, wif, timestamp, oauthDomain())
+  const { timestamp, signature } = await signWithWalletPath(wallet, path, walletHash)
   const response = await oauthRequest(
     '/register',
     {
@@ -144,9 +150,7 @@ async function registerOAuth(wallet, path, identity, walletHash) {
 }
 
 async function requestOAuthToken(wallet, path, identity, userId) {
-  const timestamp = Math.floor(Date.now() / 1000)
-  const wif = await wallet.getPrivateKey(path)
-  const signature = await signOAuthMessage(userId, wif, timestamp, oauthDomain())
+  const { timestamp, signature } = await signWithWalletPath(wallet, path, userId)
   const response = await oauthRequest(
     '/token',
     {
@@ -180,9 +184,7 @@ async function login(wallet) {
   const walletHash = wallet.walletHash
   if (!walletHash) throw new Error('Wallet is not ready')
 
-  const paths = ['0/0']
-  const lastIndex = Number(Store.getters['global/getLastAddressIndex']('bch'))
-  if (Number.isInteger(lastIndex) && lastIndex > 0) paths.push(`0/${lastIndex}`)
+  const paths = [OAUTH_ADDRESS_PATH]
 
   let lastError = null
   for (const path of paths) {
