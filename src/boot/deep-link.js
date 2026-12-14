@@ -1,9 +1,12 @@
 import { boot } from 'quasar/wrappers'
 import { App } from '@capacitor/app'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 
 import { parseWalletConnectUri } from '../wallet/walletconnect'
 import { parsePaymentUri } from 'src/wallet/payment-uri'
 import { extractWifFromUrl } from 'src/wallet/sweep'
+
+const NativeApp = registerPlugin('NativeApp')
 
 let wizDeliverySeq = 0
 
@@ -120,8 +123,9 @@ export default boot(({ router, /* store */ }) => {
   // A cold start delivers the link before this boot file runs: SceneDelegate
   // flushes the launch URL once the scene is active, when Capacitor's App
   // plugin has not registered its notification observer yet, so the retained
-  // event is dropped. The proxy still records that URL (lastURL), which
-  // App.getLaunchUrl() reads back - replay it here.
+  // event is dropped. SceneDelegate also stores the actual scene launch URL,
+  // which NativeApp.consumeLaunchUrl() reads and clears once. App.getLaunchUrl()
+  // is not used on iOS because its lastURL is never cleared.
   // The retained event and this replay can carry the same link, so dispatch
   // each link once within the boot window.
   const bootDelivered = new Set()
@@ -134,9 +138,30 @@ export default boot(({ router, /* store */ }) => {
   }
 
   App.addListener('appUrlOpen', event => deliverUrl(event.url))
-  App.getLaunchUrl()
-    .then(result => deliverUrl(result?.url))
-    .catch(error => console.error('Unable to read the launch URL', error))
+
+  const deliverLaunchUrl = async () => {
+    if (Capacitor.getPlatform() === 'ios') {
+      try {
+        // App.getLaunchUrl() reads Capacitor's sticky lastURL, so it replays the
+        // last deep link on every cold start. Consume the scene's actual launch
+        // URL once instead.
+        const result = await NativeApp.consumeLaunchUrl()
+        deliverUrl(result?.url)
+      } catch (error) {
+        console.error('Unable to read the launch URL', error)
+      }
+      return
+    }
+
+    try {
+      const result = await App.getLaunchUrl()
+      deliverUrl(result?.url)
+    } catch (error) {
+      console.error('Unable to read the launch URL', error)
+    }
+  }
+
+  deliverLaunchUrl()
     .finally(() => setTimeout(() => bootDelivered.clear(), 1000))
 
 })

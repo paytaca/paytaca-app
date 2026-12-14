@@ -12,6 +12,7 @@ class PluginViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ScreenshotSecurityPlugin())
         bridge?.registerPluginInstance(AudioModePlugin())
         bridge?.registerPluginInstance(DeferredReferralPlugin())
+        bridge?.registerPluginInstance(NativeAppPlugin())
         hideScrollEdgeEffects()
     }
 
