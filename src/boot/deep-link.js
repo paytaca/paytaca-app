@@ -63,6 +63,12 @@ export default boot(({ router, /* store */ }) => {
       } else if (kind === 'marketplace' && orderId) {
         router.push({ name: 'app-marketplace-order', params: { orderId } })
       }
+    } else if (url.host === 'marketplace.paytaca.com' && /^\/storefront\/[^/]+\/?$/.test(url.pathname)) {
+      // Storefront share: https://marketplace.paytaca.com/storefront/7
+      // Must be checked BEFORE the paytaca:/ethereum: payment branch below —
+      // iOS delivers the universal link as paytaca://marketplace.paytaca.com/storefront/7.
+      const storefrontId = url.pathname.match(/^\/storefront\/([^/]+)\/?$/)[1]
+      router.push({ name: 'app-marketplace-storefront', params: { storefrontId } })
     } else if (url.protocol === 'bitcoincash:') {
       // will need to refactor to have similar behavior as in qr scanner page
       router.push({

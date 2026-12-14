@@ -556,7 +556,9 @@ function goBack() {
   else $router.push({ name: 'app-marketplace' })
 }
 async function shareStore() {
-  const url = window.location.href
+  const storefrontId = props.storefrontId || storefront.value?.id
+  if (!storefrontId) return
+  const url = `https://marketplace.paytaca.com/storefront/${storefrontId}`
   try {
     if (navigator.share) {
       await navigator.share({ title: storefront.value?.name, url })
