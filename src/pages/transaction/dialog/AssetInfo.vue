@@ -252,7 +252,7 @@
           </div>
 
           <q-btn
-            v-if="isCauldronToken"
+            v-if="hasTokenPage"
             outline
             no-caps
             color="primary"
@@ -274,6 +274,7 @@
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchTokensList } from 'src/wallet/cauldron/tokens'
+import { getBcmrBackend } from 'src/wallet/cashtokens'
 import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import Chart from 'chart.js/auto'
 import TokenPageDialog from './TokenPageDialog.vue'
@@ -308,6 +309,8 @@ export default {
       loadingTokenPrice: false,
       // Cauldron market data (TVL, 24h change) for the token
       cauldronTokenData: null,
+      // BCMR metadata advertises a token page for this token
+      tokenPageAvailable: false,
       // Active slide of the token market-info carousel
       marketSlide: 'price'
     }
@@ -424,6 +427,9 @@ export default {
     isCauldronToken () {
       return !!this.asset?.id?.startsWith?.('ct/')
     },
+    hasTokenPage () {
+      return this.isCauldronToken && this.tokenPageAvailable === true
+    },
     cauldronTokenUrl () {
       // Only surface the link once Cauldron confirms the token is listed
       if (!this.isCauldronToken || !this.cauldronTokenData) return null
@@ -527,13 +533,16 @@ export default {
         // Reset loading state when showing new asset
         this.loadingTokenPrice = false
         this.cauldronTokenData = null
+        this.tokenPageAvailable = false
         this.marketSlide = 'price'
         this.asset = asset
         this.$refs.dialog.show()
 
         // Load Cauldron market data (TVL, 24h change, trading page link) for CashTokens
         if (asset.id?.startsWith?.('ct/')) {
-          this.loadCauldronTokenData(asset.id.replace('ct/', ''))
+          const category = asset.id.replace('ct/', '')
+          this.loadCauldronTokenData(category)
+          this.loadTokenPageAvailability(category)
         }
 
         // Fetch price using unified asset-prices API for both BCH and tokens
@@ -673,6 +682,17 @@ export default {
         this.cauldronTokenData = tokens?.[0] || null
       } catch (error) {
         console.debug('Cauldron market data not available for token:', tokenId, error)
+      }
+    },
+    async loadTokenPageAvailability (category) {
+      if (!category) return
+      try {
+        const { data } = await getBcmrBackend().get(`tokens/${category}/`, { timeout: 10000 })
+        // Guard against stale responses if another asset was opened meanwhile
+        if (this.asset?.id !== `ct/${category}`) return
+        this.tokenPageAvailable = data?.hasTokenPage === true
+      } catch (error) {
+        console.debug('Token page metadata not available for token:', category, error)
       }
     },
 
