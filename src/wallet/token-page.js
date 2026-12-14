@@ -3,6 +3,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 
 export const TOKEN_PAGE_EXTENSION_ID = 'token-page'
+// Keep in lockstep with the CHIP revision: bumping this changes the accepted extension contract.
 export const SUPPORTED_TOKEN_PAGE_VERSIONS = Object.freeze(['0.1.0'])
 
 export const TOKEN_PAGE_SANITIZE_CONFIG = Object.freeze({
@@ -718,8 +719,9 @@ class MarkupRenderer {
         return
       case 'list': {
         const ordered = node.listType === 'ordered'
-        const start = node.listStart
-        const open = ordered && start !== 1 ? `<ol start="${Number(start)}">` : ordered ? '<ol>' : '<ul>'
+        const start = Number(node.listStart)
+        const startIsValid = Number.isSafeInteger(start) && start >= 0 && start <= 999999999
+        const open = ordered && startIsValid && start !== 1 ? `<ol start="${start}">` : ordered ? '<ol>' : '<ul>'
         this.push(open)
         this.renderChildren(node)
         this.push(ordered ? '</ol>' : '</ul>')
@@ -736,7 +738,10 @@ class MarkupRenderer {
       case 'link': {
         const destination = node.destination || ''
         if (isHttpsUrl(destination)) {
-          this.push(`<a href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer nofollow">`)
+          const title = typeof node.title === 'string' && node.title
+            ? ` title="${escapeHtml(node.title)}"`
+            : ''
+          this.push(`<a href="${escapeHtml(destination)}"${title} target="_blank" rel="noopener noreferrer nofollow">`)
           this.renderChildren(node)
           this.push('</a>')
         } else {
