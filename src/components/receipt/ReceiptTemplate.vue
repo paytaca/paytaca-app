@@ -1,5 +1,5 @@
 <template>
-  <div class="receipt-wrapper">
+  <div class="receipt-wrapper" :style="wrapperStyle">
     <div class="receipt-card">
       <div class="receipt-status" :class="isReceived ? 'is-incoming' : 'is-outgoing'">
         <span class="receipt-check">✓</span>
@@ -46,7 +46,7 @@
         </div>
 
         <div v-if="!isNft && fiatAmount" class="receipt-row">
-          <span class="receipt-row-label">Value at time</span>
+          <span class="receipt-row-label">Value at the time</span>
           <span class="receipt-row-value">{{ fiatAmount }}</span>
         </div>
 
@@ -145,7 +145,8 @@ export default {
     transactionMemo: { type: String, default: '' },
     transactionId: { type: String, default: '' },
     isNft: Boolean,
-    nftImageUrl: { type: String, default: '' }
+    nftImageUrl: { type: String, default: '' },
+    wrapperBackground: { type: String, default: '' }
   },
   data () {
     return {
@@ -153,6 +154,9 @@ export default {
     }
   },
   computed: {
+    wrapperStyle () {
+      return this.wrapperBackground ? { background: this.wrapperBackground } : null
+    },
     truncatedTxId () {
       if (!this.transactionId) return ''
       return `${this.transactionId.slice(0, 8)}...${this.transactionId.slice(-8)}`
@@ -188,7 +192,7 @@ export default {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding: 38px 16px 18px;
+  padding: 96px 16px 18px;
   background: linear-gradient(135deg, #e6f6f0 0%, #edf4f8 100%);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
   color: #1f2a30;

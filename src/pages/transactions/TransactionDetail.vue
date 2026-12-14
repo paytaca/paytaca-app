@@ -169,7 +169,7 @@
                 v-if="!isNft && displayFiatAmount !== null && displayFiatAmount !== undefined"
                 class="tx-receipt-row"
               >
-                <span class="tx-receipt-row-label">{{ $t('ValueAtTime', {}, 'Value at time') }}</span>
+                <span class="tx-receipt-row-label">{{ $t('ValueAtTime', {}, 'Value at the time') }}</span>
                 <span class="tx-receipt-row-value">
                   {{ parseFiatCurrency(displayFiatAmount, selectedMarketCurrency) }}
                   <q-icon
@@ -519,6 +519,7 @@
     :transaction-id="transactionId"
     :is-nft="isNft"
     :nft-image-url="nftImageUrl"
+    :wrapper-background="receiptWrapperBackground"
   />
 </template>
 
@@ -969,12 +970,8 @@ export default {
       }
       return themeMap[this.theme] || 'grey-4'
     },
-    wrapperBackgroundStyle () {
-      const theme = this.theme
-      const isDark = this.darkMode
-      
-      // Map of themes to their background colors [dark, light]
-      const themeBackgrounds = {
+    themeBackgrounds () {
+      return {
         'glassmorphic-blue': {
           dark: '#273746',
           light: '#ecf3f3'
@@ -992,14 +989,16 @@ export default {
           light: '#f3ecec'
         }
       }
-      
-      // Default to blue theme if theme not found
-      const bgColors = themeBackgrounds[theme] || themeBackgrounds['glassmorphic-blue']
-      const backgroundColor = isDark ? bgColors.dark : bgColors.light
-      
+    },
+    wrapperBackgroundStyle () {
+      const bgColors = this.themeBackgrounds[this.theme] || this.themeBackgrounds['glassmorphic-blue']
       return {
-        backgroundColor: backgroundColor
+        backgroundColor: this.darkMode ? bgColors.dark : bgColors.light
       }
+    },
+    receiptWrapperBackground () {
+      const bgColors = this.themeBackgrounds[this.theme] || this.themeBackgrounds['glassmorphic-blue']
+      return bgColors.light
     },
     attributeDetails () {
       if (!Array.isArray(this.tx?.attributes)) return []
