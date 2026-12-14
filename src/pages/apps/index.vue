@@ -556,7 +556,7 @@ export default {
           id: 'cryptoswap',
           name: this.$t('CryptoSwap'),
           description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.'),
-          iconName: 'mdi-swap-horizontal-bold',
+          iconName: 'mdi-sync',
           path: '/apps/crypto-swap',
           active: !this.$store.getters['global/isChipnet'],
           iconStyle: 'font-size: 4.7em',
