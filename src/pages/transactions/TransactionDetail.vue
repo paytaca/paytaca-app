@@ -266,6 +266,97 @@
               </div>
             </div>
 
+            <template v-if="metadataBadges?.length || attributeDetails?.length">
+              <q-separator class="q-mt-lg q-mb-md"/>
+              <div class="tx-receipt-metadata">
+                <div class="tx-receipt-metadata-header">
+                  <div class="tx-receipt-metadata-title">{{ $t('TransactionMetadata', {}, 'Transaction metadata') }}</div>
+                  <q-btn flat icon="more_vert" size="sm" padding="xs" round dense>
+                    <q-menu class="pt-card-2 text-bow" :class="getDarkModeClass(darkMode)">
+                      <q-item
+                        :active="displayRawAttributes"
+                        clickable v-close-popup
+                        @click="() => displayRawAttributes = true"
+                      >
+                        <q-item-section>
+                          <q-item-label>{{ $t('DisplayRawData', {}, 'Display raw data') }}</q-item-label>
+                        </q-item-section>
+                      </q-item>
+                      <q-item
+                        :active="!displayRawAttributes"
+                        clickable v-close-popup
+                        @click="() => displayRawAttributes = false"
+                      >
+                        <q-item-section>
+                          <q-item-label>{{ $t('DisplayRefinedData', {}, 'Display refined data') }}</q-item-label>
+                        </q-item-section>
+                      </q-item>
+                    </q-menu>
+                  </q-btn>
+                </div>
+                <q-slide-transition>
+                  <div v-if="!displayRawAttributes" class="transaction-metadata-badges">
+                    <q-badge
+                      v-for="(badge, index) in metadataBadges" :key="index"
+                      class="badge-item"
+                      :color="badgeColor"
+                      rounded
+                      @click.stop
+                    >
+                      <img v-if="badge?.icon && badge?.icon.startsWith('img:')" :src="badge.icon.replace('img:', '')" class="badge-icon-img q-mr-xs"/>
+                      <q-icon v-else-if="badge?.icon" :name="badge?.icon" class="q-mr-xs" size="14px"/>
+                      <span class="badge-text">
+                        {{ badge?.text }}
+                      </span>
+                      <q-popup-proxy :breakpoint="0">
+                        <div class="badge-popup pt-card pt-label" :class="getDarkModeClass(darkMode)">
+                          <div v-if="badge?.text?.length >= 14">
+                            {{ badge?.text }}
+                          </div>
+                          <div class="text-caption">{{ badge?.description }}</div>
+                        </div>
+                      </q-popup-proxy>
+                    </q-badge>
+                  </div>
+                </q-slide-transition>
+                <q-slide-transition>
+                  <div v-if="displayRawAttributes" class="tx-receipt-metadata-raw">
+                    <q-item
+                      v-for="(attribute, index) in tx?.attributes" :key="index"
+                      class="tx-receipt-metadata-raw-item"
+                    >
+                      <q-item-section side top>
+                        <q-item-label caption class="text-grey">
+                          #{{ index + 1 }}
+                        </q-item-label>
+                      </q-item-section>
+                      <q-item-section>
+                        <q-item-label caption class="text-grey row items-center justify-left">
+                          <div>{{ attribute?.key }}</div>
+                          <template v-if="attribute?.description">
+                            <q-icon size="1.25em" name="description" class="q-ml-xs"/>
+                            <q-menu class="pt-card-2 text-bow q-pa-sm" :class="getDarkModeClass(darkMode)">
+                              {{ attribute?.description }}
+                            </q-menu>
+                          </template>
+                        </q-item-label>
+                        <q-item-label class="text-left" style="word-break:break-all;">
+                          {{ attribute?.value }}
+                        </q-item-label>
+                      </q-item-section>
+                      <q-item-section side top>
+                        <q-btn
+                          flat icon="content_copy"
+                          size="sm" padding="xs sm"
+                          @click="() => copyToClipboard(JSON.stringify(attribute))"
+                        />
+                      </q-item-section>
+                    </q-item>
+                  </div>
+                </q-slide-transition>
+              </div>
+            </template>
+
             <div class="tx-receipt-callout">
               <div class="tx-receipt-callout-icon">
                 <q-icon name="verified_user" size="22px" />
@@ -318,97 +409,6 @@
           </div>
 
           <section class="tx-receipt-extras" :class="getDarkModeClass(darkMode)">
-
-        <!-- Transaction Metadata Section -->
-        <template v-if="metadataBadges?.length || attributeDetails?.length">
-          <q-separator spaced class="q-mt-lg"/>
-          <div class="section-block-ss">
-            <div class="row items-center justify-start q-mb-sm">
-              <div class="text-grey text-weight-medium text-caption">{{ $t('TransactionMetadata', {}, 'Transaction metadata') }}</div>
-              <q-btn flat icon="more_vert" size="sm" padding="xs" round dense>
-                <q-menu class="pt-card-2 text-bow" :class="getDarkModeClass(darkMode)">
-                  <q-item
-                    :active="displayRawAttributes"
-                    clickable v-close-popup
-                    @click="() => displayRawAttributes = true"
-                  >
-                    <q-item-section>
-                      <q-item-label>{{ $t('DisplayRawData', {}, 'Display raw data') }}</q-item-label>    
-                    </q-item-section>
-                  </q-item>
-                  <q-item
-                    :active="!displayRawAttributes"
-                    clickable v-close-popup
-                    @click="() => displayRawAttributes = false"
-                  >
-                    <q-item-section>
-                      <q-item-label>{{ $t('DisplayRefinedData', {}, 'Display refined data') }}</q-item-label>    
-                    </q-item-section>
-                  </q-item>
-                </q-menu>
-              </q-btn>
-            </div>
-          </div>
-          <q-slide-transition>
-            <div v-if="!displayRawAttributes" class="q-mt-sm q-mb-md">
-              <div v-if="metadataBadges?.length" class="transaction-metadata-badges">
-                <q-badge
-                  v-for="(badge, index) in metadataBadges" :key="index"
-                  class="badge-item"
-                  :color="badgeColor"
-                  rounded
-                  @click.stop
-                >
-                  <img v-if="badge?.icon && badge?.icon.startsWith('img:')" :src="badge.icon.replace('img:', '')" class="badge-icon-img q-mr-xs"/>
-                  <q-icon v-else-if="badge?.icon" :name="badge?.icon" class="q-mr-xs" size="14px"/>
-                  <span class="badge-text">
-                    {{ badge?.text }}
-                  </span>
-                  <q-popup-proxy :breakpoint="0">
-                    <div class="badge-popup pt-card pt-label" :class="getDarkModeClass(darkMode)">
-                      <div v-if="badge?.text?.length >= 14">
-                        {{ badge?.text }}
-                      </div>
-                      <div class="text-caption">{{ badge?.description }}</div>
-                    </div>
-                  </q-popup-proxy>
-                </q-badge>
-              </div>
-            </div>
-          </q-slide-transition>
-          <q-slide-transition>
-            <div v-if="displayRawAttributes" class="q-mt-sm">
-              <q-item v-for="(attribute, index) in tx?.attributes" :key="index">
-                <q-item-section side top>
-                  <q-item-label caption class="text-grey">
-                    #{{ index + 1 }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section>
-                  <q-item-label caption class="text-grey row items-center justify-left">
-                    <div>{{ attribute?.key }}</div>
-                    <template v-if="attribute?.description">
-                      <q-icon size="1.25em" name="description" class="q-ml-xs"/>
-                      <q-menu class="pt-card-2 text-bow q-pa-sm" :class="getDarkModeClass(darkMode)">
-                        {{ attribute?.description }}
-                      </q-menu>
-                    </template>
-                  </q-item-label>
-                  <q-item-label class="text-left" style="word-break:break-all;">
-                    {{ attribute?.value }}
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section side top>
-                  <q-btn
-                    flat icon="content_copy"
-                    size="sm" padding="xs sm"
-                    @click="() => copyToClipboard(JSON.stringify(attribute))"
-                  />
-                </q-item-section>
-              </q-item>
-            </div>
-          </q-slide-transition>
-        </template>
 
         <!-- Quick Actions Section (hidden when editing memo) -->
         <template v-if="!editingMemo">
@@ -2776,7 +2776,6 @@ export default {
 
 <style scoped>
 .content-container-ss { min-width: min(320px, 100%); max-width: 700px; margin: 0 auto; padding-top: 8px; }
-.section-block-ss { margin-top: 12px; }
 
 /* New wrapper structure - completely independent of sticky-header-container */
 .transaction-detail-wrapper {
@@ -2864,12 +2863,36 @@ export default {
 }
 
 /* Transaction Metadata Badges */
+.tx-receipt-metadata-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tx-receipt-metadata-title {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0.5;
+  text-transform: uppercase;
+}
+
+.tx-receipt-metadata-raw {
+  margin-top: 8px;
+}
+
+.tx-receipt-metadata-raw-item {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .transaction-metadata-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 .transaction-metadata-badges .badge-item {
