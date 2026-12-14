@@ -242,6 +242,30 @@
               </a>
             </div>
 
+            <div v-if="hasMemo && !editingMemo" class="tx-receipt-memo">
+              <div class="tx-receipt-memo-label">{{ $t('Memo') }}</div>
+              <div class="memo-display-container" :class="getDarkModeClass(darkMode)">
+                <div class="memo-text">{{ transactionMemo }}</div>
+                <div class="memo-actions">
+                  <q-btn flat icon="edit" size="sm" padding="xs sm" @click="openMemo()"/>
+                  <q-separator vertical :dark="darkMode"/>
+                  <q-btn flat icon="delete" size="sm" padding="xs sm" color="red-7" @click="confirmDelete()"/>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="editingMemo" class="tx-receipt-memo">
+              <div class="tx-receipt-memo-label">{{ $t('Memo') }}</div>
+              <div class="memo-edit-container" :class="getDarkModeClass(darkMode)">
+                <input ref="memoInputRef" v-model="memoInput" type="text" class="memo-input" :class="darkMode ? 'memo-input-dark' : 'memo-input-light'" :placeholder="`${$t('EnterMemo', {}, 'Enter memo')}...`" @keyup.enter="saveMemo()" @keyup.esc="cancelEditMemo()"/>
+                <div class="memo-edit-actions">
+                  <q-btn flat icon="check" size="sm" padding="xs sm" color="primary" :disable="!memoInput || memoInput === transactionMemo" @click="saveMemo()"/>
+                  <q-separator vertical :dark="darkMode"/>
+                  <q-btn flat icon="close" size="sm" padding="xs sm" @click="cancelEditMemo()"/>
+                </div>
+              </div>
+            </div>
+
             <div class="tx-receipt-callout">
               <div class="tx-receipt-callout-icon">
                 <q-icon name="verified_user" size="22px" />
@@ -385,36 +409,6 @@
             </div>
           </q-slide-transition>
         </template>
-
-        <!-- Memo Display Section (when memo exists and not editing) -->
-        <q-slide-transition>
-          <div v-if="hasMemo && !editingMemo" class="memo-display-section q-mt-lg q-mb-md">
-            <div class="text-grey text-weight-medium text-caption q-mb-sm text-left">{{ $t('Memo') }}</div>
-            <div class="memo-display-container" :class="getDarkModeClass(darkMode)">
-              <div class="memo-text">{{ transactionMemo }}</div>
-              <div class="memo-actions">
-                <q-btn flat icon="edit" size="sm" padding="xs sm" @click="openMemo()"/>
-                <q-separator vertical :dark="darkMode"/>
-                <q-btn flat icon="delete" size="sm" padding="xs sm" color="red-7" @click="confirmDelete()"/>
-              </div>
-            </div>
-          </div>
-        </q-slide-transition>
-
-        <!-- Memo Edit Section (shown above Quick Actions) -->
-        <q-slide-transition>
-          <div v-if="editingMemo" class="memo-edit-section q-mt-lg q-mb-md">
-            <div class="text-grey text-weight-medium text-caption q-mb-sm text-left">{{ $t('Memo') }}</div>
-            <div class="memo-edit-container" :class="getDarkModeClass(darkMode)">
-              <input ref="memoInputRef" v-model="memoInput" type="text" class="memo-input" :class="darkMode ? 'memo-input-dark' : 'memo-input-light'" :placeholder="`${$t('EnterMemo', {}, 'Enter memo')}...`" @keyup.enter="saveMemo()" @keyup.esc="cancelEditMemo()"/>
-              <div class="memo-edit-actions">
-                <q-btn flat icon="check" size="sm" padding="xs sm" color="primary" :disable="!memoInput || memoInput === transactionMemo" @click="saveMemo()"/>
-                <q-separator vertical :dark="darkMode"/>
-                <q-btn flat icon="close" size="sm" padding="xs sm" @click="cancelEditMemo()"/>
-              </div>
-            </div>
-          </div>
-        </q-slide-transition>
 
         <!-- Quick Actions Section (hidden when editing memo) -->
         <template v-if="!editingMemo">
@@ -3153,13 +3147,7 @@ export default {
   opacity: 0.85;
 }
 
-/* Memo Display Section */
-.memo-display-section {
-  max-width: 500px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
+/* Memo Display */
 .memo-display-container {
   background: rgba(128, 128, 128, 0.08);
   border: 1px solid rgba(128, 128, 128, 0.15);
@@ -3190,13 +3178,7 @@ export default {
   flex-shrink: 0;
 }
 
-/* Memo Edit Section */
-.memo-edit-section {
-  max-width: 500px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
+/* Memo Edit */
 .memo-edit-container {
   background: rgba(128, 128, 128, 0.08);
   border: 1px solid rgba(128, 128, 128, 0.15);
@@ -3492,6 +3474,19 @@ export default {
   text-decoration: none;
 }
 
+.tx-receipt-memo {
+  margin-top: 16px;
+}
+
+.tx-receipt-memo-label {
+  margin-bottom: 6px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0.5;
+  text-transform: uppercase;
+}
+
 .tx-receipt-callout {
   display: flex;
   gap: 10px;
@@ -3531,10 +3526,6 @@ export default {
 .tx-receipt-extras {
   max-width: 620px;
   margin: 0 auto;
-}
-
-.tx-receipt-extras .memo-display-container {
-  justify-content: flex-start;
 }
 
 @media (max-width: 599px) {
