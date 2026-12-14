@@ -32,16 +32,77 @@
         </q-slide-item>
       </div>
     </q-list>
+
+    <q-dialog v-model="showLargeSendConfirmation" persistent>
+      <q-card class="br-15 pt-card-3 text-bow large-send-confirmation-card" :class="getDarkModeClass(darkMode)">
+        <q-card-section class="q-pb-none">
+          <div class="row items-center no-wrap q-gutter-sm">
+            <q-icon name="warning" color="warning" size="28px" />
+            <div class="text-h6">
+              {{ $t('LargeSendConfirmationTitle', {}, 'Large transaction') }}
+            </div>
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-md">
+          <div class="text-body2">
+            {{ $t('LargeSendConfirmationMessage', {}, 'You are about to send 1 BCH or more. For your security, press and hold the Proceed button for 5 seconds to continue.') }}
+          </div>
+        </q-card-section>
+        <q-card-actions class="column q-pa-md q-pt-none q-gutter-y-sm">
+          <q-btn
+            unelevated
+            no-caps
+            class="hold-proceed-btn bg-grad text-white full-width relative-position"
+            :disable="holdCompleted"
+            @pointerdown.prevent="startHold"
+            @pointerup.prevent="stopHold"
+            @pointerleave="stopHold"
+            @pointercancel="stopHold"
+            @contextmenu.prevent
+          >
+            <span class="row items-center justify-center no-wrap q-gutter-x-sm">
+              <q-icon :name="holding ? 'mdi-lock-clock' : 'mdi-gesture-tap-hold'" size="20px" />
+              <span class="text-weight-medium">{{ $t('Proceed') }}</span>
+              <span v-if="holding" class="hold-countdown">{{ holdSecondsLeft }}s</span>
+            </span>
+            <q-linear-progress
+              class="absolute-bottom hold-progress"
+              :value="holdProgress / 100"
+              color="white"
+              track-color="transparent"
+              rounded
+            />
+          </q-btn>
+          <q-btn
+            flat
+            no-caps
+            class="full-width text-grey"
+            :label="$t('Cancel')"
+            @click="cancelLargeSend"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </div>
 </template>
 <script>
+import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+
+const HOLD_DURATION_MS = 5000
 
 export default {
   name: 'drag-slide',
   data () {
     return {
       swiped: false,
-      sliderText: this.$t('SwipeToSend')
+      sliderText: this.$t('SwipeToSend'),
+      showLargeSendConfirmation: false,
+      holdProgress: 0,
+      holding: false,
+      holdCompleted: false,
+      pendingSlideReset: null,
+      holdStartedAt: 0,
+      holdFrame: null
     }
   },
   props: {
@@ -53,14 +114,49 @@ export default {
     text: {
       type: String,
       default: ''
+    },
+    amountBch: {
+      type: Number,
+      default: 0
+    },
+    largeSendThresholdBch: {
+      type: Number,
+      default: 1
+    }
+  },
+  computed: {
+    darkMode () {
+      return this.$store.getters['darkmode/getStatus']
+    },
+    requiresLargeSendConfirmation () {
+      const amount = Number(this.amountBch)
+      const threshold = Number(this.largeSendThresholdBch)
+      return Number.isFinite(amount) && Number.isFinite(threshold) &&
+        threshold > 0 && amount >= threshold
+    },
+    holdSecondsLeft () {
+      return Math.max(1, Math.ceil((HOLD_DURATION_MS / 1000) * (1 - (this.holdProgress / 100))))
     }
   },
   methods: {
+    getDarkModeClass,
     slide ({ reset }) {
       if (this.disable) {
         reset()
         return
       }
+      if (this.requiresLargeSendConfirmation) {
+        this.stopHoldFrame()
+        this.holdCompleted = false
+        this.holdProgress = 0
+        this.holding = false
+        this.pendingSlideReset = reset
+        this.showLargeSendConfirmation = true
+        return
+      }
+      this.finishSwipe(reset)
+    },
+    finishSwipe (reset = () => {}) {
       setTimeout(() => {
         try {
           reset()
@@ -68,10 +164,73 @@ export default {
       }, 2000)
       this.swiped = true
       this.$emit('swiped', () => this.swiped = false)
+    },
+    startHold (event) {
+      if (this.holdCompleted) return
+      if (event && event.button !== undefined && event.button !== 0) return
+      this.stopHoldFrame()
+      this.holding = true
+      this.holdProgress = 0
+      this.holdStartedAt = performance.now()
+      const tick = (now) => {
+        if (!this.holding) return
+        const elapsed = now - this.holdStartedAt
+        this.holdProgress = Math.min(99, Math.round((elapsed / HOLD_DURATION_MS) * 100))
+        if (elapsed >= HOLD_DURATION_MS) {
+          this.completeHold()
+          return
+        }
+        this.holdFrame = requestAnimationFrame(tick)
+      }
+      this.holdFrame = requestAnimationFrame(tick)
+    },
+    stopHold () {
+      if (this.holdCompleted || !this.holding) return
+      this.holding = false
+      this.holdProgress = 0
+      this.stopHoldFrame()
+    },
+    stopHoldFrame () {
+      if (this.holdFrame) cancelAnimationFrame(this.holdFrame)
+      this.holdFrame = null
+    },
+    completeHold () {
+      this.stopHoldFrame()
+      this.holding = false
+      this.holdProgress = 100
+      this.holdCompleted = true
+      const reset = this.pendingSlideReset
+      this.pendingSlideReset = null
+      this.showLargeSendConfirmation = false
+      this.$nextTick(() => this.finishSwipe(reset))
+    },
+    cancelLargeSend () {
+      this.stopHold()
+      const reset = this.pendingSlideReset
+      this.pendingSlideReset = null
+      this.showLargeSendConfirmation = false
+      this.holdCompleted = false
+      this.holdProgress = 0
+      if (typeof reset === 'function') reset()
+    },
+    onVisibilityChange () {
+      if (document.hidden) this.stopHold()
     }
+  },
+  beforeUnmount () {
+    this.stopHoldFrame()
+    window.removeEventListener('pointerup', this.stopHold)
+    window.removeEventListener('pointercancel', this.stopHold)
+    window.removeEventListener('blur', this.stopHold)
+    document.removeEventListener('visibilitychange', this.onVisibilityChange)
   },
   async mounted () {
     const vm = this
+
+    window.addEventListener('pointerup', this.stopHold)
+    window.addEventListener('pointercancel', this.stopHold)
+    window.addEventListener('blur', this.stopHold)
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
 
     if (vm.text) {
       vm.sliderText = vm.text
@@ -211,5 +370,27 @@ body.body--dark .drag-slide-disabled-icon {
 /* Dark mode background */
 body.body--dark .drag-slide-container.absolute-bottom::before {
   background: linear-gradient(to bottom, transparent, rgba(0,0,0,0.2));
+}
+
+.large-send-confirmation-card {
+  width: min(90vw, 380px);
+}
+
+.hold-proceed-btn {
+  min-height: 48px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hold-progress {
+  height: 4px;
+  pointer-events: none;
+}
+
+.hold-countdown {
+  font-variant-numeric: tabular-nums;
 }
 </style>

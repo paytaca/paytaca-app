@@ -217,6 +217,7 @@
     </div>
     <DragSlide
       v-if="showDragSlide && !loading && !isExpired && !isNearExpiration"
+      :amount-bch="totalBCHAmount"
       @swiped="onSwipe"
       class="fixed-bottom drag-slide"
     />
