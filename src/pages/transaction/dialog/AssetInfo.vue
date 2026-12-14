@@ -250,10 +250,24 @@
               <span class="action-label">{{ $t('History', {}, 'History') }}</span>
             </q-btn>
           </div>
+
+          <q-btn
+            v-if="isCauldronToken"
+            outline
+            no-caps
+            color="primary"
+            class="token-page-btn full-width q-mt-sm"
+            @click="viewTokenPage"
+          >
+            <q-icon name="article" size="18px" class="q-mr-xs" />
+            <span class="action-label">{{ $t('ViewTokenPage', {}, 'View Token Page') }}</span>
+          </q-btn>
         </div>
       </q-card-section>
     </q-card>
   </q-dialog>
+
+  <TokenPageDialog ref="tokenPage" />
 </template>
 
 <script>
@@ -262,9 +276,11 @@ import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denominatio
 import { fetchTokensList } from 'src/wallet/cauldron/tokens'
 import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import Chart from 'chart.js/auto'
+import TokenPageDialog from './TokenPageDialog.vue'
 
 export default {
   name: 'AssetInfo',
+  components: { TokenPageDialog },
   emits: [
     // REQUIRED
     'ok', 'hide',
@@ -617,6 +633,9 @@ export default {
           assetID: this.asset.id
         }
       })
+    },
+    viewTokenPage () {
+      this.$refs.tokenPage.show(this.asset)
     },
     cauldronSwap() {
       this.$router.push({
@@ -1019,6 +1038,18 @@ export default {
   &:hover {
     background: color-mix(in srgb, var(--q-primary) 8%, transparent);
     border-color: color-mix(in srgb, var(--q-primary) 70%, transparent);
+  }
+}
+
+.token-page-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+
+  .action-label {
+    line-height: 1.2;
   }
 }
 
