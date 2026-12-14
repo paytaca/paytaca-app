@@ -1,6 +1,10 @@
 <template>
   <teleport to="body">
-    <div v-if="panelVisible" class="keyboard-slide-panel">
+    <div
+      v-if="panelVisible"
+      class="keyboard-slide-panel"
+      :class="{ 'keyboard-slide-panel--slide-only': slideOnly && keyboardState !== 'show' }"
+    >
       <CustomKeyboard
         v-if="keyboardState === 'show'"
         embedded
@@ -25,6 +29,7 @@ export default {
     panelVisible: { type: Boolean, default: false },
     keyboardState: { type: String, default: 'dismiss' },
     hideCheckKey: { type: Boolean, default: false },
+    slideOnly: { type: Boolean, default: false },
   },
   emits: ['addKey', 'makeKeyAction', 'backPressed'],
 }
@@ -48,5 +53,18 @@ export default {
 body.body--dark .keyboard-slide-panel {
   background: #1d2631;
   box-shadow: 0 1px 5px rgba(0,0,0,.4), 0 2px 2px rgba(0,0,0,.28), 0 3px 1px -2px rgba(0,0,0,.24);
+}
+
+.keyboard-slide-panel--slide-only {
+  z-index: 2000;
+  background: transparent;
+  box-shadow: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+body.body--dark .keyboard-slide-panel--slide-only {
+  background: transparent;
+  box-shadow: none;
 }
 </style>

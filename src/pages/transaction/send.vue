@@ -471,8 +471,9 @@
       </template>
 
       <KeyboardSlidePanel
-        :panel-visible="customKeyboardState === 'show' && !sending"
+        :panel-visible="(customKeyboardState === 'show' || (formActive && !disableSending)) && !sending"
         :keyboard-state="customKeyboardState"
+        slide-only
         hide-check-key
         @addKey="setAmount"
         @makeKeyAction="makeKeyAction"
@@ -484,20 +485,10 @@
             :amount-bch="totalBchAmountToSend"
             disable-absolute-bottom
             @swiped="slideToSubmit"
+            @large-send-dialog="onLargeSendDialog"
           />
         </template>
       </KeyboardSlidePanel>
-
-      <teleport to="body">
-        <!-- Slide alone: shown when form is active but keyboard is hidden (NFT, pre-filled amounts) -->
-        <DragSlide
-          v-if="customKeyboardState !== 'show' && formActive && !disableSending && !sending"
-          :disable="!canSlide"
-          :amount-bch="totalBchAmountToSend"
-          class="absolute-bottom"
-          @swiped="slideToSubmit"
-        />
-      </teleport>
     </div>
 
     <Pin
@@ -2007,6 +1998,11 @@ export default {
               String(entry.supply), String(entry.demand)])]
         }),
       ])
+    },
+    onLargeSendDialog (isOpen) {
+      if (isOpen && this.customKeyboardState === 'show') {
+        this.customKeyboardState = 'dismiss'
+      }
     },
     async slideToSubmit (reset = () => {}) {
       const vm = this

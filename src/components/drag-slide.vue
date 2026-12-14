@@ -33,8 +33,8 @@
       </div>
     </q-list>
 
-    <q-dialog v-model="showLargeSendConfirmation" persistent>
-      <q-card class="br-15 pt-card-3 text-bow large-send-confirmation-card" :class="getDarkModeClass(darkMode)">
+    <q-dialog v-model="showLargeSendConfirmation" persistent :style="{ zIndex: 10000 }">
+      <q-card class="br-15 pt-card text-bow large-send-confirmation-card" :class="getDarkModeClass(darkMode)">
         <q-card-section class="q-pb-none">
           <div class="row items-center no-wrap q-gutter-sm">
             <q-icon name="warning" color="warning" size="28px" />
@@ -92,6 +92,7 @@ const HOLD_DURATION_MS = 5000
 
 export default {
   name: 'drag-slide',
+  emits: ['swiped', 'large-send-dialog'],
   data () {
     return {
       swiped: false,
@@ -122,6 +123,11 @@ export default {
     largeSendThresholdBch: {
       type: Number,
       default: 1
+    }
+  },
+  watch: {
+    showLargeSendConfirmation (isOpen) {
+      this.$emit('large-send-dialog', isOpen)
     }
   },
   computed: {
@@ -374,6 +380,10 @@ body.body--dark .drag-slide-container.absolute-bottom::before {
 
 .large-send-confirmation-card {
   width: min(90vw, 380px);
+}
+
+.hold-proceed-btn.bg-grad::after {
+  content: none;
 }
 
 .hold-proceed-btn {
