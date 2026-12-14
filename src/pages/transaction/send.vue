@@ -481,6 +481,7 @@
         <template #slide>
           <DragSlide
             :disable="!canSlide"
+            :amount-bch="totalBchAmountToSend"
             disable-absolute-bottom
             @swiped="slideToSubmit"
           />
@@ -492,6 +493,7 @@
         <DragSlide
           v-if="customKeyboardState !== 'show' && formActive && !disableSending && !sending"
           :disable="!canSlide"
+          :amount-bch="totalBchAmountToSend"
           class="absolute-bottom"
           @swiped="slideToSubmit"
         />
@@ -867,6 +869,10 @@ export default {
     selectedMarketCurrency () {
       const currency = this.$store.getters['market/selectedCurrency']
       return currency && currency.symbol
+    },
+    totalBchAmountToSend () {
+      if (this.assetId !== 'bch' || this.isNFT) return 0
+      return this.recipients.reduce((sum, recipient) => sum + (Number(recipient.amount) || 0), 0)
     },
     canSlide () {
       if (this.sending || this.disableSending) return false
