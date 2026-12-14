@@ -37,7 +37,7 @@
               </div>
             </q-item-section>
             <q-item-section>
-              <q-item-label>{{ $t('SwapFromOtherCryptos', {}, 'Swap from other cryptos') }}</q-item-label>
+              <q-item-label>{{ $t('CryptoSwap', {}, 'Crypto Swap') }}</q-item-label>
             </q-item-section>
             <q-item-section side>
               <q-icon name="chevron_right" size="sm" :class="darkMode ? 'text-grey-5' : 'text-grey-6'" />

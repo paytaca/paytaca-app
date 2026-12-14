@@ -22,8 +22,8 @@
           <button
             type="button"
             class="token-row"
-            :class="{ 'token-row--static': isFromBCH }"
-            :disabled="isFromBCH"
+            :class="{ 'token-row--static': isFromBCH && mode !== 'swap' }"
+            :disabled="isFromBCH && mode !== 'swap'"
             @click="selectSourceToken"
           >
             <span class="token-avatar" :class="darkMode ? 'is-dark' : 'is-light'">
@@ -34,7 +34,7 @@
               <span class="token-name">{{ tokenName(deposit) }}</span>
               <span class="token-meta">{{ tokenSubtitle(deposit) }}</span>
             </span>
-            <q-icon v-if="!isFromBCH" name="expand_more" class="token-chevron" />
+            <q-icon v-if="!isFromBCH || mode === 'swap'" name="expand_more" class="token-chevron" />
           </button>
 
           <q-input
@@ -108,6 +108,34 @@
         </div>
       </div>
 
+      <div v-if="canSelectSettle && !isToBCH" class="pt-card q-pa-md q-mt-md q-mb-md br-15" :class="darkMode ? 'dark' : 'light'">
+        <q-item class="q-pt-sm">
+          <q-item-section class="justify-center">
+            <div class="q-pb-sm q-pl-sm text-weight-bold">
+              {{ $t('ReceivingAddress', {}, 'Receiving address') }}
+            </div>
+            <q-input
+              dense
+              filled
+              :dark="darkMode"
+              v-model="settleAddress"
+              @update:model-value="onSettleAddressChange"
+              @blur="settleAddress = normalizeAddress(settleAddress)"
+            >
+              <template v-slot:append>
+                <q-icon name="close" class="close-button" @click="settleAddress = ''; checkErrorMsg()"/>&nbsp;
+                <q-icon
+                  name="mdi-qrcode-scan"
+                  class="button button-text-primary"
+                  :class="getDarkModeClass(darkMode)"
+                  @click="openScanner('settle')"
+                />
+              </template>
+           </q-input>
+          </q-item-section>
+        </q-item>
+      </div>
+
       <div v-if="!isFromBCH" class="pt-card q-pa-md q-mt-md q-mb-md br-15" :class="darkMode ? 'dark' : 'light'">
         <q-item class="q-pt-sm">
           <q-item-section class="justify-center">
@@ -126,7 +154,7 @@
                   name="mdi-qrcode-scan"
                   class="button button-text-primary"
                   :class="getDarkModeClass(darkMode)"
-                  @click="showQrScanner = !showQrScanner"
+                  @click="openScanner('refund')"
                 />
               </template>
            </q-input>
@@ -141,7 +169,7 @@
     </div>
     <div class="row q-mx-md q-py-md">
       <q-btn
-        :disable="hasError || !shiftAmount || !settleAddress || !amountLoaded || !refundAddress"
+        :disable="hasError || !shiftAmount || !settleAddress || !amountLoaded || (!isFromBCH && !refundAddress)"
         rounded        
         :label="$t('Submit')"
         class="full-width q-py-sm text-weight-bold bg-grad button"
@@ -264,7 +292,7 @@ export default {
   props: {
     mode: {
       type: String,
-      default: 'app' // 'app' | 'cashin'
+      default: 'app' // 'app' | 'cashin' | 'swap'
     },
     lockSettle: {
       type: Boolean,
@@ -319,9 +347,9 @@ export default {
       shiftData: {},
       convertionRate: '',
       depositInfoState: 'created',
-      prefix: ['ethereum'],
       readonlyState: false,
-      customKeyboardState: 'dismiss'      
+      customKeyboardState: 'dismiss',
+      scanTarget: 'refund'
     }
   },
   watch: {
@@ -429,7 +457,7 @@ export default {
       }
     },
     selectSourceToken () {
-      if (!this.isFromBCH) {
+      if (this.mode === 'swap' || !this.isFromBCH) {
         this.$q.dialog({
           component: RampShiftTokenSelectDialog,
           componentProps: {
@@ -452,27 +480,25 @@ export default {
     },
     selectSettleToken () {
       if (this.isSettleLocked) return
-      if (!this.isToBCH) {
-        this.$q.dialog({
-          component: RampShiftTokenSelectDialog,
-          componentProps: {
-            tokenList: this.tokenList,
-            title: 'Select Destination',
-            type: 'settle'
-          }
-        })
-          .onOk(coin => {
-            //check token
+      this.$q.dialog({
+        component: RampShiftTokenSelectDialog,
+        componentProps: {
+          tokenList: this.tokenList,
+          title: this.$t('SelectDestination', {}, 'Select Destination'),
+          type: 'settle'
+        }
+      })
+        .onOk(coin => {
+          //check token
 
-            if (coin.coin === this.deposit.coin && coin.network === this.deposit.network) {
-              this.swapCoin()
-            } else {
-              this.settle = coin
-            }
-            this.settleAddress = ''
-            this.updateConvertionRate()
-          })
-      }
+          if (coin.coin === this.deposit.coin && coin.network === this.deposit.network) {
+            this.swapCoin()
+          } else {
+            this.settle = coin
+          }
+          this.settleAddress = ''
+          this.updateConvertionRate()
+        })
       this.setBCHAddress()
     },
     reset () {
@@ -530,19 +556,33 @@ export default {
       this.updateState('deposit')
       this.shiftData = info
     },
+    openScanner (target) {
+      this.scanTarget = target
+      this.showQrScanner = true
+    },
+    normalizeAddress (value) {
+      let address = String(value || '').trim()
+      address = address.replace(/^[a-z][a-z0-9+.-]*:/i, '')
+      address = address.replace(/^\/\//, '')
+      address = address.split(/[?#]/)[0]
+      address = address.split('@')[0]
+      return address.trim()
+    },
     onScannerDecode (content) {
       const vm = this
       vm.showQrScanner = false
+      const address = vm.normalizeAddress(content)
 
-      // Remove prefix on address
-      for (const index in this.prefix) {
-        if (content.startsWith(`${this.prefix[index]}:`)) {
-          content = content.replace(`${this.prefix[index]}:`, '')
-        }
+      if (vm.scanTarget === 'settle') {
+        vm.settleAddress = address
+        if (vm.amountLoaded) vm.checkErrorMsg()
+      } else {
+        vm.refundAddress = address
       }
-
-      vm.refundAddress = content
     },
+    onSettleAddressChange: debounce(function () {
+      if (this.amountLoaded) this.checkErrorMsg()
+    }, 300),
     async getBchAddress () {
       try {
         const addressIndex = this.$store.getters['global/getLastAddressIndex']('bch')
@@ -561,25 +601,32 @@ export default {
     },
     async setBCHAddress () {
       const vm = this
+      let bchAddress = null
+      const loadAddress = async () => {
+        if (bchAddress) return bchAddress
+        bchAddress = await vm.getBchAddress()
+        if (!bchAddress) {
+          vm.$q.notify({
+            message: vm.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
+            color: 'negative',
+            icon: 'warning'
+          })
+        }
+        return bchAddress
+      }
+
+      if (vm.deposit.coin === 'BCH' && !vm.refundAddress) {
+        const address = await loadAddress()
+        if (address) vm.refundAddress = address
+      }
       if (vm.settleAddressOverride && vm.settle.coin === 'BCH' && vm.deposit.coin !== 'BCH') {
         vm.settleAddress = vm.settleAddressOverride
         return
       }
-      const bchAddress = await vm.getBchAddress()
-      if (!bchAddress) {
-        vm.$q.notify({
-          message: vm.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
-          color: 'negative',
-          icon: 'warning'
-        })
-        return
-      }
-      if (vm.deposit.coin === 'BCH') {
-        vm.refundAddress = bchAddress
-      }
-      if (vm.settle.coin === 'BCH') {
-        vm.settleAddress = bchAddress
-      }
+      // A non-BCH destination is user-supplied (typed or scanned); never overwrite it.
+      if (vm.settle.coin !== 'BCH') return
+      const address = await loadAddress()
+      if (address) vm.settleAddress = address
     },
     async checkErrorMsg () {
       const vm = this
@@ -612,6 +659,10 @@ export default {
         if (bchAddress && amount > vm.bchBalance && vm.refundAddress === bchAddress) {
           vm.errorMsg = vm.$t('RampBalanceInsufficient', {}, 'Wallet balance is not enough')
         }
+      }
+
+      if (!vm.errorMsg && !vm.isToBCH && !vm.settleAddress) {
+        vm.errorMsg = vm.$t('ReceivingAddressRequired', {}, 'Enter the receiving address for the destination currency')
       }
 
       if (vm.errorMsg) {
@@ -888,10 +939,10 @@ export default {
       return false
     },
     isSettleLocked () {
-      return this.lockSettle || this.mode === 'cashin'
+      return this.mode === 'cashin' || (this.lockSettle && this.isToBCH)
     },
     canSelectSettle () {
-      return !this.isSettleLocked && !this.isToBCH
+      return !this.isSettleLocked
     },
     formattedSettleAmount () {
       return formatWithLocale(this.settleAmount || 0, { max: 8 })
@@ -910,7 +961,7 @@ export default {
     },
     selectableDepositTokens () {
       return (this.tokenList || []).filter(token => {
-        if (this.mode === 'cashin' && token.coin === 'BCH') return false
+        if (this.mode !== 'swap' && token.coin === 'BCH') return false
         if (this.allowedDepositCoins && !this.allowedDepositCoins.includes(token.coin)) return false
         return true
       })

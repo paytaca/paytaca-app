@@ -1,5 +1,5 @@
 <template>
-  <div class="cash-in-swap">
+  <div class="crypto-swap">
     <div class="tabs-wrapper q-mb-md" v-if="showTabs">
       <div class="crypto-swap-tabs" :class="getDarkModeClass(darkMode)">
         <button
@@ -21,7 +21,7 @@
       </div>
     </div>
 
-    <cash-in-swap-history v-if="activeTab === 'history'" />
+    <crypto-swap-history v-if="activeTab === 'history'" />
 
     <template v-else>
       <div v-if="checkingPermission" class="q-mx-md">
@@ -35,11 +35,8 @@
       <RampShiftForm
         v-else
         ref="shiftForm"
-        mode="cashin"
-        lock-settle
+        mode="swap"
         :is-allowed="isAllowed"
-        :settle-address-override="settleAddress"
-        :allowed-deposit-coins="allowedDepositCoins"
         v-on:update:state="onStateChange"
       />
     </template>
@@ -48,7 +45,7 @@
 
 <script>
 import RampShiftForm from 'src/components/ramp/crypto/RampShiftForm.vue'
-import CashInSwapHistory from 'src/components/cash-in/CashInSwapHistory.vue'
+import CryptoSwapHistory from 'src/components/crypto-swap/CryptoSwapHistory.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 let shiftPermission = null
@@ -68,20 +65,10 @@ function loadShiftPermission (axios) {
 }
 
 export default {
-  name: 'CashInSwap',
+  name: 'CryptoSwapForm',
   components: {
     RampShiftForm,
-    CashInSwapHistory
-  },
-  props: {
-    settleAddress: {
-      type: String,
-      default: ''
-    },
-    allowedDepositCoins: {
-      type: Array,
-      default: null
-    }
+    CryptoSwapHistory
   },
   emits: ['update:state', 'created'],
   data () {

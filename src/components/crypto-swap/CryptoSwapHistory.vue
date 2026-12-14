@@ -1,5 +1,5 @@
 <template>
-  <div class="cash-in-swap-history" :class="getDarkModeClass(darkMode)">
+  <div class="crypto-swap-history" :class="getDarkModeClass(darkMode)">
     <div v-if="showInfo">
       <q-btn
         class="button-text-primary button"
@@ -70,7 +70,7 @@
                               :class="{'text-white': darkMode}"
                               class="q-pt-md q-mb-none transactions-wallet float-right text-right"
                             >
-                              <div class="md-font-size">{{ getAmount(transaction.ramp_type, transaction.shift_info) }} BCH</div>
+                              <div class="md-font-size">{{ getAmount(transaction.ramp_type, transaction.shift_info) }} {{ getSettleCoin(transaction) }}</div>
                               <div class="shift-status sm-font-size q-pt-sm" :class="{'pt-label dark': darkMode}">
                                 <q-badge class="q-px-sm" rounded outline color="primary">{{ transaction.shift_status.toUpperCase() }}</q-badge>
                               </div>
@@ -127,7 +127,7 @@ import {
 } from 'src/utils/address-generation-utils'
 
 export default {
-  name: 'CashInSwapHistory',
+  name: 'CryptoSwapHistory',
   components: {
     ProgressLoader,
     RampShiftInfo
@@ -174,9 +174,15 @@ export default {
       return tempDate[0] + ' ' + tempDate[1].substring(0, 5)
     },
     getAmount (ramp, info) {
-      return ramp === 'on'
-        ? parseFloat(info.settle.amount)
-        : -parseFloat(info.deposit.amount)
+      const amount = info && info.settle && info.settle.amount
+      const parsed = parseFloat(amount)
+      return Number.isFinite(parsed) ? parsed : ''
+    },
+    getSettleCoin (transaction) {
+      const info = transaction.shift_info || {}
+      const settleCoin = info.settle?.coin
+      if (settleCoin) return settleCoin
+      return transaction.ramp_type === 'on' ? 'BCH' : ''
     },
     async getTransactions () {
       const vm = this

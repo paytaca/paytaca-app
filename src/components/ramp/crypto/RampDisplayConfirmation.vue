@@ -91,9 +91,10 @@ export default {
       const vm = this
       if (vm.rampData.settle.coin === 'BCH') {
         return 'on'
-      } else {
+      } else if (vm.rampData.deposit.coin === 'BCH') {
         return 'off'
       }
+      return 'swap'
     },
     async getIPAddr () {
       const vm = this
