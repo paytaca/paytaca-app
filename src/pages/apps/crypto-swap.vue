@@ -1,14 +1,19 @@
 <template>
-  <div id="app-container" class="crypto-swap-page text-bow" :class="getDarkModeClass(darkMode)">
+  <q-pull-to-refresh
+    id="app-container"
+    :class="getDarkModeClass(darkMode)"
+    @refresh="refreshPage"
+  >
     <header-nav
       :title="$t('CryptoSwap', {}, 'Crypto Swap')"
       backnavpath="/"
+      class="apps-header"
     />
 
-    <div class="content-container q-pa-lg">
-      <crypto-swap-form />
+    <div class="q-pa-md text-bow" :class="getDarkModeClass(darkMode)">
+      <crypto-swap-form ref="swapForm" />
     </div>
-  </div>
+  </q-pull-to-refresh>
 </template>
 
 <script>
@@ -28,7 +33,14 @@ export default {
     }
   },
   methods: {
-    getDarkModeClass
+    getDarkModeClass,
+    async refreshPage (done = () => {}) {
+      try {
+        if (this.$refs.swapForm) await this.$refs.swapForm.refresh()
+      } finally {
+        done()
+      }
+    }
   },
   created () {
     if (this.$store.getters['global/isChipnet']) {
@@ -37,26 +49,3 @@ export default {
   }
 }
 </script>
-
-<style lang="scss">
-/* Unscoped to ensure it applies properly */
-#app-container.crypto-swap-page {
-  height: 100vh !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  display: block !important;
-  padding-bottom: 80px;
-
-  .header-nav-wrapper {
-    position: -webkit-sticky !important;
-    position: sticky !important;
-    top: 0 !important;
-    z-index: 1000 !important;
-  }
-}
-
-#app-container.crypto-swap-page .content-container {
-  max-width: 800px;
-  margin: 0 auto;
-}
-</style>

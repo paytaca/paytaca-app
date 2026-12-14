@@ -286,6 +286,7 @@ import HeaderNav from '../../components/header-nav'
 import { webSocketManager } from 'src/exchange/websocket/manager'
 import { DISPLAY_SUBS_APP } from 'src/wallet/payment-hub';
 import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
+import { isNativeIOS } from 'src/utils/native-platform'
 
 export default {
   name: 'apps',
@@ -549,6 +550,17 @@ export default {
           path: '/apps/dex',
           iconStyle: 'width:45%; height: 45%;',
           active: !this.$store.getters['global/isChipnet'],
+          category: 'trade-defi'
+        },
+        {
+          id: 'cryptoswap',
+          name: this.$t('CryptoSwap'),
+          description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.'),
+          iconName: 'mdi-swap-horizontal-bold',
+          path: '/apps/crypto-swap',
+          active: !this.$store.getters['global/isChipnet'],
+          iconStyle: 'font-size: 4.7em',
+          smartBCHOnly: false,
           category: 'trade-defi'
         },
         {
@@ -971,6 +983,11 @@ export default {
 
       if (!this.$q.platform.is.bex) {
         this.filteredApps = this.filteredApps.filter(app => app?.id !== 'connected-sites')
+      }
+
+      // Hide Crypto Swap on native iOS (App Store policy / SideShift licensing)
+      if (isNativeIOS()) {
+        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'cryptoswap')
       }
       
       // Add debug app if visible

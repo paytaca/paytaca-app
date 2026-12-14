@@ -43,11 +43,21 @@
       </div>
 
       <div v-else>
-        <div v-if="transactions.length === 0" class="relative text-center ">
-          <q-img class="vertical-top q-my-md" src="empty-wallet.svg" style="width: 75px; fill: gray;" />
-          <p :class="{ 'text-black': !darkMode, 'text-white': darkMode }">{{ $t('NoTransactionsToDisplay') }}</p>
-        </div>
-        <div v-else class="q-mx-sm">
+        <q-card
+          v-if="transactions.length === 0"
+          class="br-15 pt-card-2 text-center"
+          :class="getDarkModeClass(darkMode)"
+        >
+          <q-card-section>
+            <q-img class="vertical-top q-my-md" src="empty-wallet.svg" style="width: 75px; fill: gray;" />
+            <p :class="{ 'text-black': !darkMode, 'text-white': darkMode }">{{ $t('NoTransactionsToDisplay') }}</p>
+          </q-card-section>
+        </q-card>
+        <q-card
+          v-else
+          class="br-15 pt-card-2"
+          :class="getDarkModeClass(darkMode)"
+        >
           <q-card-section style="overflow-y:auto;">
             <q-virtual-scroll :items="transactions">
               <template v-slot="{ item: transaction }">
@@ -109,7 +119,7 @@
               </div>
             </div>
           </q-card-section>
-        </div>
+        </q-card>
       </div>
     </div>
   </div>
