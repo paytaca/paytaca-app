@@ -244,7 +244,7 @@
           <bch-price-chart-dialog ref="bch-price-chart"></bch-price-chart-dialog>
           <cash-in-methods-dialog
             ref="cash-in-methods"
-            :crypto-swap-enabled="!isChipnet"
+            :crypto-swap-enabled="cryptoSwapEnabled"
             @select="onSelectCashInMethod"
           ></cash-in-methods-dialog>
           <!-- Cards without drag scroll on mobile -->
@@ -554,6 +554,7 @@ import { asyncSleep } from 'src/wallet/transaction-listener'
 import { cachedLoadWallet } from '../../wallet'
 import axios from 'axios'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
+import { isNativeIOS } from 'src/utils/native-platform'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
 import { Translation } from 'vue-i18n'
 
@@ -777,6 +778,9 @@ export default {
     },
     isChipnet () {
       return this.$store.getters['global/isChipnet']
+    },
+    cryptoSwapEnabled () {
+      return !this.isChipnet && !isNativeIOS()
     },
     enableSLP () {
       return this.$store.getters['global/enableSLP']
@@ -1811,7 +1815,7 @@ export default {
     },
     onSelectCashInMethod (method) {
       if (method === 'swap') {
-        this.$router.push({ name: 'app-cash-in-swap' })
+        this.$router.push({ name: 'app-crypto-swap' })
       } else {
         this.$router.push({ name: 'p2p-store', query: { from: 'home' } })
       }

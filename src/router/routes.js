@@ -137,7 +137,13 @@ const routes = [
       { path: 'stablehedge/wallet', component: () => import('src/pages/apps/stablehedge/StablehedgeWalletPage.vue'), name: 'app-stablehedge-wallet', props: route => route.query },
       { path: 'map', component: () => import('src/pages/apps/map.vue'), name: 'app-map', props: route => route.query },
       { path: 'spend-bch', component: () => import('src/pages/apps/spend-bch.vue'), name: 'spend-bch' },
-      { path: 'cash-in/swap', component: () => import('src/pages/apps/cash-in-swap.vue'), name: 'app-cash-in-swap' },
+      {
+        path: 'crypto-swap',
+        component: () => import('src/pages/apps/crypto-swap.vue'),
+        name: 'app-crypto-swap',
+        meta: { disableOnNativeIOS: true, disableOnChipnet: true }
+      },
+      { path: 'cash-in/swap', redirect: { name: 'app-crypto-swap' } },
       { path: 'get-bch', redirect: { name: 'transaction-index' } },
       { path: 'accept-bch-payments', component: () => import('src/pages/apps/accept-bch-payments.vue'), name: 'app-accept-bch-payments' },
       { path: 'workhippo', component: () => import('src/pages/apps/workhippo.vue'), name: 'app-workhippo' },

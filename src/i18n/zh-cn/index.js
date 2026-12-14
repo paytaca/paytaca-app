@@ -190,7 +190,7 @@ export default {
   "Apps.Chat.Description": "通过 Nostr 进行私人和群组消息传递。",
   "Apps.Collectibles.Description": "查看和管理您的不可替代代币收藏品。",
   "Apps.ConnectedSites.Description": "通过浏览器扩展管理连接到 Paytaca 的网站。",
-  "Apps.CryptoSwap.Description": "将您的其他加密货币（BTC、ETH、SOL 等）兑换成 BCH。",
+  "Apps.CryptoSwap.Description": "将其他加密货币兑换为 BCH，或反向兑换",
   "Apps.Debug.Description": "开发人员工具和诊断。",
   "Apps.Eload.Description": "购买电信负载、有线电视订阅和游戏引脚",
   "Apps.Gifts.Description": "创建并兑换 BCH 礼物。",

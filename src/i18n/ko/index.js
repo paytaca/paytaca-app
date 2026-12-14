@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Nostr을 통한 개인 및 그룹 메시징.",
   "Apps.Collectibles.Description": "대체 불가능한 토큰 수집품을 보고 관리하세요.",
   "Apps.ConnectedSites.Description": "브라우저 확장을 통해 Paytaca에 연결된 사이트를 관리하세요.",
-  "Apps.CryptoSwap.Description": "다른 암호화폐(BTC, ETH, SOL 등)를 BCH로 교환하세요.",
+  "Apps.CryptoSwap.Description": "다른 암호화폐를 BCH로 또는 그 반대로 교환하세요",
   "Apps.Debug.Description": "개발자 도구 및 진단.",
   "Apps.Eload.Description": "통신 부하, 케이블 구독 및 게임핀 구매",
   "Apps.Gifts.Description": "BCH 선물을 만들고 교환하세요.",

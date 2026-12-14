@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Mensagens privadas e em grupo pelo Nostr.",
   "Apps.Collectibles.Description": "Visualize e gerencie seus itens colecionáveis ​​de tokens não fungíveis.",
   "Apps.ConnectedSites.Description": "Gerencie os sites conectados ao Paytaca através da extensão do navegador.",
-  "Apps.CryptoSwap.Description": "Troque suas outras criptomoedas (BTC, ETH, SOL e outras) por BCH.",
+  "Apps.CryptoSwap.Description": "Troque suas outras criptomoedas por BCH ou vice-versa",
   "Apps.Debug.Description": "Ferramentas e diagnósticos do desenvolvedor.",
   "Apps.Eload.Description": "Compre cargas Telco, assinatura de cabo e gamepins",
   "Apps.Gifts.Description": "Crie e resgate presentes BCH.",

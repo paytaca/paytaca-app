@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Pribado at panggrupong pagmemensahe sa Nostr.",
   "Apps.Collectibles.Description": "Tingnan at pamahalaan ang iyong mga Non-Fungible na token collectible.",
   "Apps.ConnectedSites.Description": "Pamahalaan ang mga site na konektado sa Paytaca sa pamamagitan ng extension ng browser.",
-  "Apps.CryptoSwap.Description": "Ipalit ang iyong iba pang cryptocurrencies (BTC, ETH, SOL, at iba pa) sa BCH.",
+  "Apps.CryptoSwap.Description": "Ipalit ang iyong iba pang cryptocurrencies sa BCH o kabaliktaran",
   "Apps.Debug.Description": "Mga tool at diagnostic ng developer.",
   "Apps.Eload.Description": "Bumili ng Telco load, Cable Subscription at Gamepins",
   "Apps.Gifts.Description": "Gumawa at kunin ang mga regalo sa BCH.",

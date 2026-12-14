@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Privé- en groepsberichten via Nostr.",
   "Apps.Collectibles.Description": "Bekijk en beheer uw niet-fungibele token-verzamelvoorwerpen.",
   "Apps.ConnectedSites.Description": "Beheer de sites die met Paytaca zijn verbonden via de browserextensie.",
-  "Apps.CryptoSwap.Description": "Wissel uw andere cryptocurrencies (BTC, ETH, SOL en andere) om in BCH.",
+  "Apps.CryptoSwap.Description": "Wissel uw andere cryptocurrencies om naar BCH of andersom",
   "Apps.Debug.Description": "Developer tools and diagnostics.",
   "Apps.Eload.Description": "Koop Telco-ladingen, kabelabonnementen en gamepins",
   "Apps.Gifts.Description": "Create and redeem BCH gifts.",

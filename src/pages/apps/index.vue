@@ -28,12 +28,13 @@
           class="category-chip"
           :class="[
             getDarkModeClass(darkMode),
-            { 'chip-active': activeCategory === cat.id, 'chip-beta': cat.isBeta, 'chip-pinned': cat.isPinned }
+            { 'chip-active': activeCategory === cat.id, 'chip-beta': cat.isBeta, 'chip-deprecated': cat.isDeprecated, 'chip-pinned': cat.isPinned }
           ]"
           @click="scrollToCategory(cat.id)"
         >
           <q-icon v-if="cat.isPinned" name="mdi-pin" size="14px" />
           <span v-if="cat.isBeta" class="chip-beta-dot"></span>
+          <span v-if="cat.isDeprecated" class="chip-deprecated-dot"></span>
           {{ cat.label }}
         </button>
       </div>
@@ -68,7 +69,7 @@
         :key="cat.id"
         :ref="`section-${cat.id}`"
         class="app-section"
-        :class="[getDarkModeClass(darkMode), { 'beta-section': cat.isBeta, 'pinned-section': cat.isPinned }]"
+        :class="[getDarkModeClass(darkMode), { 'beta-section': cat.isBeta, 'deprecated-section': cat.isDeprecated, 'pinned-section': cat.isPinned }]"
         :data-category="cat.id"
       >
         <div class="section-header">
@@ -286,6 +287,7 @@ import HeaderNav from '../../components/header-nav'
 import { webSocketManager } from 'src/exchange/websocket/manager'
 import { DISPLAY_SUBS_APP } from 'src/wallet/payment-hub';
 import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
+import { isNativeIOS } from 'src/utils/native-platform'
 
 export default {
   name: 'apps',
@@ -552,6 +554,17 @@ export default {
           category: 'trade-defi'
         },
         {
+          id: 'cryptoswap',
+          name: this.$t('CryptoSwap'),
+          description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies to BCH or vice versa'),
+          iconName: 'mdi-sync',
+          path: '/apps/crypto-swap',
+          active: !this.$store.getters['global/isChipnet'],
+          iconStyle: 'font-size: 4.7em',
+          smartBCHOnly: false,
+          category: 'trade-defi'
+        },
+        {
           id: 'anyhedge',
           name: 'AnyHedge',
           description: this.$t('Apps.AnyHedge.Description', {}, 'Create hedges/longs to manage BCH price volatility exposure.'),
@@ -569,9 +582,7 @@ export default {
           path: '/apps/stablehedge/wallet',
           iconStyle: 'width:55%; height: 55%;',
           active: !this.$store.getters['global/isChipnet'],
-          beta: true,
-          betaMessage: this.$t('StablehedgeBetaMessage', {}, 'Stablehedge is currently in beta. This feature allows you to create stablecoin positions backed by Bitcoin Cash. Please note that this is an experimental feature and may have limitations or risks.'),
-          category: 'beta'
+          category: 'deprecated'
         },
         {
           id: 'walletconnect',
@@ -748,6 +759,7 @@ export default {
         { id: 'payment-hub', label: this.$t('PaymentHub', {}, 'Payment Hub') },
         { id: 'utilities', label: this.$t('Utilities', {}, 'Utilities') },
         { id: 'beta', label: this.$t('Experimental', {}, 'Experimental'), isBeta: true },
+        { id: 'deprecated', label: this.$t('Deprecated', {}, 'Deprecated'), isDeprecated: true },
       ]
     },
     categorizedApps () {
@@ -772,7 +784,7 @@ export default {
       return result
     },
     categories () {
-      return this.categorizedApps.map(cat => ({ id: cat.id, label: cat.label, isBeta: cat.isBeta, isPinned: cat.isPinned }))
+      return this.categorizedApps.map(cat => ({ id: cat.id, label: cat.label, isBeta: cat.isBeta, isDeprecated: cat.isDeprecated, isPinned: cat.isPinned }))
     }
   },
   watch: {
@@ -972,6 +984,11 @@ export default {
       if (!this.$q.platform.is.bex) {
         this.filteredApps = this.filteredApps.filter(app => app?.id !== 'connected-sites')
       }
+
+      // Hide Crypto Swap on native iOS (App Store policy / SideShift licensing)
+      if (isNativeIOS()) {
+        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'cryptoswap')
+      }
       
       // Add debug app if visible
       if (this.showDebugApp) {
@@ -1125,12 +1142,23 @@ export default {
       &.dark { border: 1px solid rgba(225, 137, 8, 0.4); }
       &.light { border: 1px solid rgba(225, 137, 8, 0.3); }
     }
+    &.chip-deprecated {
+      &.dark { border: 1px solid rgba(244, 67, 54, 0.4); }
+      &.light { border: 1px solid rgba(244, 67, 54, 0.3); }
+    }
   }
   .chip-beta-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: #e18908;
+    flex-shrink: 0;
+  }
+  .chip-deprecated-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f44336;
     flex-shrink: 0;
   }
 
@@ -1259,6 +1287,23 @@ export default {
     &.light {
       background: linear-gradient(180deg, rgba(225, 137, 8, 0.04) 0%, rgba(225, 137, 8, 0.01) 100%);
       border: 1px solid rgba(225, 137, 8, 0.10);
+    }
+    .section-header { padding: 14px 14px 8px; }
+    .section-divider { margin: 0 14px; }
+    .app-rows { padding: 0 4px 8px; }
+  }
+
+  /* ---- Deprecated section ---- */
+  .deprecated-section {
+    padding: 0 0 4px;
+    border-radius: 16px;
+    &.dark {
+      background: linear-gradient(180deg, rgba(244, 67, 54, 0.06) 0%, rgba(244, 67, 54, 0.01) 100%);
+      border: 1px solid rgba(244, 67, 54, 0.12);
+    }
+    &.light {
+      background: linear-gradient(180deg, rgba(244, 67, 54, 0.04) 0%, rgba(244, 67, 54, 0.01) 100%);
+      border: 1px solid rgba(244, 67, 54, 0.10);
     }
     .section-header { padding: 14px 14px 8px; }
     .section-divider { margin: 0 14px; }

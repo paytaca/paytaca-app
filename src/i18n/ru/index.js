@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Частные и групповые сообщения через Nostr.",
   "Apps.Collectibles.Description": "Просматривайте и управляйте своими невзаимозаменяемыми жетонами коллекционирования.",
   "Apps.ConnectedSites.Description": "Управляйте сайтами, подключенными к Paytaca, через расширение для браузера.",
-  "Apps.CryptoSwap.Description": "Обменяйте другие криптовалюты (BTC, ETH, SOL и другие) на BCH.",
+  "Apps.CryptoSwap.Description": "Обменяйте другие криптовалюты на BCH или наоборот",
   "Apps.Debug.Description": "Инструменты разработчика и диагностика.",
   "Apps.Eload.Description": "Покупайте телекоммуникационную нагрузку, подписку на кабельное телевидение и игровые значки.",
   "Apps.Gifts.Description": "Создавайте и обменивайте подарки BCH.",

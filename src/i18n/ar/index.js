@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "المراسلة الخاصة والجماعية عبر Nostr.",
   "Apps.Collectibles.Description": "عرض وإدارة مقتنياتك الرمزية غير القابلة للاستبدال.",
   "Apps.ConnectedSites.Description": "إدارة المواقع المتصلة بـ Paytaca من خلال ملحق المتصفح.",
-  "Apps.CryptoSwap.Description": "قم بتبديل عملاتك المشفرة الأخرى (BTC، ETH، SOL، وغيرها) إلى BCH.",
+  "Apps.CryptoSwap.Description": "بدّل عملاتك المشفرة الأخرى إلى BCH أو العكس",
   "Apps.Debug.Description": "أدوات المطور والتشخيص.",
   "Apps.Eload.Description": "قم بشراء أحمال Telco واشتراك الكابلات وألعاب Gamepins",
   "Apps.Gifts.Description": "إنشاء واسترداد هدايا BCH.",

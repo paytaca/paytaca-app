@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Nostr を介したプライベートおよびグループ メッセージング。",
   "Apps.Collectibles.Description": "Non-Fungible トークンのコレクションを表示および管理します。",
   "Apps.ConnectedSites.Description": "ブラウザ拡張機能を通じて Paytaca に接続されているサイトを管理します。",
-  "Apps.CryptoSwap.Description": "他の暗号通貨 (BTC、ETH、SOL など) を BCH に交換します。",
+  "Apps.CryptoSwap.Description": "他の暗号通貨をBCHに、またはその逆に交換",
   "Apps.Debug.Description": "開発者ツールと診断。",
   "Apps.Eload.Description": "電話会社の負荷、ケーブルのサブスクリプション、ゲームピンを購入する",
   "Apps.Gifts.Description": "BCH ギフトを作成して引き換えます。",
