@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Pesan pribadi dan grup melalui Nostr.",
   "Apps.Collectibles.Description": "Lihat dan kelola koleksi token Non-Fungible Anda.",
   "Apps.ConnectedSites.Description": "Kelola situs yang terhubung ke Paytaca melalui ekstensi browser.",
-  "Apps.CryptoSwap.Description": "Tukar mata uang kripto Anda yang lain (BTC, ETH, SOL, dan lainnya) menjadi BCH.",
+  "Apps.CryptoSwap.Description": "Tukar mata uang kripto Anda yang lain ke BCH atau sebaliknya",
   "Apps.Debug.Description": "Alat pengembang dan diagnostik.",
   "Apps.Eload.Description": "Beli beban Telco, Langganan Kabel, dan Gamepin",
   "Apps.Gifts.Description": "Buat dan tukarkan hadiah BCH.",

@@ -1705,7 +1705,7 @@ const phrases = {
       'Apps.CauldronDEX.Description': 'Swap or provide CashTokens liquidity on Cauldron DEX',
       'Apps.Card.Description': 'Manage your Paytaca Card and view your card activity.',
       'Apps.Chat.Description': 'Private and group messaging over Nostr.',
-      'Apps.CryptoSwap.Description': 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.',
+      'Apps.CryptoSwap.Description': 'Swap your other cryptocurrencies to BCH or vice versa',
       'Apps.AnyHedge.Description': 'Create hedges/longs to manage BCH price volatility exposure.',
       'Apps.Stablehedge.Description': 'Mint and redeem stable tokens backed by BCH.',
       'Apps.WalletConnect.Description': 'Connect Paytaca to dApps using WalletConnect.',

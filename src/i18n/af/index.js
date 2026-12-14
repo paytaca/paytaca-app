@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Privaat- en groepboodskappe oor Nostr.",
   "Apps.Collectibles.Description": "Bekyk en bestuur jou nie-slingerbare tokenversamelstukke.",
   "Apps.ConnectedSites.Description": "Bestuur die werwe wat aan Paytaca gekoppel is deur die blaaieruitbreiding.",
-  "Apps.CryptoSwap.Description": "Ruil jou ander kripto-geldeenhede (BTC, ETH, SOL, en ander) in BCH.",
+  "Apps.CryptoSwap.Description": "Ruil jou ander kripto-geldeenhede na BCH of omgekeerd",
   "Apps.Debug.Description": "Ontwikkelaar gereedskap en diagnostiek.",
   "Apps.Eload.Description": "Koop Telco-vragte, kabelintekening en spelpenne",
   "Apps.Gifts.Description": "Skep en los BCH-geskenke in.",

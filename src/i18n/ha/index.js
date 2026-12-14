@@ -189,7 +189,7 @@ export default {
   "Apps.Chat.Description": "Saƙon sirri da na rukuni akan Nostr.",
   "Apps.Collectibles.Description": "Duba ku sarrafa abubuwan tattara abubuwan token ku waɗanda ba Fungible ba.",
   "Apps.ConnectedSites.Description": "Sarrafa rukunin yanar gizon da aka haɗa zuwa Paytaca ta hanyar haɓaka mai lilo.",
-  "Apps.CryptoSwap.Description": "Musanya sauran cryptocurrencies (BTC, ETH, SOL, da sauransu) zuwa BCH.",
+  "Apps.CryptoSwap.Description": "Musanya sauran cryptocurrencies ɗinka zuwa BCH ko akasin haka",
   "Apps.Debug.Description": "Kayan aikin haɓakawa da bincike.",
   "Apps.Eload.Description": "Saya Telco lodi, Biyan Kuɗi na USB da Gamepins",
   "Apps.Gifts.Description": "Ƙirƙiri ku fanshi kyaututtukan BCH.",
