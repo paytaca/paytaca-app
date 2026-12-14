@@ -38,10 +38,16 @@ const resizeCanvas = (canvas, maxDimension) => {
   return resized
 }
 
-const compressCanvasImage = async (canvas) => {
+const compressCanvasImage = async (canvas, maxDimension = 1600) => {
   let blob = await canvasToPngBlob(canvas)
   if (blob && blob.size > MAX_IMAGE_BYTES) {
     blob = await canvasToBlob(canvas, 'image/jpeg', 0.92)
+  }
+  if (blob && blob.size > MAX_IMAGE_BYTES) {
+    const resized = resizeCanvas(canvas, maxDimension)
+    blob = await canvasToBlob(resized, 'image/jpeg', 0.90) || blob
+    if (blob && blob.size > MAX_IMAGE_BYTES) blob = await canvasToBlob(resized, 'image/jpeg', 0.82) || blob
+    if (blob && blob.size > MAX_IMAGE_BYTES) blob = await canvasToBlob(resized, 'image/jpeg', 0.74) || blob
   }
   if (blob && blob.size > MAX_IMAGE_BYTES) {
     blob = await canvasToBlob(resizeCanvas(canvas, 1600), 'image/jpeg', 0.90) || blob
@@ -97,6 +103,7 @@ export async function captureElementAsImage (element, options = {}) {
   const height = element.offsetHeight
   if (!width || !height) throw new Error('Element has zero dimensions')
 
+  const { maxDimension = 1600, ...html2canvasOptions } = options
   const userOnclone = options.onclone
   const canvas = await html2canvas(element, {
     backgroundColor: '#ffffff',
@@ -106,14 +113,14 @@ export async function captureElementAsImage (element, options = {}) {
     allowTaint: true,
     windowWidth: width,
     windowHeight: height,
-    ...options,
+    ...html2canvasOptions,
     onclone: (cloneDocument) => {
       stripUnsupportedShadows(cloneDocument)
       if (userOnclone) userOnclone(cloneDocument)
     }
   })
 
-  return await compressCanvasImage(canvas)
+  return await compressCanvasImage(canvas, maxDimension)
 }
 
 export async function saveImageBlob (blob, filename) {

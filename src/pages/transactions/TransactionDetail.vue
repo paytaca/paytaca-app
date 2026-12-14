@@ -5,42 +5,56 @@
     </div>
     <div class="transaction-detail-content-wrapper" :class="getDarkModeClass(darkMode)">
       <!-- Skeleton Loading State -->
-      <div v-if="isLoading" class="q-pa-lg">
-        <div class="text-bow text-center content-container-ss" :class="getDarkModeClass(darkMode)">
-          <!-- Page title skeleton -->
-          <q-skeleton type="text" width="120px" height="28px" class="q-mx-auto q-mb-md" />
-          
-          <!-- Direction icon skeleton -->
-          <div class="row justify-center q-mt-sm q-mb-md">
-            <q-skeleton type="circle" size="60px" />
-          </div>
-
-          <!-- Amount block skeleton -->
-          <div class="amount-block q-mt-md text-center section-block-ss">
-            <div class="row justify-center q-gutter-sm amount-row-ss" style="margin-top: 25px;">
-              <q-skeleton type="circle" size="40px" />
-              <q-skeleton type="text" width="150px" height="32px" />
+      <div v-if="isLoading" class="tx-detail-page">
+        <div class="text-bow content-container-ss" :class="getDarkModeClass(darkMode)">
+          <section class="tx-receipt-card" :class="getDarkModeClass(darkMode)">
+            <div class="tx-receipt-status">
+              <q-skeleton type="circle" size="30px" class="bg-white" />
             </div>
-            <q-skeleton type="text" width="100px" height="20px" class="q-mt-sm q-mx-auto" />
-          </div>
 
-          <!-- Reference ID skeleton -->
-          <div class="reference-id-section section-block-ss q-mt-lg" style="margin-top: 25px;">
-            <q-skeleton type="text" width="100px" height="14px" class="q-mb-xs" />
-            <q-skeleton type="text" width="80px" height="24px" class="q-mx-auto" />
-            <q-separator color="grey" class="q-mt-sm ref-separator-ss"/>
-          </div>
+            <div class="tx-receipt-hero">
+              <div class="row justify-center">
+                <q-skeleton type="text" width="72px" height="12px" />
+              </div>
+              <div class="row justify-center items-center q-gutter-sm q-mt-md">
+                <q-skeleton type="circle" size="48px" />
+                <div>
+                  <q-skeleton type="text" width="150px" height="22px" />
+                  <q-skeleton type="text" width="100px" height="12px" class="q-mt-xs" />
+                </div>
+              </div>
+              <div class="row justify-center q-mt-md">
+                <q-skeleton type="text" width="160px" height="12px" />
+              </div>
+            </div>
 
-          <!-- Transaction ID skeleton -->
-          <div class="transaction-id-section section-block-ss q-mt-md" style="margin-top: 25px;">
-            <q-skeleton type="text" width="120px" height="14px" class="q-mb-sm" />
-            <q-skeleton type="rect" height="40px" class="q-mb-sm" style="border-radius: 8px;" />
-            <q-skeleton type="text" width="140px" height="16px" class="q-mx-auto" />
-          </div>
+            <div class="tx-receipt-amounts">
+              <div v-for="n in 3" :key="n" class="tx-receipt-row">
+                <q-skeleton type="text" width="72px" height="14px" />
+                <q-skeleton type="text" width="120px" height="14px" />
+              </div>
+            </div>
 
-          <!-- Date skeleton -->
-          <q-skeleton type="text" width="100px" height="14px" class="q-mt-md" />
-          <q-skeleton type="text" width="180px" height="20px" class="q-mt-xs q-mb-lg" />
+            <div class="tx-receipt-meta">
+              <div v-for="n in 2" :key="n" class="tx-receipt-meta-row">
+                <q-skeleton type="text" width="80px" height="12px" />
+                <q-skeleton type="text" width="110px" height="12px" />
+              </div>
+            </div>
+
+            <div class="tx-receipt-txid">
+              <q-skeleton type="text" width="96px" height="10px" />
+              <q-skeleton type="text" width="180px" height="14px" class="q-mt-sm" />
+            </div>
+
+            <div class="tx-receipt-callout">
+              <q-skeleton type="circle" size="22px" />
+              <div class="full-width">
+                <q-skeleton type="text" width="140px" height="12px" />
+                <q-skeleton type="text" width="220px" height="10px" class="q-mt-xs" />
+              </div>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -52,207 +66,240 @@
       </div>
 
       <!-- Transaction Content -->
-      <div v-else-if="tx && tx.asset && transactionId" class="q-pa-lg">
-        <div class="text-bow text-center content-container-ss" :class="getDarkModeClass(darkMode)">
-        <!-- Page title and direction icon -->
-        <div class="text-center page-title text-uppercase">
-          <template v-if="tx.record_type === 'incoming'">{{ $t('Received') }}</template>
-          <template v-else>{{ $t('Sent') }}</template>
-        </div>
-        <div class="row justify-center q-mt-sm q-mb-md" style="margin-top: 12px;">
-          <div class="direction-icon-container" :class="getDarkModeClass(darkMode)">
-            <q-icon :name="tx.record_type === 'incoming' ? 'arrow_downward' : 'arrow_upward'" class="direction-icon" />
-          </div>
-        </div>
+      <div v-else-if="tx && tx.asset && transactionId" class="tx-detail-page">
+        <div class="text-bow content-container-ss" :class="getDarkModeClass(darkMode)">
 
-        <!-- Amount block (mirrors SendSuccessBlock proportions) -->
-        <div class="amount-block q-mt-md text-center section-block-ss">
-          <div class="row justify-center q-gutter-sm amount-row-ss" style="margin-top: 25px;">
-            <q-avatar size="40px" class="amount-avatar-ss">
-              <img 
-                :src="getImageUrl(tx.asset)" 
-                alt="asset-logo" 
-                class="asset-icon"
-                @contextmenu.prevent
-                @selectstart.prevent
-              />
-            </q-avatar>
-            <div class="amount-label-ss" :class="amountLabelSizeClass" v-bch-amount="{ denomination: displayDenomination }">{{ displayAmountText }}</div>
-          </div>
-          <div v-if="!isNft && displayFiatAmount !== null && displayFiatAmount !== undefined" class="amount-fiat-label-ss row items-center justify-center">
-            <span>{{ parseFiatCurrency(displayFiatAmount, selectedMarketCurrency) }}</span>
-            <q-icon 
-              name="info" 
-              size="16px" 
-              class="q-ml-xs cursor-pointer info-icon-clickable"
-              :class="getDarkModeClass(darkMode)"
-              @click="showConversionInfo"
+          <section class="tx-receipt-card" :class="getDarkModeClass(darkMode)">
+            <div
+              class="tx-receipt-status"
+              :class="tx.record_type === 'incoming' ? 'is-incoming' : 'is-outgoing'"
             >
-              <q-tooltip v-if="!isMobile" :delay="300" class="text-body2" :class="getDarkModeClass(darkMode)">
-                {{ fiatConversionTooltip }}
-              </q-tooltip>
-            </q-icon>
-          </div>
-          <div v-if="gainLossAmount !== null && gainLossAmount !== undefined && Math.abs(gainLossAmount) > 0.01" class="amount-gain-loss-ss" :class="gainLossClass">
-            <q-icon :name="gainLossAmount >= 0 ? 'trending_up' : 'trending_down'" size="16px" class="q-mr-xs" />
-            {{ gainLossText }}
-          </div>
+              <q-icon name="check" size="30px" />
+            </div>
 
-          <div v-if="txFee !== null && !Number.isNaN(txFee) && txFee > 0" class="amount-fee-ss text-caption q-mt-sm">
-            <div class="text-grey">{{ $t('NetworkFee') }}</div>
-            <span v-bch-amount="{ denomination: displayDenomination }">{{ txFeeFormatted }}</span>
-            <template v-if="txFeeInFiat !== null && !Number.isNaN(txFeeInFiat)">
-              ({{ formatTxFeeInFiat(txFeeInFiat) }})
-            </template>
-          </div>
-        </div>
+            <div class="tx-receipt-hero">
+              <div class="tx-receipt-kicker">
+                <template v-if="tx.record_type === 'incoming'">{{ $t('Received') }}</template>
+                <template v-else>{{ $t('Sent') }}</template>
+              </div>
 
-        <div v-if="walletHistoryCount > 1" class="q-mt-md q-mb-lg text-center">
-          <q-btn
-            no-caps
-            rounded
-            outline
-            color="pt-primary1"
-            :label="$t('ViewAllAssets', {}, 'View All Assets')"
-            icon="list"
-            @click="goToTransactionSummary"
-            class="view-all-assets-btn"
-          />
-        </div>
+              <div class="tx-receipt-party">
+                <q-avatar size="48px" class="tx-receipt-party-avatar">
+                  <img
+                    v-if="receiptPartyLogo"
+                    :src="receiptPartyLogo"
+                    alt="asset-logo"
+                    @contextmenu.prevent
+                    @selectstart.prevent
+                  />
+                  <q-icon v-else name="collections" size="26px" />
+                </q-avatar>
+                <div class="tx-receipt-party-text">
+                  <div
+                    v-if="showRecipientLabelAbove"
+                    class="tx-receipt-party-meta tx-receipt-party-meta-above"
+                  >
+                    <span>{{ receiptPartyMeta }}</span>
+                  </div>
+                  <div class="tx-receipt-party-name">{{ receiptPartyName }}</div>
+                  <div v-if="!showRecipientLabelAbove" class="tx-receipt-party-meta">
+                    <span>{{ receiptPartyMeta }}</span>
+                    <q-badge
+                      v-if="merchantData"
+                      :color="merchantData.verified ? 'positive' : 'grey-6'"
+                      class="tx-receipt-verified-badge"
+                      align="middle"
+                      transparent
+                    >
+                      <q-icon
+                        :name="merchantData.verified ? 'mdi-shield-check' : 'mdi-shield-off'"
+                        size="13px"
+                        class="q-mr-xs"
+                      />
+                      {{ merchantData.verified ? $t('VerifiedMerchant', {}, 'Verified') : $t('UnverifiedMerchant', {}, 'Unverified') }}
+                    </q-badge>
+                  </div>
+                </div>
+              </div>
 
-        <!-- NFT Image Display -->
-        <div v-if="isNft && tx && tx.asset" class="q-mt-md q-mb-lg text-center">
-          <div v-if="fetchingNftMetadata" class="nft-image-skeleton-container">
-            <q-skeleton
-              type="rect"
-              width="300px"
-              height="300px"
-              class="nft-image-skeleton"
-              style="border-radius: 12px; margin: 0 auto;"
+              <div class="tx-receipt-via">
+                {{ tx.record_type === 'incoming' ? $t('ReceivedViaPaytaca', {}, 'Received via Paytaca') : $t('SentViaPaytaca', {}, 'Sent via Paytaca') }}
+              </div>
+            </div>
+
+            <!-- NFT Image Display -->
+            <div v-if="isNft && (fetchingNftMetadata || nftImageUrl)" class="tx-receipt-nft">
+              <q-skeleton
+                v-if="fetchingNftMetadata"
+                type="rect"
+                height="260px"
+                class="tx-receipt-nft-image"
+              />
+              <q-img
+                v-if="nftImageUrl"
+                :src="nftImageUrl"
+                :alt="nftName || tx.asset.name || 'NFT'"
+                fit="contain"
+                class="tx-receipt-nft-image"
+                style="height: 260px;"
+                @error="nftImageError = true"
+              >
+                <template v-slot:error>
+                  <div class="absolute-full flex flex-center bg-grey-3 text-grey-8">
+                    <div class="text-center">
+                      <q-icon name="image" size="48px" />
+                      <div class="text-caption q-mt-sm">{{ $t('ImageNotAvailable', {}, 'Image not available') }}</div>
+                    </div>
+                  </div>
+                </template>
+              </q-img>
+            </div>
+
+            <div class="tx-receipt-amounts">
+              <div class="tx-receipt-row">
+                <span class="tx-receipt-row-label">{{ receiptAmountLabel }}</span>
+                <span
+                  v-if="!isNft"
+                  class="tx-receipt-row-value"
+                  v-bch-amount="{ denomination: displayDenomination }"
+                >{{ displayAmountText }}</span>
+                <span v-else class="tx-receipt-row-value">{{ displayAmountText }}</span>
+              </div>
+              <div
+                v-if="!isNft && displayFiatAmount !== null && displayFiatAmount !== undefined"
+                class="tx-receipt-row"
+              >
+                <span class="tx-receipt-row-label">{{ $t('ValueAtTime', {}, 'Value at time') }}</span>
+                <span class="tx-receipt-row-value">
+                  {{ parseFiatCurrency(displayFiatAmount, selectedMarketCurrency) }}
+                  <q-icon
+                    name="info"
+                    size="15px"
+                    class="tx-receipt-info-icon"
+                    @click="showConversionInfo"
+                  >
+                    <q-tooltip v-if="!isMobile" :delay="300" class="text-body2" :class="getDarkModeClass(darkMode)">
+                      {{ fiatConversionTooltip }}
+                    </q-tooltip>
+                  </q-icon>
+                </span>
+              </div>
+              <div
+                v-if="txFee !== null && !Number.isNaN(txFee) && txFee > 0"
+                class="tx-receipt-row"
+              >
+                <span class="tx-receipt-row-label">{{ $t('NetworkFee') }}</span>
+                <span class="tx-receipt-row-value">
+                  <span v-bch-amount="{ denomination: displayDenomination }">{{ txFeeFormatted }}</span>
+                  <span v-if="txFeeInFiat !== null && !Number.isNaN(txFeeInFiat)" class="tx-receipt-row-sub">
+                    ({{ formatTxFeeInFiat(txFeeInFiat) }})
+                  </span>
+                </span>
+              </div>
+              <div v-if="receiptTotalText" class="tx-receipt-row tx-receipt-total-row">
+                <span class="tx-receipt-row-label">
+                  {{ tx.record_type === 'incoming' ? $t('TotalReceived', {}, 'Total received') : $t('TotalSent', {}, 'Total sent') }}
+                </span>
+                <span class="tx-receipt-total-value" v-bch-amount="{ denomination: displayDenomination }">{{ receiptTotalText }}</span>
+              </div>
+              <div
+                v-if="gainLossAmount !== null && gainLossAmount !== undefined && Math.abs(gainLossAmount) > 0.01"
+                class="tx-receipt-row tx-receipt-gain-loss"
+                :class="gainLossClass"
+              >
+                <span class="tx-receipt-row-label">{{ $t('MarketMovement', {}, 'Market movement') }}</span>
+                <span class="tx-receipt-row-value">
+                  <q-icon :name="gainLossAmount >= 0 ? 'trending_up' : 'trending_down'" size="16px" class="q-mr-xs" />
+                  {{ gainLossText }}
+                </span>
+              </div>
+            </div>
+
+            <div class="tx-receipt-meta">
+              <div class="tx-receipt-meta-row">
+                <span>{{ $t('ReferenceId', {}, 'Reference No.') }}</span>
+                <span class="tx-receipt-meta-value">{{ transactionId ? hexToRef(transactionId.substring(0, 6)) : '' }}</span>
+              </div>
+              <div class="tx-receipt-meta-row">
+                <span>{{ $t('DateAndTime', {}, 'Date & Time') }}</span>
+                <span class="tx-receipt-meta-value">{{ formatDate(tx.tx_timestamp || tx.date_created) }}</span>
+              </div>
+            </div>
+
+            <div class="tx-receipt-txid">
+              <div class="tx-receipt-txid-label">{{ $t('TransactionId') }}</div>
+              <button
+                type="button"
+                class="tx-receipt-txid-value"
+                @click="transactionId && copyToClipboard(transactionId)"
+              >
+                <span>{{ transactionId ? `${transactionId.slice(0, 8)}...${transactionId.slice(-8)}` : '' }}</span>
+                <q-icon name="content_copy" size="16px" />
+              </button>
+              <a class="tx-receipt-explorer" :href="explorerLink" target="_blank" rel="noopener noreferrer">
+                {{ $t('ViewInExplorer') }}
+                <q-icon name="open_in_new" size="14px" />
+              </a>
+            </div>
+
+            <div class="tx-receipt-callout">
+              <div class="tx-receipt-callout-icon">
+                <q-icon name="verified_user" size="22px" />
+              </div>
+              <div>
+                <div class="tx-receipt-callout-title">{{ $t('SecuredOnBitcoinCash', {}, 'Secured on Bitcoin Cash') }}</div>
+                <div class="tx-receipt-callout-text">
+                  {{ $t('SecuredOnBitcoinCashDescription', {}, 'This transaction is recorded on the Bitcoin Cash blockchain.') }}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div
+            v-if="walletHistoryCount > 1 || isReceivedNft || showAddToFavoritesButton"
+            class="tx-receipt-quick-links"
+          >
+            <q-btn
+              v-if="walletHistoryCount > 1"
+              no-caps
+              rounded
+              outline
+              color="pt-primary1"
+              :label="$t('ViewAllAssets', {}, 'View All Assets')"
+              icon="list"
+              @click="goToTransactionSummary"
+              class="view-all-assets-btn"
+            />
+            <q-btn
+              v-if="isReceivedNft"
+              no-caps
+              rounded
+              color="pt-primary1"
+              :label="$t('ViewInCollectibles', {}, 'View in Collectibles')"
+              icon="collections"
+              @click="viewInCollectibles"
+              class="view-in-collectibles-btn"
+            />
+            <q-btn
+              v-if="showAddToFavoritesButton"
+              no-caps
+              rounded
+              color="pt-primary1"
+              :label="$t('AddToFavorites', {}, 'Add this token to Favorites')"
+              icon="star_border"
+              @click.stop="addTokenToFavorites"
+              :loading="addingToFavorites"
+              class="add-to-favorites-btn"
             />
           </div>
-          <div v-else>
-            <q-img
-              v-if="nftImageUrl"
-              :src="nftImageUrl"
-              :alt="nftName || tx.asset.name || 'NFT'"
-              style="max-width: 300px; max-height: 300px; margin: 0 auto; border-radius: 12px;"
-              class="nft-image"
-              @error="nftImageError = true"
-            >
-              <template v-slot:error>
-                <div class="absolute-full flex flex-center bg-grey-3 text-grey-8">
-                  <div class="text-center">
-                    <q-icon name="image" size="48px" />
-                    <div class="text-caption q-mt-sm">{{ $t('ImageNotAvailable', {}, 'Image not available') }}</div>
-                  </div>
-                </div>
-              </template>
-            </q-img>
-            <q-img
-              v-else
-              :src="getImageUrl(tx.asset)"
-              :alt="tx.asset.name || 'NFT'"
-              style="max-width: 300px; max-height: 300px; margin: 0 auto; border-radius: 12px;"
-              class="nft-image"
-              @error="nftImageError = true"
-            >
-              <template v-slot:error>
-                <div class="absolute-full flex flex-center bg-grey-3 text-grey-8">
-                  <div class="text-center">
-                    <q-icon name="image" size="48px" />
-                    <div class="text-caption q-mt-sm">{{ $t('ImageNotAvailable', {}, 'Image not available') }}</div>
-                  </div>
-                </div>
-              </template>
-            </q-img>
-            <div v-if="isReceivedNft" class="q-mt-md q-mb-sm">
-              <q-btn
-                no-caps
-                rounded
-                color="pt-primary1"
-                :label="$t('ViewInCollectibles', {}, 'View in Collectibles')"
-                icon="collections"
-                @click="viewInCollectibles"
-                class="view-in-collectibles-btn"
-              />
-            </div>
-          </div>
-        </div>
 
-        <!-- Add to Favorites button for tokens not in favorites -->
-        <div v-if="showAddToFavoritesButton" class="q-mt-md q-mb-lg text-center">
-          <q-btn
-            no-caps
-            rounded
-            color="pt-primary1"
-            :label="$t('AddToFavorites', {}, 'Add this token to Favorites')"
-            icon="star_border"
-            @click.stop="addTokenToFavorites"
-            :loading="addingToFavorites"
-            class="add-to-favorites-btn"
-          />
-        </div>
-
-        <!-- Reference ID (big, spaced, with separator) -->
-        <div class="reference-id-section section-block-ss q-mt-lg" style="margin-top: 25px;">
-          <div class="text-grey text-weight-medium text-caption">&nbsp;{{ $t('ReferenceId')}}</div>
-          <div class="reference-id-value-ss">{{ transactionId ? hexToRef(transactionId.substring(0, 6)) : '' }}</div>
-          <q-separator color="grey" class="q-mt-sm ref-separator-ss"/>
-        </div>
-
-        <!-- Merchant Info -->
-        <div v-if="merchantData" id="receipt-merchant-section" class="section-block-ss q-mt-lg text-center" style="margin-top: 25px;">
-          <div class="text-grey text-weight-medium text-caption">&nbsp;{{ $t('PaidTo', {}, 'Paid To') }}</div>
-          <q-card
-            class="q-pa-sm q-my-sm inline-block"
-            :class="getDarkModeClass(darkMode)"
-          >
-            <q-avatar v-if="(merchantData.logoData || merchantData.logo)" size="36px" rounded>
-              <q-img :src="merchantData.logoData || merchantData.logo" />
-            </q-avatar>
-            <span class="q-ml-sm text-subtitle1">{{ merchantData.name }}</span>
-            <q-badge
-              :color="merchantData.verified ? 'positive' : 'grey-6'"
-              class="q-ml-sm"
-              align="middle"
-              transparent
-            >
-              <q-icon
-                :name="merchantData.verified ? 'mdi-shield-check' : 'mdi-shield-off'"
-                size="14px"
-                class="q-mr-xs"
-              />
-              {{ merchantData.verified ? $t('VerifiedMerchant', {}, 'Verified') : $t('UnverifiedMerchant', {}, 'Unverified') }}
-            </q-badge>
-          </q-card>
-        </div>
-
-        <!-- Transaction ID block (copyable with explorer link below) -->
-        <div class="transaction-id-section section-block-ss q-mt-md" style="margin-top: 25px;">
-          <div class="text-grey text-weight-medium text-caption q-mb-sm">&nbsp;{{ $t('TransactionId')}}</div>
-          <div class="txid-container-ss" :class="getDarkModeClass(darkMode)" @click="transactionId && copyToClipboard(transactionId)">
-            <span class="txid-text-ss">{{ transactionId ? `${transactionId.slice(0, 8)}...${transactionId.slice(-8)}` : '' }}</span>
-            <q-icon name="content_copy" size="18px" class="copy-icon-ss" />
-          </div>
-          <div class="view-explorer-container q-mt-sm">
-            <a class="view-explorer-link-ss" :class="getDarkModeClass(darkMode)" :href="explorerLink" target="_blank">
-              <q-icon name="open_in_new" size="16px" class="q-mr-xs" />
-              {{ $t('ViewInExplorer') }}
-            </a>
-          </div>
-        </div>
-
-        <div class="text-grey text-weight-medium text-caption" style="margin-top: 14px;">&nbsp;{{ $t('DateAndTime', {}, 'Date & Time') }}</div>
-        <div class="date-prominent q-mt-xs q-mb-lg date-block-ss" :class="getDarkModeClass(darkMode)" style="margin-top: 10px;">
-          {{ formatDate(tx.tx_timestamp || tx.date_created) }}
-        </div>
+          <section class="tx-receipt-extras" :class="getDarkModeClass(darkMode)">
 
         <!-- Transaction Metadata Section -->
         <template v-if="metadataBadges?.length || attributeDetails?.length">
           <q-separator spaced class="q-mt-lg"/>
           <div class="section-block-ss">
-            <div class="row items-center justify-center q-mb-sm">
+            <div class="row items-center justify-start q-mb-sm">
               <div class="text-grey text-weight-medium text-caption">{{ $t('TransactionMetadata', {}, 'Transaction metadata') }}</div>
               <q-btn flat icon="more_vert" size="sm" padding="xs" round dense>
                 <q-menu class="pt-card-2 text-bow" :class="getDarkModeClass(darkMode)">
@@ -342,7 +389,7 @@
         <!-- Memo Display Section (when memo exists and not editing) -->
         <q-slide-transition>
           <div v-if="hasMemo && !editingMemo" class="memo-display-section q-mt-lg q-mb-md">
-            <div class="text-grey text-weight-medium text-caption q-mb-sm text-center">{{ $t('Memo') }}</div>
+            <div class="text-grey text-weight-medium text-caption q-mb-sm text-left">{{ $t('Memo') }}</div>
             <div class="memo-display-container" :class="getDarkModeClass(darkMode)">
               <div class="memo-text">{{ transactionMemo }}</div>
               <div class="memo-actions">
@@ -357,7 +404,7 @@
         <!-- Memo Edit Section (shown above Quick Actions) -->
         <q-slide-transition>
           <div v-if="editingMemo" class="memo-edit-section q-mt-lg q-mb-md">
-            <div class="text-grey text-weight-medium text-caption q-mb-sm text-center">{{ $t('Memo') }}</div>
+            <div class="text-grey text-weight-medium text-caption q-mb-sm text-left">{{ $t('Memo') }}</div>
             <div class="memo-edit-container" :class="getDarkModeClass(darkMode)">
               <input ref="memoInputRef" v-model="memoInput" type="text" class="memo-input" :class="darkMode ? 'memo-input-dark' : 'memo-input-light'" :placeholder="`${$t('EnterMemo', {}, 'Enter memo')}...`" @keyup.enter="saveMemo()" @keyup.esc="cancelEditMemo()"/>
               <div class="memo-edit-actions">
@@ -444,6 +491,7 @@
             </div>
           </q-slide-transition>
         </template>
+          </section>
         </div>
       </div>
     </div>
@@ -454,6 +502,12 @@
     ref="receiptTemplate"
     v-show="false"
     :is-received="tx && tx.record_type === 'incoming'"
+    :party-name="receiptPartyName"
+    :party-meta="receiptPartyMeta"
+    :show-party-label-above="showRecipientLabelAbove"
+    :party-logo-src="receiptPartyLogo"
+    :via-text="tx && tx.record_type === 'incoming' ? $t('ReceivedViaPaytaca', {}, 'Received via Paytaca') : $t('SentViaPaytaca', {}, 'Sent via Paytaca')"
+    :amount-label="receiptAmountLabel"
     :amount="displayAmountText"
     :fiat-amount="fiatAmountForReceipt"
     :date-time="formattedDateForReceipt"
@@ -461,13 +515,16 @@
     :explorer-link="explorerLink"
     :tx-fee-formatted="txFeeFormatted"
     :has-fee="hasFeeForReceipt"
-    :tx-fee-in-fiat="txFeeInFiat"
     :tx-fee-in-fiat-formatted="txFeeInFiatFormatted"
+    :total-amount="receiptTotalText"
+    :market-movement-text="receiptMarketMovementText"
+    :market-movement-positive="gainLossAmount >= 0"
     :merchant-data="merchantData"
-    :merchant-logo-src="merchantLogoSrcForReceipt"
     :has-memo="hasMemo"
     :transaction-memo="transactionMemo"
     :transaction-id="transactionId"
+    :is-nft="isNft"
+    :nft-image-url="nftImageUrl"
   />
 </template>
 
@@ -574,17 +631,10 @@ export default {
       
       // For NFT transactions, show type name instead of amount and symbol
       if (this.isNft) {
-        // Use nftName if available (from BCMR metadata), otherwise use asset.name
-        return this.nftName || this.tx.asset?.name || 'NFT'
+        return this.nftName || this.tx.asset?.name || this.nftTokenId?.slice(0, 8) || 'NFT'
       }
       
       return `${parseAssetDenomination(this.displayDenomination, { ...this.tx.asset, balance: Math.abs(Number(this.tx.amount)) })}`
-    },
-    amountLabelSizeClass () {
-      const length = (this.displayAmountText || '').length
-      if (length >= 32) return 'is-xxlong'
-      if (length >= 20) return 'is-long'
-      return ''
     },
     hasHistoricalPrice () {
       if (!this.tx) return false
@@ -740,6 +790,58 @@ export default {
     tokenAssetId () {
       if (!this.isTokenTransaction) return null
       return this.tx.asset.id
+    },
+    isIncoming () {
+      return this.tx?.record_type === 'incoming'
+    },
+    receiptPartyName () {
+      if (this.merchantData?.name) return this.merchantData.name
+      if (this.recipientAddress) return this.shortenAddress(this.recipientAddress)
+      if (this.isNft) return this.nftName || this.tx?.asset?.name || this.nftTokenId?.slice(0, 8) || 'NFT'
+      return this.tx?.asset?.name || 'Bitcoin Cash'
+    },
+    showRecipientLabelAbove () {
+      return !this.isIncoming && Boolean(this.recipientAddress) && !this.merchantData
+    },
+    receiptPartyMeta () {
+      if (this.merchantData) {
+        return this.merchantData.verified
+          ? this.$t('VerifiedMerchant', {}, 'Verified merchant')
+          : this.$t('Merchant', {}, 'Merchant')
+      }
+      if (this.recipientAddress) {
+        return this.isIncoming
+          ? this.$t('FromAddress', {}, 'From address')
+          : this.$t('ToAddress', {}, 'To address')
+      }
+      return this.isIncoming
+        ? this.$t('IncomingPayment', {}, 'Incoming payment')
+        : this.$t('OutgoingPayment', {}, 'Outgoing payment')
+    },
+    receiptPartyLogo () {
+      if (this.merchantData?.logoData) return this.merchantData.logoData
+      if (this.merchantData?.logo) return this.merchantData.logo
+      if (this.isNft) return this.nftImageUrl || ''
+      if (this.tx?.asset) return this.getImageUrl(this.tx.asset)
+      return 'bch-logo.png'
+    },
+    receiptAmountLabel () {
+      return this.isNft ? this.$t('Nft', {}, 'NFT') : this.$t('Amount')
+    },
+    receiptTotalText () {
+      if (!this.tx || this.isNft || this.isIncoming || !this.isBchTransaction) return ''
+      const amount = Math.abs(Number(this.tx.amount) || 0)
+      const fee = this.txFee || 0
+      return parseAssetDenomination(this.displayDenomination, {
+        id: 'bch',
+        symbol: 'BCH',
+        balance: amount + fee
+      })
+    },
+    receiptMarketMovementText () {
+      if (this.gainLossAmount === null || this.gainLossAmount === undefined) return ''
+      if (Math.abs(this.gainLossAmount) <= 0.01) return ''
+      return this.gainLossText
     },
     fiatConversionTooltip () {
       const currency = this.selectedMarketCurrency || 'USD'
@@ -1016,9 +1118,6 @@ export default {
     },
     hasFeeForReceipt () {
       return this.txFee !== null && !Number.isNaN(this.txFee) && this.txFee > 0
-    },
-    merchantLogoSrcForReceipt () {
-      return this.merchantData?.logoData || this.merchantData?.logo || ''
     }
   },
   async mounted () {
@@ -2312,7 +2411,8 @@ export default {
         wrapper.style.position = 'fixed'
         wrapper.style.top = '-9999px'
         wrapper.style.left = '-9999px'
-        wrapper.style.display = 'block'
+        wrapper.style.display = 'flex'
+        wrapper.style.flexDirection = 'column'
         wrapper.style.visibility = 'visible'
         document.body.appendChild(wrapper)
 
@@ -2324,6 +2424,7 @@ export default {
         }
 
         const blob = await captureElementAsImage(wrapper, {
+          maxDimension: 2340,
           onclone: (clonedDoc) => {
             const cloned = clonedDoc.querySelector('.receipt-wrapper')
             if (cloned) {
@@ -2361,6 +2462,10 @@ export default {
         }
         this.savingReceipt = false
       }
+    },
+    shortenAddress (address) {
+      if (!address || address.length <= 24) return address
+      return `${address.slice(0, 14)}…${address.slice(-6)}`
     },
     getImageUrl (asset) {
       if (this.denominationTabSelected === this.$t('DEEM') && asset.symbol === 'BCH') {
@@ -2677,145 +2782,8 @@ export default {
 </script>
 
 <style scoped>
-.minimal-card {
-  border-radius: 14px;
-  padding: 16px 14px;
-}
-.page-title { font-size: 28px; letter-spacing: 1px; }
-.direction-icon-container {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  transition: all 0.3s ease;
-  position: relative;
-}
-.direction-icon-container.dark {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-}
-.direction-icon-container.light {
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-}
-.direction-icon-container .direction-icon {
-  font-size: 32px;
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-}
-.amount-primary { font-size: 20px; }
-.amount-label-ss {
-  font-size: 28px;
-  font-weight: 600;
-  margin-top: -4px;
-  margin-bottom: 4px;
-  line-height: 1.15;
-  display: inline-block;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  text-wrap: balance;
-}
-.amount-label-ss.is-long {
-  font-size: 22px;
-  line-height: 1.2;
-}
-.amount-label-ss.is-xxlong {
-  font-size: 18px;
-  line-height: 1.25;
-  letter-spacing: 0;
-}
-.amount-fiat-label-ss { font-size: 20px; opacity: 0.85; margin-top: 0; }
-.info-icon-clickable {
-  padding: 4px;
-  min-width: 24px;
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  -webkit-tap-highlight-color: transparent;
-}
-.amount-gain-loss-ss { 
-  font-size: 16px; 
-  margin-top: 8px;
-}
-.amount-fee-ss {
-  font-size: 13px;
-  margin-top: 6px;
-  opacity: 0.9; 
-  /* display: flex;  */
-  /* align-items: center;  */
-  /* justify-content: center; */
-  font-weight: 500;
-}
-.amount-big { font-size: 30px; }
-.amount-secondary { font-size: 13px; opacity: 0.9; }
-.amount-row-ss { align-items: center !important; row-gap: 8px; }
-.amount-avatar-ss { margin-top: -10px; flex-shrink: 0; }
-.amount-avatar-ss img { display: block; }
-.meta { margin-top: 8px; text-align: center; }
-.meta-row { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
-.meta-label { opacity: 0.8; font-size: 12px; }
-.meta-value { font-size: 13px; }
-.monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
-.meta-link { text-decoration: none; font-size: 13px; }
-
-/* Reference + Txid blocks to mirror SendSuccessBlock */
-.reference-id-value-ss {
-  font-size: 32px;
-  font-weight: 700;
-  letter-spacing: 8px;
-  margin-top: 8px;
-  font-family: 'Courier New', monospace;
-}
-.txid-container-ss {
-  cursor: pointer;
-  padding: 12px 20px;
-  border-radius: 12px;
-  transition: all 0.25s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  background: rgba(128, 128, 128, 0.08);
-  border: 1px solid rgba(128, 128, 128, 0.2);
-}
-.txid-container-ss:hover {
-  background: rgba(128, 128, 128, 0.15);
-  border-color: rgba(128, 128, 128, 0.3);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-.txid-text-ss {
-  font-family: 'Courier New', monospace;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 0.5px;
-}
-.copy-icon-ss { opacity: 0.7; transition: all 0.2s ease; }
-.view-explorer-link-ss { display: inline-flex; align-items: center; text-decoration: none; font-size: 15px; font-weight: 500; padding: 8px 16px; border-radius: 8px; color: var(--q-primary); transition: all 0.2s ease; }
-.view-explorer-link-ss:hover { background: rgba(0, 128, 0, 0.08); transform: translateX(2px); }
-.view-explorer-link-ss.dark { color: #4ade80; }
-.date-prominent { text-align: center; font-size: 16px; font-weight: 500; }
-.date-prominent.dark { color: rgba(255,255,255,0.85); }
-.date-prominent:not(.dark) { color: rgba(0,0,0,0.85); }
 .content-container-ss { min-width: min(320px, 100%); max-width: 700px; margin: 0 auto; padding-top: 8px; }
 .section-block-ss { margin-top: 12px; }
-.date-block-ss { opacity: 0.9; }
 
 /* New wrapper structure - completely independent of sticky-header-container */
 .transaction-detail-wrapper {
@@ -2887,56 +2855,12 @@ export default {
   }
 }
 
-/* Make the Reference ID separator span the full viewport width */
-.ref-separator-ss {
-  width: 100% !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-}
-
 /* Memo styles mirroring SendSuccessBlock */
 .memo-display-container { display: flex; justify-content: center; margin-bottom: 12px; }
-.memo-content-container {
-  cursor: default;
-  padding: 12px 20px;
-  border-radius: 12px;
-  transition: all 0.25s ease;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: rgba(128, 128, 128, 0.08);
-  border: 1px solid rgba(128, 128, 128, 0.2);
-  max-width: 100%;
-}
 .memo-text { flex: 1; word-break: break-word; white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
 .memo-actions { display: flex; align-items: center; flex-shrink: 0; }
 .memo-input.memo-input-dark { background-color: rgba(255, 255, 255, 0.1); color: white; }
 .memo-input.memo-input-light { background-color: rgba(0, 0, 0, 0.05); color: black; }
-
-/* NFT Image Styles */
-.nft-image {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border: 1px solid rgba(128, 128, 128, 0.2);
-  object-fit: contain;
-}
-
-.nft-image-skeleton-container {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-}
-
-.nft-image-skeleton {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  border: 1px solid rgba(128, 128, 128, 0.2);
-}
-
-.nft-name {
-  margin-top: 12px;
-  word-break: break-word;
-  padding: 0 16px;
-}
 
 .view-in-collectibles-btn {
   margin-top: 8px;
@@ -3308,6 +3232,335 @@ export default {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+/* Receipt-style transaction layout */
+.tx-detail-page {
+  padding: 18px 16px 36px;
+}
+
+.tx-receipt-card {
+  --receipt-card-bg: #ffffff;
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  margin: 34px auto 0;
+  padding: 30px 28px 0;
+  background: var(--receipt-card-bg);
+  border: 1px solid rgba(128, 128, 128, 0.16);
+  border-radius: 28px;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.tx-receipt-card.dark {
+  --receipt-card-bg: #1b242b;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.tx-receipt-status {
+  position: absolute;
+  top: -31px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: var(--q-primary);
+  border: 4px solid var(--receipt-card-bg);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--q-primary) 30%, transparent);
+}
+
+.tx-receipt-status.is-incoming {
+  background: var(--q-positive);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--q-positive) 30%, transparent);
+}
+
+.tx-receipt-hero {
+  text-align: center;
+  padding: 4px 0 20px;
+}
+
+.tx-receipt-kicker {
+  color: var(--q-primary);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.tx-receipt-party {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+  text-align: left;
+}
+
+.tx-receipt-party-avatar {
+  flex-shrink: 0;
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.tx-receipt-party-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tx-receipt-party-avatar .q-icon {
+  color: var(--q-primary);
+}
+
+.tx-receipt-party-text {
+  min-width: 0;
+}
+
+.tx-receipt-party-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.tx-receipt-party-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.78rem;
+  opacity: 0.62;
+}
+
+.tx-receipt-party-meta-above {
+  margin-top: 0;
+  margin-bottom: 2px;
+}
+
+.tx-receipt-verified-badge {
+  font-size: 0.68rem;
+}
+
+.tx-receipt-via {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  opacity: 0.5;
+}
+
+.tx-receipt-nft {
+  margin: 0 0 16px;
+}
+
+.tx-receipt-nft-image {
+  display: block;
+  width: 100%;
+  border-radius: 16px;
+  background: rgba(128, 128, 128, 0.08);
+  overflow: hidden;
+}
+
+.tx-receipt-amounts {
+  padding: 14px 0 4px;
+  border-top: 1px dashed rgba(128, 128, 128, 0.25);
+}
+
+.tx-receipt-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 8px 0;
+  font-size: 0.9rem;
+}
+
+.tx-receipt-row-label {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.tx-receipt-row-value {
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tx-receipt-row-sub {
+  margin-left: 2px;
+  font-size: 0.76rem;
+  font-weight: 400;
+  opacity: 0.55;
+}
+
+.tx-receipt-total-row {
+  align-items: center;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+.tx-receipt-total-value {
+  font-size: 1.18rem;
+  font-weight: 800;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tx-receipt-gain-loss .tx-receipt-row-label,
+.tx-receipt-gain-loss .tx-receipt-row-value {
+  font-weight: 600;
+}
+
+.tx-receipt-info-icon {
+  margin-left: 3px;
+  opacity: 0.55;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.tx-receipt-meta {
+  margin: 16px -28px 0;
+  padding: 14px 28px;
+  background: rgba(128, 128, 128, 0.07);
+  border-top: 1px solid rgba(128, 128, 128, 0.08);
+  border-bottom: 1px solid rgba(128, 128, 128, 0.08);
+}
+
+.tx-receipt-card.dark .tx-receipt-meta {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tx-receipt-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 4px 0;
+  font-size: 0.8rem;
+}
+
+.tx-receipt-meta-row > span:first-child {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.tx-receipt-meta-value {
+  font-weight: 600;
+  text-align: right;
+}
+
+.tx-receipt-txid {
+  padding: 16px 0 2px;
+}
+
+.tx-receipt-txid-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0.5;
+  text-transform: uppercase;
+}
+
+.tx-receipt-txid-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.tx-receipt-explorer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--q-primary);
+  font-size: 0.77rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tx-receipt-callout {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0 22px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--q-positive) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--q-positive) 20%, transparent);
+}
+
+.tx-receipt-callout-icon {
+  flex-shrink: 0;
+  color: var(--q-positive);
+}
+
+.tx-receipt-callout-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.tx-receipt-callout-text {
+  margin-top: 2px;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  opacity: 0.62;
+}
+
+.tx-receipt-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 620px;
+  margin: 16px auto 0;
+}
+
+.tx-receipt-extras {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.tx-receipt-extras .memo-display-container {
+  justify-content: flex-start;
+}
+
+@media (max-width: 599px) {
+  .tx-detail-page {
+    padding: 12px 8px 28px;
+  }
+
+  .tx-receipt-card {
+    padding: 28px 18px 0;
+    border-radius: 24px;
+  }
+
+  .tx-receipt-meta {
+    margin-left: -18px;
+    margin-right: -18px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .tx-receipt-party {
+    align-items: flex-start;
+  }
+
+  .tx-receipt-row {
+    gap: 12px;
+  }
 }
 
 </style>
