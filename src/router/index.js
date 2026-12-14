@@ -3,7 +3,6 @@ import { Dialog } from 'quasar'
 import { getMnemonic, isSecureStorageDecryptError } from '../wallet'
 import routes from './routes'
 import useStore from '../store'
-import { isNativeIOS } from '../utils/native-platform'
 import { requestManager } from '../utils/request-manager'
 
 /*
@@ -127,14 +126,6 @@ export default function () {
         })
         return
       }
-    }
-
-    // Block routes that must not be accessible in native iOS builds
-    // NOTE: This must run AFTER lock checks so we don't bypass the lock screen.
-    if (isNativeIOS() && to.matched?.some(r => r?.meta?.disableOnNativeIOS)) {
-      // Use replace to avoid leaving the blocked URL in history (prevents back-button bounce).
-      next({ name: 'apps-dashboard', replace: true })
-      return
     }
 
     // Block routes that must not be accessible on chipnet.

@@ -554,7 +554,6 @@ import { asyncSleep } from 'src/wallet/transaction-listener'
 import { cachedLoadWallet } from '../../wallet'
 import axios from 'axios'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { isNativeIOS } from 'src/utils/native-platform'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
 import { Translation } from 'vue-i18n'
 
@@ -780,7 +779,7 @@ export default {
       return this.$store.getters['global/isChipnet']
     },
     cryptoSwapEnabled () {
-      return !this.isChipnet && !isNativeIOS()
+      return !this.isChipnet
     },
     enableSLP () {
       return this.$store.getters['global/enableSLP']

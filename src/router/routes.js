@@ -141,7 +141,7 @@ const routes = [
         path: 'crypto-swap',
         component: () => import('src/pages/apps/crypto-swap.vue'),
         name: 'app-crypto-swap',
-        meta: { disableOnNativeIOS: true, disableOnChipnet: true }
+        meta: { disableOnChipnet: true }
       },
       { path: 'cash-in/swap', redirect: { name: 'app-crypto-swap' } },
       { path: 'get-bch', redirect: { name: 'transaction-index' } },
