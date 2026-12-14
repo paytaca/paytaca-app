@@ -9,16 +9,22 @@
 // depend on hook order; where a stub must only apply to some importers, it is
 // listed in SCOPED_STUBS with those importers.
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const ROOT = new URL('../', import.meta.url)
 const SRC = new URL('src/', ROOT).href
+const VAULT_SPEC = new URL('./vault-contracts.spec.mjs', import.meta.url).href
 
 const mock = name => new URL(`./mocks/${name}`, import.meta.url).href
 const srcFile = path => new URL(path, SRC).href
 const dataModule = source => (
   `data:text/javascript,${encodeURIComponent(source)}`
 )
+const jsonModule = path => dataModule(
+  `export default ${readFileSync(new URL(path, ROOT), 'utf8')}`
+)
+const realCashscript = new URL('../node_modules/cashscript/dist/index.js', import.meta.url).href
+const realPriceOracle = new URL('../node_modules/@generalprotocols/price-oracle/dist/index.mjs.js', import.meta.url).href
 
 // Same values as `src/utils/subscription-utils.js`, without booting watchtower.
 const SUBSCRIPTION_STUB = dataModule(
@@ -48,6 +54,10 @@ const STUBS = {
   'src/cashscripts/lift-token/VestingContractv3.json': dataModule('export default {}'),
   'src/cashscripts/rewards/PromoContractv1.json': dataModule('export default {}'),
   'src/cashscripts/rewards/PromoContractv2.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/TransferWithTimeout.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/HodlVault.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/Mecenas.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/MecenasV2.json': dataModule('export default {}'),
 
   // Contract/provider stack: construction only, never invoked by the specs.
   cashscript: dataModule(`
@@ -69,6 +79,7 @@ const STUBS = {
         this.BCH = { _api: { get: async () => ({ data: { utxos: [] } }), post: async () => ({ data: {} }) } }
       }
     }
+    export class Address {}
   `),
   'src/utils/send-page-utils': dataModule(`
     export async function getChangeAddress () { return 'bitcoincash:change' }
@@ -78,7 +89,49 @@ const STUBS = {
   `)
 }
 
+const WALLET_STUB = dataModule('export class Wallet {}')
+const SINGLE_WALLET_STUB = dataModule(`
+  export default class SingleWallet {
+    constructor () {
+      this.wif = 'test-wif'
+      this.cashAddress = 'bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'
+      this.testnetAddress = 'bchtest:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a'
+      this.isChipnet = false
+    }
+  }
+`)
+const BCH_URI_STUB = dataModule('export function decodeBIP0021URI () { return null }')
+
 const SCOPED_STUBS = {
+  // JPP tests need the payment class without booting the full wallet stack.
+  './index': {
+    url: WALLET_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  './single-wallet': {
+    url: SINGLE_WALLET_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  './chipnet': {
+    url: mock('hub-runtime.mjs'),
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/wallet/bch': {
+    url: BCH_URI_STUB,
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/utils/utxo-utils': {
+    url: mock('jpp-utxo-utils.mjs'),
+    parents: [srcFile('wallet/payment-uri.js')]
+  },
+  'src/wallet': {
+    url: WALLET_STUB,
+    parents: [srcFile('utils/utxo-utils.ts')]
+  },
+  'src/wallet/single-wallet': {
+    url: SINGLE_WALLET_STUB,
+    parents: [srcFile('utils/utxo-utils.ts')]
+  },
   // The elite and rewards specs replace methods on the api mock and need these
   // modules to import that same object. `lift-token.js` and
   // `engagementhub-utils.js` must keep the real axios instances from `api.js`,
@@ -108,6 +161,32 @@ const SCOPED_STUBS = {
   '../subscription-utils': {
     url: SUBSCRIPTION_STUB,
     parents: [srcFile('utils/engagementhub-utils/shared.js')]
+  },
+  // The vault contract spec derives real addresses from the checked-in
+  // artifacts, so it needs the real compiler runtime rather than the stubs.
+  cashscript: {
+    url: realCashscript,
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/TransferWithTimeout.json': {
+    url: jsonModule('src/cashscripts/vaults/TransferWithTimeout.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/HodlVault.json': {
+    url: jsonModule('src/cashscripts/vaults/HodlVault.json'),
+    parents: [srcFile('wallet/vaults/contract.js')]
+  },
+  'src/cashscripts/vaults/Mecenas.json': {
+    url: jsonModule('src/cashscripts/vaults/Mecenas.json'),
+    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
+  },
+  'src/cashscripts/vaults/MecenasV2.json': {
+    url: jsonModule('src/cashscripts/vaults/MecenasV2.json'),
+    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
+  },
+  '@generalprotocols/price-oracle': {
+    url: realPriceOracle,
+    parents: [srcFile('wallet/vaults/oracle.js'), VAULT_SPEC]
   }
 }
 
@@ -124,8 +203,14 @@ export async function resolve (specifier, context, nextResolve) {
   if (Object.hasOwn(STUBS, specifier)) {
     return { url: STUBS[specifier], shortCircuit: true }
   }
+  if (specifier === 'src/wallet') {
+    return nextResolve(new URL('src/wallet/index.ts', ROOT).href, context)
+  }
   if (specifier.startsWith('src/')) {
     return nextResolve(new URL(withExtension(specifier, ROOT), ROOT).href, context)
+  }
+  if (specifier === 'cashscript/dist/utils') {
+    return nextResolve(`${specifier}.js`, context)
   }
   if (
     specifier.startsWith('.') &&

@@ -2101,6 +2101,10 @@ const phrases = {
       ExpiresIn: 'Expires in',
       InvoiceExpired: 'This invoice has expired and cannot be paid',
       InvoiceExpiringSoon: 'This invoice is about to expire',
+      PaymentServer: 'Payment server',
+      PreparingTransaction: 'Preparing transaction',
+      CompletingPayment: 'Completing payment',
+      TotalIncludingNetworkFee: 'Total including network fee',
       ChartUnavailableOffline: 'Chart unavailable offline',
       ImageNotAvailable: 'Image not available',
       QRSaved: 'QR saved',
@@ -2655,6 +2659,7 @@ const phrases = {
   dynamic: [
     {
       AndMoreAddresses: "and {addressCount} more addresses",
+      NftWithAmount: "NFT + {amount}",
       ApprovingTokenName: "Approving {tokenInfoName}",
       DeviceAddedIDNo: "Device added #{ID}",
       FailedUpdateDeviceIDNo: "Failed to update device #{ID}",

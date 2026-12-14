@@ -259,7 +259,7 @@ export default {
       wallet: null,
       selectedFilter: "all",
       showFilterDialog: false,
-    };
+  };
   },
 
   computed: {

@@ -53,7 +53,7 @@
               <template v-if="addon?.isRequired">*</template>
             </div>
             <div v-else class="q-space text-grey text-body2"> --- </div>
-            <div>{{ option?.markupPrice }} {{ currency }}</div>
+            <div>{{ round(option?.markupPrice, 2) }} {{ currency }}</div>
           </div>
         </q-checkbox>
         <div
@@ -86,6 +86,7 @@
 </template>
 <script>
 import { Addon } from "src/marketplace/objects";
+import { round } from "src/marketplace/utils";
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { debounce, useQuasar } from "quasar";
 import { useStore } from "vuex";
@@ -242,6 +243,7 @@ export default defineComponent({
     return {
       innerVal,
       setAddonOption,
+      round,
 
       errors,
       getError,
