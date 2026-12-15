@@ -167,6 +167,7 @@ const routes = [
       { path: 'debug/console', component: () => import('src/pages/apps/debug/console.vue'), name: 'app-debug-console' },
       { path: 'debug/push-notifications-reset', component: () => import('src/pages/apps/debug/push-notifications-reset.vue'), name: 'app-debug-push-notifications-reset' },
       { path: 'debug/secure-storage-migration', component: () => import('src/pages/apps/debug/secure-storage-migration.vue'), name: 'app-debug-secure-storage-migration' },
+      { path: 'debug/in-app-browser', component: () => import('src/pages/apps/debug/in-app-browser.vue'), name: 'app-debug-in-app-browser' },
       { path: 'connecta', component: () => import('src/pages/apps/connecta/index.vue'), name: 'connecta', props: route => route.query },
       { path: 'gifts', component: () => import('src/pages/apps/gifts/index.vue'), name: 'gifts' },
       { path: 'gifts/create', component: () => import('src/pages/apps/gifts/create-gift.vue'), name: 'create-gift' },
