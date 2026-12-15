@@ -310,6 +310,11 @@ const routes = [
             component: () => import('src/pages/apps/rewards/index.vue'),
           },
           {
+            path: 'suspended',
+            name: 'app-rewards-suspended',
+            component: () => import('src/pages/apps/rewards/suspended.vue')
+          },
+          {
             path: 'user-rewards/:id',
             name: 'user-rewards',
             component: () => import('src/pages/apps/rewards/user-rewards.vue')
