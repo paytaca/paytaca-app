@@ -220,6 +220,7 @@ import {
   reclaimMecenasVault,
   reclaimTransferVault,
   releaseTransferVault,
+  resolveSignablePkhs,
   spendHodlVault,
   sumUtxos,
 } from 'src/wallet/vaults/transactions'
@@ -238,7 +239,7 @@ const contractError = ref('')
 const busy = ref(false)
 const depositOpen = ref(false)
 const depositAmount = ref('')
-const walletPkh = ref('')
+const signablePkhs = ref(new Set())
 const networkMedianTime = ref(null)
 const networkHeight = ref(null)
 const now = ref(Date.now())
@@ -369,23 +370,25 @@ const mecenasPledgeReady = computed(() =>
   !isMecenas.value ||
   (!mecenasMultipleDeposits.value && (!isMecenasV2.value || mecenasWaitBlocks.value === 0))
 )
+function canWalletSign (pkh) {
+  return Boolean(pkh) && signablePkhs.value.has(String(pkh).trim().toLowerCase())
+}
+
 const isTransferSender = computed(
-  () => isTransfer.value && Boolean(walletPkh.value) && walletPkh.value === vault.value?.params?.sender
+  () => isTransfer.value && canWalletSign(vault.value?.params?.sender)
 )
 const canClaim = computed(
-  () => isTransfer.value && Boolean(walletPkh.value) && walletPkh.value === vault.value?.params?.recipient
+  () => isTransfer.value && canWalletSign(vault.value?.params?.recipient)
 )
 const canSpendHodl = computed(
   () =>
     vault.value?.template_id === 'hodl-vault' &&
-    Boolean(walletPkh.value) &&
-    walletPkh.value === pkhOfPublicKey(vault.value?.params?.owner_pk)
+    canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
 )
 const canReclaimMecenas = computed(
   () =>
     vault.value?.template_id === 'mecenas' &&
-    Boolean(walletPkh.value) &&
-    walletPkh.value === vault.value?.params?.funder
+    canWalletSign(vault.value?.params?.funder)
 )
 const isVaultOwner = computed(
   () => isTransferSender.value || canReclaimMecenas.value || canSpendHodl.value
@@ -494,10 +497,10 @@ async function load () {
     error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
     return
   }
-  await loadWalletPkh()
+  await loadWalletSigningPkhs()
   // Redirect recipients before the contract rebuild: they never act on this
   // page and the build initializes the Electrum provider they don't need.
-  if (isTransfer.value && !isTransferSender.value && walletPkh.value && walletPkh.value === vault.value?.params?.recipient) {
+  if (isTransfer.value && !isTransferSender.value && canClaim.value) {
     await router.replace({
       name: 'app-vault-received',
       params: { address: vault.value.address },
@@ -527,12 +530,21 @@ async function load () {
   }
 }
 
-async function loadWalletPkh () {
-  try {
-    walletPkh.value = pubkeyToPkh(await wallet.value.getPublicKey('0/0'))
-  } catch {
-    walletPkh.value = ''
+async function loadWalletSigningPkhs () {
+  const pkhs = []
+  if (isTransfer.value) {
+    pkhs.push(vault.value?.params?.sender, vault.value?.params?.recipient)
+  } else if (isMecenas.value) {
+    pkhs.push(vault.value?.params?.funder)
+  } else if (vault.value?.template_id === 'hodl-vault') {
+    pkhs.push(pkhOfPublicKey(vault.value?.params?.owner_pk))
   }
+  signablePkhs.value = await resolveSignablePkhs(
+    wallet.value,
+    pkhs,
+    lastAddressIndex.value,
+    isChipnet.value
+  )
 }
 
 async function refreshNetworkTime () {
@@ -845,7 +857,7 @@ onMounted(async () => {
     return
   }
   await load()
-  if (isTransfer.value && !isTransferSender.value && walletPkh.value === vault.value?.params?.recipient) return
+  if (isTransfer.value && !isTransferSender.value && canClaim.value) return
   if (
     !vault.value?.is_archived &&
     previousBalance === null &&

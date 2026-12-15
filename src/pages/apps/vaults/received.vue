@@ -121,6 +121,7 @@ import {
   formatSats,
   pledgeMecenasVault,
   releaseTransferVault,
+  resolveSignablePkhs,
   sumUtxos,
 } from 'src/wallet/vaults/transactions'
 
@@ -132,7 +133,7 @@ const { t } = useI18n()
 
 const wallet = ref(null)
 const vault = ref(null)
-const walletPkh = ref('')
+const signablePkhs = ref(new Set())
 const utxos = ref([])
 const loading = ref(false)
 const busy = ref(false)
@@ -208,18 +209,31 @@ const recipientDescription = computed(() => {
   }
   return t('ReceivedFundsDescription', {}, 'These BCH were sent to you.')
 })
+function canWalletSign (pkh) {
+  return Boolean(pkh) && signablePkhs.value.has(String(pkh).trim().toLowerCase())
+}
+
+function pkhOfPublicKey (publicKey) {
+  try {
+    return publicKey ? pubkeyToPkh(publicKey) : ''
+  } catch {
+    return ''
+  }
+}
+
 const canClaim = computed(
   () =>
     isTransfer.value &&
     !vault.value?.is_archived &&
     balance.value > 0n &&
-    Boolean(walletPkh.value) &&
-    walletPkh.value === vault.value?.params?.recipient
+    canWalletSign(vault.value?.params?.recipient)
 )
 const isLocalOwner = computed(() => {
-  if (!walletPkh.value) return false
-  if (isTransfer.value) return walletPkh.value === vault.value?.params?.sender
-  if (isMecenas.value) return walletPkh.value === vault.value?.params?.funder
+  if (isTransfer.value) return canWalletSign(vault.value?.params?.sender)
+  if (isMecenas.value) return canWalletSign(vault.value?.params?.funder)
+  if (vault.value?.template_id === 'hodl-vault') {
+    return canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
+  }
   return false
 })
 const claimSectionTitle = computed(() => {
@@ -247,7 +261,7 @@ function vaultErrorMessage (err) {
 
 async function archiveClaimedVault () {
   if (!vault.value || vault.value.is_archived) return false
-  if (!isTransfer.value || walletPkh.value !== vault.value?.params?.recipient) return false
+  if (!isTransfer.value || !canWalletSign(vault.value?.params?.recipient)) return false
   if (balance.value !== 0n) return false
   try {
     vault.value = await vaultRequest(
@@ -287,13 +301,20 @@ async function load () {
       error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
       return
     }
-    if (!walletPkh.value) {
-      try {
-        walletPkh.value = pubkeyToPkh(await wallet.value.getPublicKey('0/0'))
-      } catch {
-        walletPkh.value = ''
-      }
+    const pkhs = []
+    if (isTransfer.value) {
+      pkhs.push(vault.value?.params?.sender, vault.value?.params?.recipient)
+    } else if (isMecenas.value) {
+      pkhs.push(vault.value?.params?.funder)
+    } else if (vault.value?.template_id === 'hodl-vault') {
+      pkhs.push(pkhOfPublicKey(vault.value?.params?.owner_pk))
     }
+    signablePkhs.value = await resolveSignablePkhs(
+      wallet.value,
+      pkhs,
+      lastAddressIndex.value,
+      isChipnet.value
+    )
     if (isLocalOwner.value) {
       await router.replace({ name: 'app-vault', params: { address: vault.value.address } })
       return

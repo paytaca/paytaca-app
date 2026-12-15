@@ -110,27 +110,65 @@ async function fetchVaultKeyPath(pkh, isChipnet) {
   }
 }
 
-async function resolveSigningKey(wallet, expectedPkh, lastAddressIndex = 0, isChipnet = false) {
-  const paths = new Set()
-  const storedPath = await fetchVaultKeyPath(expectedPkh, isChipnet)
-  if (storedPath) paths.add(storedPath)
-  paths.add('0/0')
-  const last = Math.max(0, Number(lastAddressIndex) || 0)
-  for (let index = 0; index <= last; index++) paths.add(`0/${index}`)
-  for (const path of paths) {
-    let wif
-    try {
-      wif = await wallet.getPrivateKey(path)
-    } catch {
-      continue
-    }
-    if (!wif) continue
-    const template = new SignatureTemplate(wif)
-    if (pkhOfTemplate(template) === expectedPkh) {
-      return { template, publicKey: binToHex(template.getPublicKey()) }
+async function resolveSigningKeys(wallet, expectedPkhs, lastAddressIndex = 0, isChipnet = false) {
+  const wanted = new Set(
+    (expectedPkhs || [])
+      .map((pkh) => String(pkh || '').trim().toLowerCase())
+      .filter(Boolean)
+  )
+  const resolved = new Map()
+  if (!wallet || !wanted.size) return resolved
+
+  const tryPaths = async (paths) => {
+    for (const path of paths) {
+      let wif
+      try {
+        wif = await wallet.getPrivateKey(path)
+      } catch {
+        continue
+      }
+      if (!wif) continue
+      let template
+      let pkh
+      try {
+        template = new SignatureTemplate(wif)
+        pkh = pkhOfTemplate(template)
+      } catch {
+        continue
+      }
+      if (!wanted.has(pkh) || resolved.has(pkh)) continue
+      resolved.set(pkh, { template, publicKey: binToHex(template.getPublicKey()) })
+      wanted.delete(pkh)
+      if (!wanted.size) return
     }
   }
-  throw new Error('This wallet does not hold the key required for this vault')
+
+  const last = Math.max(0, Number(lastAddressIndex) || 0)
+  const localPaths = []
+  for (let index = 0; index <= last; index++) localPaths.push(`0/${index}`)
+  await tryPaths(localPaths)
+
+  if (wanted.size) {
+    const storedPaths = await Promise.all(
+      [...wanted].map((pkh) => fetchVaultKeyPath(pkh, isChipnet))
+    )
+    await tryPaths(storedPaths.filter(Boolean))
+  }
+
+  return resolved
+}
+
+async function resolveSigningKey(wallet, expectedPkh, lastAddressIndex = 0, isChipnet = false) {
+  const normalized = String(expectedPkh || '').trim().toLowerCase()
+  const keys = await resolveSigningKeys(wallet, [normalized], lastAddressIndex, isChipnet)
+  const key = keys.get(normalized)
+  if (!key) throw new Error('This wallet does not hold the key required for this vault')
+  return key
+}
+
+export async function resolveSignablePkhs(wallet, pkhs, lastAddressIndex = 0, isChipnet = false) {
+  const keys = await resolveSigningKeys(wallet, pkhs, lastAddressIndex, isChipnet)
+  return new Set(keys.keys())
 }
 
 function addInputs(builder, utxos, unlock) {

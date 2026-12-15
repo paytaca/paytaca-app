@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import axios from 'axios'
 import { OracleData } from '@generalprotocols/price-oracle'
 import { binToHex, encodePrivateKeyWif, hexToBin, secp256k1 } from '@bitauth/libauth'
 import {
@@ -27,7 +28,7 @@ import {
   getVaultArtifactHash,
 } from '../src/wallet/vaults/contract.js'
 import { parseOracleResponse, priceTargetFromPercentIncrease } from '../src/wallet/vaults/oracle.js'
-import { resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
+import { resolveSignablePkhs, resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
 import MecenasArtifact from 'src/cashscripts/vaults/Mecenas.json'
 import MecenasV2Artifact from 'src/cashscripts/vaults/MecenasV2.json'
 
@@ -532,5 +533,55 @@ describe('vault transaction destinations', () => {
       resolveWalletAddress({}, '', 0, 'receiving'),
       /receive address is unavailable/
     )
+  })
+})
+
+describe('vault wallet signability', () => {
+  const addressKey = new Uint8Array(32).fill(9)
+  const addressWif = encodePrivateKeyWif(addressKey, 'mainnet')
+  const addressPkh = pubkeyToPkh(binToHex(secp256k1.derivePublicKeyCompressed(addressKey)))
+
+  async function withAddressPath (addressPath, run) {
+    const originalAdapter = axios.defaults.adapter
+    axios.defaults.adapter = async () => ({
+      status: 200,
+      data: { address_path: addressPath },
+    })
+    try {
+      return await run()
+    } finally {
+      axios.defaults.adapter = originalAdapter
+    }
+  }
+
+  it('matches a vault address to a key at any wallet address index', async () => {
+    const wallet = {
+      getPrivateKey: async (path) => (path === '0/3' ? addressWif : null),
+    }
+    const signable = await resolveSignablePkhs(wallet, [addressPkh], 5, false)
+    assert.equal(signable.has(addressPkh), true)
+    assert.equal(signable.size, 1)
+  })
+
+  it('uses the stored address path when it is outside the local index range', async () => {
+    await withAddressPath('0/7', async () => {
+      const wallet = {
+        getPrivateKey: async (path) => (path === '0/7' ? addressWif : null),
+      }
+      const signable = await resolveSignablePkhs(wallet, [addressPkh], 1, false)
+      assert.equal(signable.has(addressPkh), true)
+    })
+  })
+
+  it('reports no match when the wallet cannot sign for the vault address', async () => {
+    await withAddressPath('', async () => {
+      const wallet = {
+        getPrivateKey: async () => {
+          throw new Error('read only')
+        },
+      }
+      const signable = await resolveSignablePkhs(wallet, [addressPkh], 1, false)
+      assert.equal(signable.size, 0)
+    })
   })
 })
