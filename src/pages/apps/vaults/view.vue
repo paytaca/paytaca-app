@@ -195,6 +195,7 @@ import {
   shouldArchiveExpiredVault,
 } from 'src/wallet/vaults/templates'
 import { buildVaultContract } from 'src/wallet/vaults/contract'
+import { fetchOracleMessage } from 'src/wallet/vaults/oracle'
 import {
   depositToVault,
   fetchVaultMedianTime,
@@ -225,6 +226,9 @@ const depositAmount = ref('')
 const signablePkhs = ref(new Set())
 const networkMedianTime = ref(null)
 const now = ref(Date.now())
+const oraclePrice = ref(null)
+const oracleLoading = ref(false)
+const oracleError = ref('')
 
 let balancePoll = null
 let networkTimePoll = null
@@ -232,10 +236,12 @@ let clockPoll = null
 let previousBalance = null
 let checkingBalance = false
 let checkingNetworkTime = false
+let oracleRequest = 0
 const archiving = ref(false)
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => Boolean(store.getters['global/isChipnet']))
+const isHodl = computed(() => vault.value?.template_id === 'hodl-vault')
 const wallet = ref(null)
 const lastAddressIndex = computed(() => store.getters['global/getLastAddressIndex']('bch'))
 const receiveAddress = computed(() => store.getters['global/getAddress']('bch'))
@@ -246,9 +252,26 @@ const templateDisplay = computed(() =>
 )
 const templateName = computed(() => templateDisplay.value?.name || '')
 const title = computed(() => vault.value?.name || templateName.value || t('Vaults', {}, 'Vaults'))
+const oraclePriceText = computed(() => {
+  if (!isHodl.value) return ''
+  if (oracleLoading.value) {
+    return t('OraclePriceLoading', {}, 'Fetching the latest oracle price...')
+  }
+  if (oraclePrice.value) {
+    return `$${(Number(oraclePrice.value.price) / 100).toFixed(2)}`
+  }
+  if (oracleError.value) {
+    return oracleError.value || t('OraclePriceUnavailable', {}, 'Current oracle price is unavailable.')
+  }
+  return ''
+})
 const describedParams = computed(() =>
   vault.value
-    ? describeVaultParams(vault.value, isChipnet.value, { now: now.value, locale: locale.value })
+    ? describeVaultParams(vault.value, isChipnet.value, {
+        now: now.value,
+        locale: locale.value,
+        oraclePrice: oraclePriceText.value,
+      })
     : []
 )
 const balanceText = computed(() => `${formatSats(sumUtxos(utxos.value))} BCH`)
@@ -466,6 +489,7 @@ async function load () {
     error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
     return
   }
+  if (isHodl.value) loadOraclePrice()
   await loadWalletSigningPkhs()
   // Redirect recipients before the contract rebuild: they never act on this
   // page and the build initializes the Electrum provider they don't need.
@@ -515,6 +539,25 @@ async function loadWalletSigningPkhs () {
     lastAddressIndex.value,
     isChipnet.value
   )
+}
+
+async function loadOraclePrice () {
+  const expectedKey = vault.value?.params?.oracle_pk
+  if (!isHodl.value || !expectedKey) return
+  const request = ++oracleRequest
+  oracleLoading.value = true
+  oracleError.value = ''
+  try {
+    const message = await fetchOracleMessage(expectedKey)
+    if (request !== oracleRequest) return
+    oraclePrice.value = message
+  } catch (err) {
+    if (request !== oracleRequest) return
+    oraclePrice.value = null
+    oracleError.value = formatVaultError(err)
+  } finally {
+    if (request === oracleRequest) oracleLoading.value = false
+  }
 }
 
 async function refreshNetworkTime () {
@@ -802,6 +845,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  oracleRequest += 1
   stopBalancePoll()
   stopNetworkTimePoll()
   if (clockPoll) clearInterval(clockPoll)

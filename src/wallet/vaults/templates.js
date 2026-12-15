@@ -272,7 +272,7 @@ export function getVaultOracle(publicKey) {
   }
 }
 
-export function describeVaultParams(vault, isChipnet, { now = Date.now(), locale } = {}) {
+export function describeVaultParams(vault, isChipnet, { now = Date.now(), locale, oraclePrice } = {}) {
   const params = vault.params || {}
   const pkh = (value) => pkhToAddress(value, isChipnet)
   const key = `${vault.template_id}@${vault.template_version}`
@@ -299,6 +299,9 @@ export function describeVaultParams(vault, isChipnet, { now = Date.now(), locale
         { labelKey: 'OwnerAddress', value: pkh(pubkeyToPkh(params.owner_pk)) },
         { labelKey: 'PriceOracle', value: `${oracle.name} (${oracle.feed})` },
         { labelKey: 'OraclePublicKey', value: params.oracle_pk },
+        ...(oraclePrice
+          ? [{ labelKey: 'CurrentOraclePrice', value: oraclePrice }]
+          : []),
         { labelKey: 'PriceTargetUSD', value: `$${(Number(params.price_target) / 100).toFixed(2)}` },
         { labelKey: 'OracleMessageAfter', value: formatTimestamp(params.min_timestamp, locale) },
       ]

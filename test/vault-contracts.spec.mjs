@@ -269,13 +269,15 @@ describe('vault contract version registry', () => {
         template_version: '1',
         params: HODL_PARAMS,
       },
-      false
+      false,
+      { oraclePrice: '$123.45' }
     )
     assert.deepEqual(
       labels.map((item) => item.labelKey),
-      ['OwnerAddress', 'PriceOracle', 'OraclePublicKey', 'PriceTargetUSD', 'OracleMessageAfter']
+      ['OwnerAddress', 'PriceOracle', 'OraclePublicKey', 'CurrentOraclePrice', 'PriceTargetUSD', 'OracleMessageAfter']
     )
     assert.equal(labels.find((item) => item.labelKey === 'PriceOracle').value, 'General Protocols (BCH/USD)')
+    assert.equal(labels.find((item) => item.labelKey === 'CurrentOraclePrice').value, '$123.45')
   })
 
   it('does not mislabel a HODL vault with an unknown oracle key', () => {
