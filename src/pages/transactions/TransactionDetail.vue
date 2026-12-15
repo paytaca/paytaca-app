@@ -2788,7 +2788,15 @@ export default {
   max-height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   /* Background color is set dynamically via :style binding based on theme */
+}
+
+.transaction-detail-wrapper::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 
