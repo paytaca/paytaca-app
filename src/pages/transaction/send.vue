@@ -64,136 +64,144 @@
             <div v-if="scanner.error" class="text-center bg-red-1 text-red q-pa-lg">
               <q-icon name="error" left/> {{ scanner.error }}
             </div>
-            <div class="send-options-container" v-if="!scanner.show && recipients[0]?.recipientAddress === ''">
-              <!-- Title Section -->
-              <div class="send-options-header q-mb-lg">
-                <div class="text-h6 text-weight-bold text-center" :class="getDarkModeClass(darkMode)">
-                  {{ $t('HowToSend', {}, 'How would you like to send?') }}
-                </div>
-                <div class="text-caption text-center q-mt-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                  {{ $t('ChooseMethod', { symbol: isNFT ? 'NFT' : (asset?.symbol || 'BCH') }, `Choose a method to send your ${isNFT ? 'NFT' : (asset?.symbol || 'BCH')}`) }}
-                </div>
-              </div>
-
-              <!-- Paste Address Option -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-inbox" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('SendToAddress', {}, 'Send to Address') }}
+            <div
+              class="send-options-container"
+              :class="{ 'is-resolving': resolvingOtherWallet }"
+              v-if="!scanner.show && recipients[0]?.recipientAddress === ''"
+            >
+              <transition name="send-options-fade" @after-leave="centerOtherWalletCard">
+                <div v-if="!resolvingOtherWallet" class="send-options-group">
+                  <!-- Title Section -->
+                  <div class="send-options-header q-mb-lg">
+                    <div class="text-h6 text-weight-bold text-center" :class="getDarkModeClass(darkMode)">
+                      {{ $t('HowToSend', {}, 'How would you like to send?') }}
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('EnterOrPasteRecipient', {}, 'Enter or paste recipient address') }}
+                    <div class="text-caption text-center q-mt-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                      {{ $t('ChooseMethod', { symbol: isNFT ? 'NFT' : (asset?.symbol || 'BCH') }, `Choose a method to send your ${isNFT ? 'NFT' : (asset?.symbol || 'BCH')}`) }}
                     </div>
                   </div>
-                </div>
+
+                  <!-- Paste Address Option -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-inbox" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('SendToAddress', {}, 'Send to Address') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('EnterOrPasteRecipient', {}, 'Enter or paste recipient address') }}
+                        </div>
+                      </div>
+                    </div>
                 
-                <q-input
-                  bottom-slots
-                  filled
-                  :dark="darkMode"
-                  v-model="manualAddress"
-                  :placeholder="$t('PasteAddressHere')"
-                  class="q-mt-md"
-                >
-                  <template v-slot:prepend>
-                    <q-icon 
-                      name="mdi-content-paste" 
-                      class="cursor-pointer"
-                      @click="pasteFromClipboard"
+                    <q-input
+                      bottom-slots
+                      filled
+                      :dark="darkMode"
+                      v-model="manualAddress"
+                      :placeholder="$t('PasteAddressHere')"
+                      class="q-mt-md"
+                    >
+                      <template v-slot:prepend>
+                        <q-icon 
+                          name="mdi-content-paste" 
+                          class="cursor-pointer"
+                          @click="pasteFromClipboard"
+                        />
+                      </template>
+                      <template v-slot:append>
+                        <q-icon
+                          name="mdi-arrow-right"
+                          class="cursor-pointer"
+                          @click="onScannerDecode(manualAddress, false)"
+                        />
+                      </template>
+                    </q-input>
+
+                    <div
+                      v-if="isLegacyAddress"
+                      class="warning-banner legacy-warning q-mt-sm"
+                      :class="getDarkModeClass(darkMode)"
+                      v-html="$t('LegacyAddressWarning')"
                     />
-                  </template>
-                  <template v-slot:append>
-                    <q-icon
-                      name="mdi-arrow-right"
-                      class="cursor-pointer"
-                      @click="onScannerDecode(manualAddress, false)"
-                    />
-                  </template>
-                </q-input>
-
-                <div
-                  v-if="isLegacyAddress"
-                  class="warning-banner legacy-warning q-mt-sm"
-                  :class="getDarkModeClass(darkMode)"
-                  v-html="$t('LegacyAddressWarning')"
-                />
-                <div
-                  v-if="isWalletAddress"
-                  class="warning-banner wallet-warning q-mt-sm"
-                  :class="getDarkModeClass(darkMode)"
-                >
-                  {{ $t('SameWalletAddressWarning') }}
-                </div>
-
-                <q-slide-transition :duration="750">
-                  <div v-if="manualAddress && validateAddress(manualAddress)?.valid" class="q-mt-md">
-                    <q-btn
-                      id="send-to"
-                      unelevated
-                      no-caps
-                      class="full-width bg-grad send-to-btn text-white"
-                      size="lg"
-                      @click="() => onScannerDecode(manualAddress, false)"
+                    <div
+                      v-if="isWalletAddress"
+                      class="warning-banner wallet-warning q-mt-sm"
+                      :class="getDarkModeClass(darkMode)"
                     >
-                      <q-icon name="mdi-send" size="20px" class="q-mr-xs"/>
-                      <div class="ellipsis" style="max-width: 80%;">
-                        {{ $t('SendTo', {}, 'Send to') }} {{ shortenAddress(manualAddress) }}
-                      </div>
-                    </q-btn>
-                  </div>
-                </q-slide-transition>
-              </div>
-
-              <!-- Scan QR Options -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-qrcode-scan" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('ScanQRCode', {}, 'Scan QR Code') }}
+                      {{ $t('SameWalletAddressWarning') }}
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('ScanOrUploadQR', {}, 'Scan with camera or upload QR image') }}
+
+                    <q-slide-transition :duration="750">
+                      <div v-if="manualAddress && validateAddress(manualAddress)?.valid" class="q-mt-md">
+                        <q-btn
+                          id="send-to"
+                          unelevated
+                          no-caps
+                          class="full-width bg-grad send-to-btn text-white"
+                          size="lg"
+                          @click="() => onScannerDecode(manualAddress, false)"
+                        >
+                          <q-icon name="mdi-send" size="20px" class="q-mr-xs"/>
+                          <div class="ellipsis" style="max-width: 80%;">
+                            {{ $t('SendTo', {}, 'Send to') }} {{ shortenAddress(manualAddress) }}
+                          </div>
+                        </q-btn>
+                      </div>
+                    </q-slide-transition>
+                  </div>
+
+                  <!-- Scan QR Options -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-qrcode-scan" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('ScanQRCode', {}, 'Scan QR Code') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('ScanOrUploadQR', {}, 'Scan with camera or upload QR image') }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="row q-gutter-sm q-mt-md">
+                      <div class="col">
+                        <q-btn
+                          unelevated
+                          no-caps
+                          class="full-width scan-option-btn"
+                          :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
+                          @click="showQrScanner = true"
+                        >
+                          <div class="column items-center q-py-sm">
+                            <q-icon name="mdi-qrcode-scan" size="32px"/>
+                            <div class="text-caption q-mt-xs">{{ $t('Camera', {}, 'Camera') }}</div>
+                          </div>
+                        </q-btn>
+                      </div>
+                      <div class="col">
+                        <q-btn
+                          unelevated
+                          no-caps
+                          class="full-width scan-option-btn"
+                          :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
+                          @click="$refs['qr-upload'].$refs['q-file'].pickFiles()"
+                        >
+                          <div class="column items-center q-py-sm">
+                            <q-icon name="mdi-upload" size="32px"/>
+                            <div class="text-caption q-mt-xs">{{ $t('Upload', {}, 'Upload') }}</div>
+                          </div>
+                        </q-btn>
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                <div class="row q-gutter-sm q-mt-md">
-                  <div class="col">
-                    <q-btn
-                      unelevated
-                      no-caps
-                      class="full-width scan-option-btn"
-                      :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
-                      @click="showQrScanner = true"
-                    >
-                      <div class="column items-center q-py-sm">
-                        <q-icon name="mdi-qrcode-scan" size="32px"/>
-                        <div class="text-caption q-mt-xs">{{ $t('Camera', {}, 'Camera') }}</div>
-                      </div>
-                    </q-btn>
-                  </div>
-                  <div class="col">
-                    <q-btn
-                      unelevated
-                      no-caps
-                      class="full-width scan-option-btn"
-                      :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
-                      @click="$refs['qr-upload'].$refs['q-file'].pickFiles()"
-                    >
-                      <div class="column items-center q-py-sm">
-                        <q-icon name="mdi-upload" size="32px"/>
-                        <div class="text-caption q-mt-xs">{{ $t('Upload', {}, 'Upload') }}</div>
-                      </div>
-                    </q-btn>
-                  </div>
-                </div>
-              </div>
+              </transition>
 
               <!-- Send to Other Wallets Option -->
-              <div v-if="otherWallets.length > 0" class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+              <div ref="otherWalletCard" v-if="otherWallets.length > 0" class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
                 <div class="send-option-header">
                   <q-icon name="mdi-wallet" size="28px" class="text-grad"/>
                   <div class="send-option-title">
@@ -228,72 +236,76 @@
                 </q-select>
               </div>
 
-              <!-- Select from Address Book Option -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-book-open-variant" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('SelectFromAddressBook', {}, 'Select from Address Book') }}
+              <transition name="send-options-fade">
+                <div v-if="!resolvingOtherWallet" class="send-options-group">
+                  <!-- Select from Address Book Option -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-book-open-variant" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('SelectFromAddressBook', {}, 'Select from Address Book') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('SelectContactFromAddressBook', {}, 'Choose a contact from your address book') }}
+                        </div>
+                      </div>
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('SelectContactFromAddressBook', {}, 'Choose a contact from your address book') }}
+
+                    <q-btn
+                      unelevated
+                      no-caps
+                      class="full-width bg-grad q-mt-md text-white"
+                      size="lg"
+                      @click="navigateToAddressBook"
+                    >
+                      <q-icon name="mdi-book-open-variant" size="20px" class="q-mr-xs"/>
+                      {{ $t('OpenAddressBook', {}, 'Open Address Book') }}
+                    </q-btn>
+                  </div>
+
+                  <!-- Gift Link Option (only for BCH) -->
+                  <div v-if="asset.id === 'bch'" class="send-option-card pt-card gift-option-card" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-gift" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('ShareableGiftLink', {}, 'Shareable Gift Link') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('CreateLinkAnyone', {}, 'Create a link that anyone can claim') }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <q-btn
+                      unelevated
+                      no-caps
+                      class="full-width bg-grad q-mt-md text-white"
+                      size="lg"
+                      @click="navigateToCreateGift"
+                    >
+                      <q-icon name="mdi-gift-open" size="20px" class="q-mr-xs"/>
+                      {{ $t('CreateGiftLink', {}, 'Create Gift Link') }}
+                    </q-btn>
+
+                    <div class="gift-benefits q-mt-md">
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-share-variant" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('ShareViaLink', {}, 'Share via link') }}</span>
+                      </div>
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-account-multiple" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('AnyoneCanClaim', {}, 'Anyone can claim') }}</span>
+                      </div>
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-recycle" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('RecoverIfUnclaimed', {}, 'Recover if unclaimed') }}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                <q-btn
-                  unelevated
-                  no-caps
-                  class="full-width bg-grad q-mt-md text-white"
-                  size="lg"
-                  @click="navigateToAddressBook"
-                >
-                  <q-icon name="mdi-book-open-variant" size="20px" class="q-mr-xs"/>
-                  {{ $t('OpenAddressBook', {}, 'Open Address Book') }}
-                </q-btn>
-              </div>
-
-              <!-- Gift Link Option (only for BCH) -->
-              <div v-if="asset.id === 'bch'" class="send-option-card pt-card gift-option-card" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-gift" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('ShareableGiftLink', {}, 'Shareable Gift Link') }}
-                    </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('CreateLinkAnyone', {}, 'Create a link that anyone can claim') }}
-                    </div>
-                  </div>
-                </div>
-
-                <q-btn
-                  unelevated
-                  no-caps
-                  class="full-width bg-grad q-mt-md text-white"
-                  size="lg"
-                  @click="navigateToCreateGift"
-                >
-                  <q-icon name="mdi-gift-open" size="20px" class="q-mr-xs"/>
-                  {{ $t('CreateGiftLink', {}, 'Create Gift Link') }}
-                </q-btn>
-
-                <div class="gift-benefits q-mt-md">
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-share-variant" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('ShareViaLink', {}, 'Share via link') }}</span>
-                  </div>
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-account-multiple" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('AnyoneCanClaim', {}, 'Anyone can claim') }}</span>
-                  </div>
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-recycle" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('RecoverIfUnclaimed', {}, 'Recover if unclaimed') }}</span>
-                  </div>
-                </div>
-              </div>
+              </transition>
             </div>
             <div class="q-pa-md text-center text-weight-medium">
               {{ scanner.decodedContent }}
@@ -760,6 +772,7 @@ export default {
       priceIdCurrency: null,
       selectedOtherWallet: null,
       generatingOtherWalletAddress: false,
+      resolvingOtherWallet: false,
       showSendSuccessPage: false,
       autoFocusTriggered: false
     }
@@ -3159,16 +3172,24 @@ export default {
       }
     },
 
+    centerOtherWalletCard () {
+      this.$nextTick(() => {
+        this.$refs.otherWalletCard?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    },
+
     /**
      * Handle wallet selection from dropdown
      * @param {Object} selectedWallet - The selected wallet object with { index, name, walletHash }
      */
     async onOtherWalletSelected (selectedWallet) {
+      const vm = this
       if (!selectedWallet || typeof selectedWallet.index !== 'number') {
+        vm.resolvingOtherWallet = false
         return
       }
 
-      const vm = this
+      vm.resolvingOtherWallet = true
       vm.generatingOtherWalletAddress = true
 
       try {
@@ -3318,6 +3339,7 @@ export default {
         vm.selectedOtherWallet = null
       } finally {
         vm.generatingOtherWalletAddress = false
+        vm.resolvingOtherWallet = false
       }
     }
   },
@@ -3614,10 +3636,36 @@ export default {
       max-width: 600px;
       margin: 0 auto;
       animation: fadeIn 0.4s ease-out;
+
+      &.is-resolving {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: calc(100vh - 60px);
+      }
     }
 
     .send-options-header {
       animation: slideDown 0.4s ease-out;
+    }
+
+    .send-options-group {
+      width: 100%;
+    }
+
+    .send-options-fade-enter-active,
+    .send-options-fade-leave-active {
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .send-options-fade-enter-from,
+    .send-options-fade-leave-to {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .send-options-fade-leave-active {
+      pointer-events: none;
     }
 
     // Send Option Cards
