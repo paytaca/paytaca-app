@@ -149,6 +149,23 @@ export default function () {
       }
     }
 
+    const isRewardsRoute = to.path === '/apps/rewards'
+      || to.path.startsWith('/apps/rewards/')
+    const isSuspensionRoute = to.name === 'app-rewards-suspended'
+    if (isRewardsRoute && !isSuspensionRoute) {
+      const walletHash = store.getters['global/getWallet']('bch')?.walletHash
+      if (walletHash) {
+        const suspended = await store.dispatch(
+          'global/ensureRewardsSuspensionStatus',
+          { walletHash, force: true }
+        )
+        if (suspended === true) {
+          next({ name: 'app-rewards-suspended', replace: true })
+          return
+        }
+      }
+    }
+
     // Read-only (xpub) wallets build unsigned transactions instead of sending.
     // Mirror the regular send flow: BCH/fungible-token sends first show the
     // asset-selection page; NFT sends (already specific) go straight to the
