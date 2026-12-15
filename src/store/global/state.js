@@ -145,6 +145,7 @@ export default function () {
      * Not persisted to localStorage
      */
     isUnlocked: false,
+    rewardsSuspendedByWallet: {},
     previousRoute: null,
     appInitialLoadComplete: false,
     walletSwitchInProgress: false,
