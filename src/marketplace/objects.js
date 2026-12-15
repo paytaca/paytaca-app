@@ -2064,13 +2064,43 @@ export class CODContract {
     this.tokenPrice = data?.token_price
     this.status = data?.status
     this.payments = data?.payments
+    this.settlementTxid = data?.settlement_txid
+    this.settlementType = data?.settlement_type
+    this.refundReason = data?.refund_reason
 
     if (data?.timestamp) this.timestamp = new Date(data?.timestamp) * 1
     else if (this.timestamp) delete this.timestamp
+    if (data?.settled_at) this.settledAt = new Date(data.settled_at) * 1
+    else if (this.settledAt) delete this.settledAt
+    if (data?.refunded_at) this.refundedAt = new Date(data.refunded_at) * 1
+    else if (this.refundedAt) delete this.refundedAt
   }
 
   get bchAmount() {
     return Math.round(Number(this.bchAmountSats) || 0) / 10 ** 8
+  }
+
+  async fetchFundingOutputs() {
+    const address = encodeURIComponent(this.address);
+    const response = await backend.get(`connecta/cod-contracts/${address}/funding_outputs/`);
+    const data = response.data;
+    if (!Array.isArray(data)) return Promise.reject('Data expected to be a list of UTXOs');
+    this.fundingOutputs = data.map(utxo => {
+      return {
+        txid: utxo?.txid,
+        vout: utxo?.vout,
+        satoshis: utxo?.satoshis,
+        token: !utxo?.token ? undefined : {
+          category: utxo.token?.category,
+          amount: utxo.token?.amount,
+          nft: !utxo.token?.nft ? undefined : {
+            capability: utxo.token.nft?.capability,
+            commitment: utxo.token.nft?.commitment,
+          }
+        }
+      }
+    })
+    return this.fundingOutputs
   }
 }
 
