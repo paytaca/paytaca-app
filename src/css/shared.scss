@@ -551,7 +551,8 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
 }
 
 /* Vaults app: mobile-first typography and long-value wrapping */
-.vault-page {
+.vault-page,
+.vault-dialog-card {
   .vault-shell {
     width: 100%;
     max-width: 760px;
@@ -783,12 +784,6 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     overflow-wrap: anywhere;
   }
 
-  .vault-dialog-card {
-    width: calc(100vw - 32px);
-    max-width: 520px;
-    border-radius: 16px;
-  }
-
   .vault-template-summary {
     padding: 14px;
     border-radius: 12px;
@@ -855,6 +850,29 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
   }
 }
 
+.vault-dialog-card {
+  min-width: 0;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+
+  .q-card__section,
+  .q-banner,
+  .q-banner__content {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
+
+.q-dialog__inner > .vault-dialog-card,
+.q-dialog__inner--minimized > .vault-dialog-card {
+  width: min(520px, calc(100vw - 48px));
+  max-width: min(520px, calc(100vw - 48px));
+}
+
 .vault-banner {
   color: #fff !important;
   border-radius: 12px;
@@ -873,7 +891,8 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
 }
 
 @media (max-width: 599px) {
-  .vault-page {
+  .vault-page,
+  .vault-dialog-card {
     .vault-shell {
       padding: 0 8px 32px;
     }

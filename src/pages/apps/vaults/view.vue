@@ -154,7 +154,7 @@
         </q-card>
 
         <q-dialog v-model="depositOpen" persistent>
-          <q-card class="vault-dialog-card">
+          <q-card class="vault-dialog-card" :class="getDarkModeClass(darkMode)">
             <q-card-section>
               <div class="text-h5 text-bold">{{ $t('DepositToVault', {}, 'Deposit to vault') }}</div>
             </q-card-section>

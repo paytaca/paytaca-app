@@ -61,6 +61,7 @@ export const VAULT_TEMPLATES = [
     descriptionFallback: 'You promise recurring BCH support to a recipient. Each payout sends one pledge from the contract; you can reclaim the remaining balance at any time.',
     icon: 'mdi-hand-heart',
     color: 'teal',
+    selectable: false,
     fields: [
       { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
       { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
@@ -75,6 +76,7 @@ export const VAULT_TEMPLATES = [
     descriptionFallback: 'You promise recurring BCH support to a recipient. Each vault deposit can be pledged once per interval, by either you or the recipient. The rest stays in the vault, and you can reclaim it at any time.',
     icon: 'mdi-hand-heart',
     color: 'teal',
+    selectable: false,
     fields: [
       { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
       { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },

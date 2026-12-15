@@ -190,7 +190,7 @@
       </div>
 
       <q-dialog v-model="reviewOpen" persistent>
-        <q-card class="vault-dialog-card">
+        <q-card class="vault-dialog-card" :class="getDarkModeClass(darkMode)">
           <q-card-section>
             <div class="text-h5 text-bold">{{ $t('ReviewVault', {}, 'Review vault') }}</div>
             <div class="vault-subtext text-grey q-mt-xs">
@@ -261,7 +261,8 @@ const localTimeZone = (() => {
   }
 })()
 
-const templateOptions = VAULT_TEMPLATES
+const creatableTemplates = VAULT_TEMPLATES.filter((template) => template.selectable !== false)
+const templateOptions = creatableTemplates
   .filter((template) => template.version === getLatestVaultTemplateVersion(template.id))
   .map((template) => ({
     value: `${template.id}@${template.version}`,
@@ -269,8 +270,8 @@ const templateOptions = VAULT_TEMPLATES
   }))
 
 const templateKey = ref(
-  VAULT_TEMPLATES.length
-    ? `${VAULT_TEMPLATES[0].id}@${getLatestVaultTemplateVersion(VAULT_TEMPLATES[0].id)}`
+  creatableTemplates.length
+    ? `${creatableTemplates[0].id}@${getLatestVaultTemplateVersion(creatableTemplates[0].id)}`
     : ''
 )
 const name = ref('')
