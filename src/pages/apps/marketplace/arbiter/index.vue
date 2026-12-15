@@ -138,6 +138,7 @@ import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { ChatIdentity, ChatSession, EscrowArbiter, User } from "src/marketplace/objects";
 import { getDeviceId } from "src/marketplace/chat/keys";
 import { arbiterBackend, getArbiterKeys, getArbiterWifData, getAuthKey, parseWif, setArbiterKeys } from "src/marketplace/arbiter";
+import { buildAuthenticatedWebsocketUrl } from "src/marketplace/webrtc/websocket-utils";
 import { marketplacePushNotificationsManager } from "src/marketplace/push-notifications";
 import { bus } from "src/wallet/event-bus";
 import { RpcWebSocketClient } from "rpc-websocket-client";
@@ -434,10 +435,17 @@ async function connectRpcClient() {
   const backendUrl = new URL(arbiterBackend.defaults.baseURL)
   const host = backendUrl.host
   const scheme = backendUrl.protocol === 'https:' ? 'wss' : 'ws'
-  const url = `${scheme}://${host}/ws/chat/rpc/`
   const prevWs = rpcClient.ws
-  await rpcClient.connect(url)
-  prevWs?.close?.()
+  try {
+    const url = await buildAuthenticatedWebsocketUrl(`${scheme}://${host}/ws/chat/rpc/`, {
+      backend: arbiterBackend,
+      getLegacyAuthToken: async () => (await getArbiterKeys()).authToken,
+    })
+    await rpcClient.connect(url)
+    prevWs?.close?.()
+  } catch (error) {
+    console.error('Failed to connect chat RPC websocket', error)
+  }
 }
 async function disconnectRpcClient() {
   clearTimeout(rpcClientRecon.value?.timeoutId)

@@ -248,10 +248,10 @@
   </q-dialog>
 </template>
 <script>
-import { backend } from 'src/marketplace/backend'
+import { backend, getPaytacaCustomerWebsocketSignature } from 'src/marketplace/backend'
 import { ChatMember, ChatMessage, ChatSession } from 'src/marketplace/objects'
 import { formatDateRelative, formatTimestampToText } from 'src/marketplace/utils'
-import { connectWebsocket } from 'src/marketplace/webrtc/websocket-utils'
+import { buildAuthenticatedWebsocketUrl } from 'src/marketplace/webrtc/websocket-utils'
 import { compressEncryptedMessage, encryptMessage, compressEncryptedImage, encryptImage } from 'src/marketplace/chat/encryption'
 import { updateOrCreateKeypair, sha256 } from 'src/marketplace/chat'
 import { privToPub } from 'src/marketplace/chat/keys'
@@ -708,31 +708,101 @@ export default defineComponent({
       return updateLastRead()
     }
 
-    const websocket = ref([].map(() => new WebSocket())[0])
+    const websocket = ref(undefined)
+    const WEBSOCKET_RECONNECT_MAX_ATTEMPTS = 5
+    const WEBSOCKET_RECONNECT_BASE_INTERVAL = 2000
+    let websocketRequestId = 0
+    let websocketReconnectAttempts = 0
+    let websocketReconnectTimeout = null
+
     onMounted(() => initWebsocket())
     onUnmounted(() => {
+      websocketRequestId += 1
+      clearWebsocketReconnect()
       removeWebsocketEvents()
       websocket.value?.close?.()
+      websocket.value = undefined
     })
-    watch(() => [props.chatRef], () => initWebsocket())
-    watch(innerVal, () => websocket.value?.readyState !== WebSocket.OPEN ? initWebsocket() : null)
-    function initWebsocket() {
+    watch(() => [props.chatRef], () => {
+      resetWebsocketReconnect()
+      removeWebsocketEvents()
+      websocket.value?.close?.()
+      websocket.value = undefined
+      return initWebsocket()
+    })
+    watch(innerVal, () => {
+      if (!innerVal.value) return
+      if (websocket.value?.readyState === WebSocket.OPEN) return
+      resetWebsocketReconnect()
+      return initWebsocket()
+    })
+
+    function clearWebsocketReconnect() {
+      clearTimeout(websocketReconnectTimeout)
+      websocketReconnectTimeout = null
+    }
+    function resetWebsocketReconnect() {
+      websocketReconnectAttempts = 0
+      clearWebsocketReconnect()
+    }
+
+    async function initWebsocket() {
       // Prevent websocket initialization when there's no valid chat reference
       if (!props.chatRef) return Promise.resolve('Missing chat ref')
-      const backendUrl = new URL(chatBackend.value.defaults.baseURL)
-      const host = backendUrl.host
-      const scheme = backendUrl.protocol === 'https:' ? 'wss' : 'ws'
-      const wsUrl = `${scheme}://${host}/ws/chat/sessions/${props.chatRef}/`
-      websocket.value = new WebSocket(wsUrl)
-      addWebsocketEvents()
+      // The backend requires an authenticated socket, so the url is resolved
+      // per attempt (ws auth tokens are single-use) and stale attempts dropped.
+      const requestId = ++websocketRequestId
+      try {
+        const backendUrl = new URL(chatBackend.value.defaults.baseURL)
+        const scheme = backendUrl.protocol === 'https:' ? 'wss' : 'ws'
+        const wsUrl = await buildAuthenticatedWebsocketUrl(
+          `${scheme}://${backendUrl.host}/ws/chat/sessions/${props.chatRef}/`,
+          {
+            backend: chatBackend.value,
+            getLegacyCustomerSignature: () => getPaytacaCustomerWebsocketSignature(),
+          },
+        )
+        if (requestId !== websocketRequestId) return
+        removeWebsocketEvents()
+        websocket.value?.close?.()
+        websocket.value = new WebSocket(wsUrl)
+        addWebsocketEvents()
+      } catch (error) {
+        if (requestId !== websocketRequestId) return
+        console.error('Failed to initialize chat websocket', error)
+        scheduleWebsocketReconnect()
+      }
+    }
+    function scheduleWebsocketReconnect() {
+      if (websocketReconnectTimeout) return
+      if (websocketReconnectAttempts >= WEBSOCKET_RECONNECT_MAX_ATTEMPTS) {
+        return console.log('Chat websocket reconnect attempts exhausted')
+      }
+      const interval = WEBSOCKET_RECONNECT_BASE_INTERVAL * (2 ** websocketReconnectAttempts)
+      websocketReconnectAttempts += 1
+      websocketReconnectTimeout = setTimeout(() => {
+        websocketReconnectTimeout = null
+        initWebsocket()
+          .then(() => fetchMembersPubkeys())
+      }, interval)
     }
     function addWebsocketEvents() {
+      websocket.value?.addEventListener?.('open', onWebsocketOpen)
       websocket.value?.addEventListener?.('message', onWebsocketMessage)
       websocket.value?.addEventListener?.('close', onWebsocketClose)
     }
     function removeWebsocketEvents() {
+      websocket.value?.removeEventListener?.('open', onWebsocketOpen)
       websocket.value?.removeEventListener?.('message', onWebsocketMessage)
       websocket.value?.removeEventListener?.('close', onWebsocketClose)
+    }
+
+    /**
+     * @param {Event} evt
+     */
+    function onWebsocketOpen(evt) {
+      if (evt.target !== websocket.value) return
+      resetWebsocketReconnect()
     }
 
     /**
@@ -765,8 +835,7 @@ export default defineComponent({
       if (evt.target !== websocket.value) return
       removeWebsocketEvents()
       websocket.value = undefined
-      initWebsocket()
-        .then(() => fetchMembersPubkeys())
+      scheduleWebsocketReconnect()
     }
 
     const $q = useQuasar()
