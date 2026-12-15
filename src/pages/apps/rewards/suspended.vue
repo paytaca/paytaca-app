@@ -36,6 +36,17 @@
           :label="$t('ContactSupport', {}, 'Contact Support')"
           @click="$router.push({ name: 'app-support' })"
         />
+        <q-btn
+          class="full-width q-mt-sm"
+          flat
+          no-caps
+          rounded
+          color="primary"
+          :label="$t('Refresh', {}, 'Refresh')"
+          :loading="checking"
+          :disable="checking"
+          @click="recheckStatus"
+        />
       </q-card>
 
       <q-card
@@ -79,7 +90,8 @@ export default {
   data () {
     return {
       address: '',
-      walletHash: ''
+      walletHash: '',
+      checking: false
     }
   },
   computed: {
@@ -152,6 +164,35 @@ export default {
       )
       const addressSet = await walletForType.getAddressSetAt(addressIndex)
       return addressSet?.receiving || ''
+    },
+    async recheckStatus () {
+      if (this.checking) return
+      const walletHash = this.walletHash ||
+        this.$store.getters['global/getWallet']('bch')?.walletHash
+      if (!walletHash) return
+      this.checking = true
+      try {
+        const suspended = await this.$store.dispatch(
+          'global/ensureRewardsSuspensionStatus',
+          { walletHash, force: true }
+        )
+        if (suspended === false) {
+          const navigation = this.$router.replace({ name: 'app-rewards' })
+          if (navigation && typeof navigation.catch === 'function') {
+            navigation.catch(() => {})
+          }
+          return
+        }
+        this.$q.notify({
+          message: suspended === true
+            ? this.$t('RewardsSuspendedMessage', {}, 'Your Rewards access is suspended pending verification.')
+            : this.$t('DataLoadError', {}, 'Unable to load data at the moment. Please try again later.'),
+          timeout: 3000,
+          color: suspended === true ? 'blue-9' : 'negative'
+        })
+      } finally {
+        this.checking = false
+      }
     },
     async copyValue () {
       try {
