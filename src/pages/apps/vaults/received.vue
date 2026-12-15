@@ -17,8 +17,8 @@
         <template v-else-if="vault">
           <q-card class="q-mt-sm vault-card">
             <q-card-section class="text-center vault-card-body">
-              <div class="vault-success-icon">
-                <q-icon name="mdi-gift-open-outline" color="blue-6" size="42px" />
+              <div class="vault-success-icon vault-success-icon--theme">
+                <q-icon name="mdi-gift-open-outline" color="primary" size="42px" />
               </div>
               <div class="vault-success-title q-mt-md">
                 {{ $t('ReceivedFundsTitle', {}, 'You received BCH') }}
@@ -41,60 +41,67 @@
 
           <q-card class="q-mt-sm vault-card">
             <q-card-section class="vault-card-body">
-              <div class="vault-section-title">{{ claimSectionTitle }}</div>
-              <template v-if="canClaim">
-                <div class="vault-subtext text-grey q-mt-xs">
-                  {{ $t('ClaimVaultFundsHint', {}, 'Claiming sends the full balance to your wallet. The network fee is paid from this balance.') }}
-                </div>
-                <div class="vault-actions q-mt-md">
-                  <q-btn
-                    color="blue-6"
-                    rounded
-                    :label="$t('ClaimFunds', {}, 'Claim funds')"
-                    :loading="busy"
-                    @click="claim"
-                  />
-                  <q-btn flat round icon="refresh" :loading="loading" @click="load" />
-                </div>
+              <template v-if="loading">
+                <q-skeleton type="text" width="35%" />
+                <q-skeleton type="text" class="q-mt-sm" width="85%" />
+                <q-skeleton type="QBtn" class="q-mt-md" width="140px" />
               </template>
-              <template v-else-if="isMecenas">
-                <div class="vault-subtext text-grey q-mt-xs">{{ mecenasRecipientHint }}</div>
-                <div v-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
+              <template v-else>
+                <div class="vault-section-title">{{ claimSectionTitle }}</div>
+                <template v-if="canClaim">
+                  <div class="vault-subtext text-grey q-mt-xs">
+                    {{ $t('ClaimVaultFundsHint', {}, 'Claiming sends the full balance to your wallet. The network fee is paid from this balance.') }}
+                  </div>
+                  <div class="vault-actions q-mt-md">
+                    <q-btn
+                      color="primary"
+                      rounded
+                      :label="$t('ClaimFunds', {}, 'Claim funds')"
+                      :loading="busy"
+                      @click="claim"
+                    />
+                    <q-btn flat round icon="refresh" :loading="loading" @click="load" />
+                  </div>
+                </template>
+                <template v-else-if="isMecenas">
+                  <div class="vault-subtext text-grey q-mt-xs">{{ mecenasRecipientHint }}</div>
+                  <div v-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
+                    {{ $t('VaultArchivedRecipientHint', {}, 'These funds are no longer available.') }}
+                  </div>
+                  <div v-else-if="balance <= 0n" class="vault-subtext text-grey q-mt-xs">
+                    {{ $t('VaultNoBalanceRecipientHint', {}, 'There is no balance available right now. It may already have been claimed.') }}
+                  </div>
+                  <template v-else-if="isMecenasV2">
+                    <div class="vault-actions q-mt-md">
+                      <q-btn
+                        color="green-8"
+                        rounded
+                        icon="payments"
+                        :label="$t('PledgeToRecipient', {}, 'Pledge')"
+                        :loading="busy"
+                        :disable="busy || !canPledgeMecenas"
+                        @click="pledge"
+                      />
+                      <q-btn flat round icon="refresh" :loading="loading" @click="load" />
+                    </div>
+                    <div v-if="mecenasWaitBlocks > 0 && !mecenasMultipleDeposits" class="vault-subtext text-grey q-mt-xs">
+                      {{ $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
+                    </div>
+                    <div v-if="mecenasMultipleDeposits" class="vault-subtext text-negative q-mt-xs">
+                      {{ $t('MecenasMultipleDepositsRecipient', {}, 'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.') }}
+                    </div>
+                  </template>
+                </template>
+                <div v-else-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
                   {{ $t('VaultArchivedRecipientHint', {}, 'These funds are no longer available.') }}
                 </div>
                 <div v-else-if="balance <= 0n" class="vault-subtext text-grey q-mt-xs">
                   {{ $t('VaultNoBalanceRecipientHint', {}, 'There is no balance available right now. It may already have been claimed.') }}
                 </div>
-                <template v-else-if="isMecenasV2">
-                  <div class="vault-actions q-mt-md">
-                    <q-btn
-                      color="green-8"
-                      rounded
-                      icon="payments"
-                      :label="$t('PledgeToRecipient', {}, 'Pledge')"
-                      :loading="busy"
-                      :disable="busy || !canPledgeMecenas"
-                      @click="pledge"
-                    />
-                    <q-btn flat round icon="refresh" :loading="loading" @click="load" />
-                  </div>
-                  <div v-if="mecenasWaitBlocks > 0 && !mecenasMultipleDeposits" class="vault-subtext text-grey q-mt-xs">
-                    {{ $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
-                  </div>
-                  <div v-if="mecenasMultipleDeposits" class="vault-subtext text-negative q-mt-xs">
-                    {{ $t('MecenasMultipleDepositsRecipient', {}, 'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.') }}
-                  </div>
-                </template>
+                <div v-else class="vault-subtext text-grey q-mt-xs">
+                  {{ $t('VaultNotClaimableHere', {}, 'These funds are not available to claim from this page.') }}
+                </div>
               </template>
-              <div v-else-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
-                {{ $t('VaultArchivedRecipientHint', {}, 'These funds are no longer available.') }}
-              </div>
-              <div v-else-if="balance <= 0n" class="vault-subtext text-grey q-mt-xs">
-                {{ $t('VaultNoBalanceRecipientHint', {}, 'There is no balance available right now. It may already have been claimed.') }}
-              </div>
-              <div v-else class="vault-subtext text-grey q-mt-xs">
-                {{ $t('VaultNotClaimableHere', {}, 'These funds are not available to claim from this page.') }}
-              </div>
             </q-card-section>
           </q-card>
         </template>
@@ -121,6 +128,7 @@ import {
   formatSats,
   pledgeMecenasVault,
   releaseTransferVault,
+  resolveSignablePkhs,
   sumUtxos,
 } from 'src/wallet/vaults/transactions'
 
@@ -132,7 +140,7 @@ const { t } = useI18n()
 
 const wallet = ref(null)
 const vault = ref(null)
-const walletPkh = ref('')
+const signablePkhs = ref(new Set())
 const utxos = ref([])
 const loading = ref(false)
 const busy = ref(false)
@@ -208,18 +216,31 @@ const recipientDescription = computed(() => {
   }
   return t('ReceivedFundsDescription', {}, 'These BCH were sent to you.')
 })
+function canWalletSign (pkh) {
+  return Boolean(pkh) && signablePkhs.value.has(String(pkh).trim().toLowerCase())
+}
+
+function pkhOfPublicKey (publicKey) {
+  try {
+    return publicKey ? pubkeyToPkh(publicKey) : ''
+  } catch {
+    return ''
+  }
+}
+
 const canClaim = computed(
   () =>
     isTransfer.value &&
     !vault.value?.is_archived &&
     balance.value > 0n &&
-    Boolean(walletPkh.value) &&
-    walletPkh.value === vault.value?.params?.recipient
+    canWalletSign(vault.value?.params?.recipient)
 )
 const isLocalOwner = computed(() => {
-  if (!walletPkh.value) return false
-  if (isTransfer.value) return walletPkh.value === vault.value?.params?.sender
-  if (isMecenas.value) return walletPkh.value === vault.value?.params?.funder
+  if (isTransfer.value) return canWalletSign(vault.value?.params?.sender)
+  if (isMecenas.value) return canWalletSign(vault.value?.params?.funder)
+  if (vault.value?.template_id === 'hodl-vault') {
+    return canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
+  }
   return false
 })
 const claimSectionTitle = computed(() => {
@@ -245,27 +266,10 @@ function vaultErrorMessage (err) {
   return message
 }
 
-async function archiveClaimedVault () {
-  if (!vault.value || vault.value.is_archived) return false
-  if (!isTransfer.value || walletPkh.value !== vault.value?.params?.recipient) return false
-  if (balance.value !== 0n) return false
-  try {
-    vault.value = await vaultRequest(
-      wallet.value,
-      'post',
-      `/vaults/${encodeURIComponent(vault.value.address)}/archive/`
-    )
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function refreshUntilClaimSettled () {
   for (let attempt = 0; attempt < 8; attempt++) {
     await load()
-    if (!vault.value || vault.value.is_archived) return
-    if (balance.value === 0n && await archiveClaimedVault()) return
+    if (!vault.value || vault.value.is_archived || balance.value === 0n) return
     await new Promise(resolve => setTimeout(resolve, 2000))
   }
 }
@@ -287,13 +291,20 @@ async function load () {
       error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
       return
     }
-    if (!walletPkh.value) {
-      try {
-        walletPkh.value = pubkeyToPkh(await wallet.value.getPublicKey('0/0'))
-      } catch {
-        walletPkh.value = ''
-      }
+    const pkhs = []
+    if (isTransfer.value) {
+      pkhs.push(vault.value?.params?.sender, vault.value?.params?.recipient)
+    } else if (isMecenas.value) {
+      pkhs.push(vault.value?.params?.funder)
+    } else if (vault.value?.template_id === 'hodl-vault') {
+      pkhs.push(pkhOfPublicKey(vault.value?.params?.owner_pk))
     }
+    signablePkhs.value = await resolveSignablePkhs(
+      wallet.value,
+      pkhs,
+      lastAddressIndex.value,
+      isChipnet.value
+    )
     if (isLocalOwner.value) {
       await router.replace({ name: 'app-vault', params: { address: vault.value.address } })
       return
@@ -307,7 +318,6 @@ async function load () {
         networkHeight.value = null
       }
     }
-    await archiveClaimedVault()
   } catch (err) {
     error.value = formatVaultError(err)
   } finally {

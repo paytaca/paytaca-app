@@ -27,7 +27,7 @@
                     <span class="text-subtitle1 text-bold">
                       {{ $t(template.nameKey, {}, template.nameFallback) }}
                     </span>
-                    <q-chip dense square size="sm" color="blue-1" text-color="blue-9">
+                    <q-chip dense square size="sm" class="vault-chip">
                       v{{ template.version }}
                     </q-chip>
                   </div>
@@ -183,7 +183,7 @@
 
                 <div class="vault-actions justify-end">
                   <q-btn flat :label="$t('Cancel', {}, 'Cancel')" :to="{ name: 'app-vaults' }" />
-                  <q-btn type="submit" color="blue-6" :label="$t('ReviewVault', {}, 'Review vault')" :loading="preparing" />
+                  <q-btn type="submit" color="primary" :label="$t('ReviewVault', {}, 'Review vault')" :loading="preparing" />
                 </div>
               </q-form>
           </q-card-section>
@@ -219,7 +219,7 @@
           </q-card-section>
           <q-card-actions class="vault-card-actions">
             <q-btn flat :label="$t('Back', {}, 'Back')" :disable="saving" @click="reviewOpen = false" />
-            <q-btn color="blue-6" :label="$t('CreateVault', {}, 'Create vault')" :loading="saving" @click="saveVault" />
+            <q-btn color="primary" :label="$t('CreateVault', {}, 'Create vault')" :loading="saving" @click="saveVault" />
           </q-card-actions>
         </q-card>
       </q-dialog>

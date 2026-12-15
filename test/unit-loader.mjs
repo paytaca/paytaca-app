@@ -166,7 +166,7 @@ const SCOPED_STUBS = {
   // artifacts, so it needs the real compiler runtime rather than the stubs.
   cashscript: {
     url: realCashscript,
-    parents: [srcFile('wallet/vaults/contract.js')]
+    parents: [srcFile('wallet/vaults/contract.js'), srcFile('wallet/vaults/transactions.js')]
   },
   'src/cashscripts/vaults/TransferWithTimeout.json': {
     url: jsonModule('src/cashscripts/vaults/TransferWithTimeout.json'),
