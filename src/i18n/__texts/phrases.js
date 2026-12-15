@@ -2231,6 +2231,11 @@ const phrases = {
       LiftTokenNotFoundError: 'LIFT token not found on Cauldron',
       LiftTokenPriceFetchError: 'Unable to fetch LIFT price from Cauldron',
       CheckRewardsAppInstructionsText: 'Check the Rewards app for a detailed breakdown of your points.',
+      RewardsSuspendedTitle: 'Rewards',
+      RewardsSuspendedMessage: 'Your Rewards access is suspended pending verification.',
+      RewardsSuspendedSupportMessage: 'If you believe this is a mistake, contact support.',
+      RewardsSuspendedAddressLabel: 'Address',
+      RewardsSuspendedWalletIdLabel: 'Wallet ID',
 
       // index page
       ReferralBannerText: "Missed your referral code? Enter it before it's too late!",
