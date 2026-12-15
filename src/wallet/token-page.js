@@ -28,6 +28,7 @@ export const DEFAULT_TOKEN_PAGE_LIMITS = Object.freeze({
 })
 
 const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema'
+const MAX_SCHEMA_PATTERN_LENGTH = 1024
 const SEMVER = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 const CATEGORY = /^[0-9a-f]{64}$/
 const COMMITMENT = /^(?:[0-9a-f]{2}){0,40}$/
@@ -143,6 +144,7 @@ export async function renderTokenPage (extensionInput, context = {}, options = {
 
 async function requestTokenPageData (url, limits) {
   if (Capacitor.isNativePlatform()) {
+    await assertNativeResponseSize(url, limits)
     let response
     try {
       response = await withTimeout(CapacitorHttp.get({
@@ -184,6 +186,27 @@ async function requestTokenPageData (url, limits) {
     }
   } finally {
     clearTimeout(timer)
+  }
+}
+
+async function assertNativeResponseSize (url, limits) {
+  let response
+  try {
+    response = await withTimeout(CapacitorHttp.request({
+      url,
+      method: 'HEAD',
+      headers: { Accept: 'application/json' },
+      responseType: 'text',
+      disableRedirects: true,
+      connectTimeout: limits.timeoutMs,
+      readTimeout: limits.timeoutMs,
+    }), limits.timeoutMs)
+  } catch {
+    return
+  }
+  const declared = Number(normalizeHeaders(response?.headers)['content-length'])
+  if (Number.isFinite(declared) && declared > limits.response) {
+    fail('RESPONSE_TOO_LARGE', 'response is too large')
   }
 }
 
@@ -251,6 +274,7 @@ function compileDataSchema (dataTypes, limits) {
     fail('SCHEMA_INVALID', 'unsupported $schema')
   }
   assertNoRemoteReferences(schema)
+  assertSafeSchemaPatterns(schema)
 
   const ajv = new Ajv2020({
     strict: false,
@@ -295,6 +319,96 @@ function assertNoRemoteReferences (schema) {
     }
     stack.push(...Object.values(value))
   }
+}
+
+function assertSafeSchemaPatterns (schema) {
+  const stack = [schema]
+  while (stack.length) {
+    const value = stack.pop()
+    if (Array.isArray(value)) {
+      stack.push(...value)
+      continue
+    }
+    if (!isRecord(value)) continue
+    if (typeof value.pattern === 'string') assertSafePattern(value.pattern)
+    if (isRecord(value.patternProperties)) {
+      for (const pattern of Object.keys(value.patternProperties)) assertSafePattern(pattern)
+    }
+    stack.push(...Object.values(value))
+  }
+}
+
+function assertSafePattern (pattern) {
+  if (pattern.length > MAX_SCHEMA_PATTERN_LENGTH) {
+    fail('SCHEMA_INVALID', 'schema pattern is too long')
+  }
+  if (/\\[1-9]|\\k</.test(pattern)) {
+    fail('SCHEMA_INVALID', 'schema pattern uses a backreference')
+  }
+  if (hasUnsafeQuantifiedGroup(pattern)) {
+    fail('SCHEMA_INVALID', 'schema pattern can backtrack excessively')
+  }
+}
+
+function hasUnsafeQuantifiedGroup (pattern) {
+  const groups = []
+  let inCharacterClass = false
+  for (let index = 0; index < pattern.length; index += 1) {
+    const character = pattern[index]
+    if (character === '\\') {
+      index += 1
+      continue
+    }
+    if (inCharacterClass) {
+      if (character === ']') inCharacterClass = false
+      continue
+    }
+    if (character === '[') {
+      inCharacterClass = true
+      continue
+    }
+    if (character === '(') {
+      let prefixLength = 0
+      if (pattern[index + 1] === '?') {
+        if (pattern[index + 2] === '<' && pattern[index + 3] !== '=' && pattern[index + 3] !== '!') {
+          const close = pattern.indexOf('>', index + 3)
+          if (close !== -1) prefixLength = close - index
+        } else if (pattern[index + 2] === '<') {
+          prefixLength = 3
+        } else {
+          prefixLength = 2
+        }
+      }
+      index += prefixLength
+      groups.push({ unsafe: false })
+      continue
+    }
+    if (character === ')') {
+      const group = groups.pop()
+      if (!group) continue
+      const quantifier = readQuantifier(pattern, index + 1)
+      if (quantifier?.unbounded && group.unsafe) return true
+      if (quantifier || group.unsafe) {
+        const parent = groups[groups.length - 1]
+        if (parent) parent.unsafe = true
+      }
+      continue
+    }
+    const group = groups[groups.length - 1]
+    if (!group) continue
+    if (character === '|' || readQuantifier(pattern, index)) group.unsafe = true
+  }
+  return false
+}
+
+function readQuantifier (pattern, index) {
+  const character = pattern[index]
+  if (character === '*' || character === '+') return { unbounded: true }
+  if (character === '?') return { unbounded: false }
+  if (character !== '{') return null
+  const match = /^\{([0-9]+)(?:,([0-9]*))?\}/.exec(pattern.slice(index))
+  if (!match) return null
+  return { unbounded: match[2] !== undefined && match[2] === '' }
 }
 
 /**
@@ -527,7 +641,8 @@ function resolveVariable (name, context) {
 function assertPublicHttpsUrl (url) {
   if (url.protocol !== 'https:') fail('DESTINATION_BLOCKED', 'only HTTPS data sources are permitted')
   if (url.username !== '' || url.password !== '') fail('DESTINATION_BLOCKED', 'credentials in data source are not permitted')
-  const host = url.hostname.toLowerCase()
+  let host = url.hostname.toLowerCase()
+  while (host.endsWith('.')) host = host.slice(0, -1)
   if (host === '') fail('DESTINATION_BLOCKED', 'data source has no host')
 
   if (host.startsWith('[')) {

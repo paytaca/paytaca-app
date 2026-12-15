@@ -250,9 +250,10 @@ export async function pledgeMecenasVault({ vault, isChipnet }) {
   const outputs = mecenasOutputs(value, pledge)
   const builder = new TransactionBuilder({ provider: getVaultProvider(isChipnet) })
   if (period) {
-    // nSequence here documents the pledge interval for explorers; the contract
-    // enforces maturity via this.age (input confirmations), not via sequence.
-    builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive(), { sequence: period })
+    // The contract enforces maturity via this.age (input confirmations). Keep
+    // the pledge interval visible in nSequence with BIP68 relative locktime
+    // disabled; a bare low value would impose a conflicting locktime.
+    builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive(), { sequence: 0x80000000 + period })
   } else {
     builder.addInput(toCashscriptUtxo(spendable), contract.unlock.receive())
   }

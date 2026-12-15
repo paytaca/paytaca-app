@@ -114,7 +114,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { formatVaultError, getActiveWallet, vaultRequest } from 'src/wallet/vaults/api'
 import { buildVaultContract } from 'src/wallet/vaults/contract'
-import { MECENAS_BLOCKS_PER_DAY, mecenasEligibleUtxos, mecenasPledgeWaitBlocks } from 'src/wallet/vaults/templates'
+import { MECENAS_BLOCKS_PER_DAY, mecenasEligibleUtxos, mecenasPledgeWaitBlocks, pubkeyToPkh } from 'src/wallet/vaults/templates'
 import {
   fetchVaultTipHeight,
   fetchVaultUtxos,
@@ -132,6 +132,7 @@ const { t } = useI18n()
 
 const wallet = ref(null)
 const vault = ref(null)
+const walletPkh = ref('')
 const utxos = ref([])
 const loading = ref(false)
 const busy = ref(false)
@@ -208,8 +209,19 @@ const recipientDescription = computed(() => {
   return t('ReceivedFundsDescription', {}, 'These BCH were sent to you.')
 })
 const canClaim = computed(
-  () => isTransfer.value && !vault.value?.is_archived && balance.value > 0n
+  () =>
+    isTransfer.value &&
+    !vault.value?.is_archived &&
+    balance.value > 0n &&
+    Boolean(walletPkh.value) &&
+    walletPkh.value === vault.value?.params?.recipient
 )
+const isLocalOwner = computed(() => {
+  if (!walletPkh.value) return false
+  if (isTransfer.value) return walletPkh.value === vault.value?.params?.sender
+  if (isMecenas.value) return walletPkh.value === vault.value?.params?.funder
+  return false
+})
 const claimSectionTitle = computed(() => {
   if (canClaim.value) return t('ClaimVaultFunds', {}, 'Claim funds')
   if (isMecenasV2.value) return t('PledgeToRecipient', {}, 'Pledge')
@@ -235,7 +247,7 @@ function vaultErrorMessage (err) {
 
 async function archiveClaimedVault () {
   if (!vault.value || vault.value.is_archived) return false
-  if (vault.value.viewer_role !== 'recipient' || !isTransfer.value) return false
+  if (!isTransfer.value || walletPkh.value !== vault.value?.params?.recipient) return false
   if (balance.value !== 0n) return false
   try {
     vault.value = await vaultRequest(
@@ -271,7 +283,18 @@ async function load () {
       'get',
       `/vaults/${encodeURIComponent(route.params.address)}/`
     )
-    if (vault.value.viewer_role === 'owner') {
+    if (vault.value?.address !== route.params.address) {
+      error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
+      return
+    }
+    if (!walletPkh.value) {
+      try {
+        walletPkh.value = pubkeyToPkh(await wallet.value.getPublicKey('0/0'))
+      } catch {
+        walletPkh.value = ''
+      }
+    }
+    if (isLocalOwner.value) {
       await router.replace({ name: 'app-vault', params: { address: vault.value.address } })
       return
     }

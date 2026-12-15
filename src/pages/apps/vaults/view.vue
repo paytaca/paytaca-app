@@ -387,6 +387,9 @@ const canReclaimMecenas = computed(
     Boolean(walletPkh.value) &&
     walletPkh.value === vault.value?.params?.funder
 )
+const isVaultOwner = computed(
+  () => isTransferSender.value || canReclaimMecenas.value || canSpendHodl.value
+)
 const vaultExpired = computed(() => isTransfer.value && reclaimDeadlinePassed.value)
 const depositsClosed = computed(() => {
   if (!vault.value) return true
@@ -487,9 +490,14 @@ async function load () {
     error.value = formatVaultError(err)
     return
   }
+  if (vault.value?.address !== route.params.address) {
+    error.value = t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.')
+    return
+  }
+  await loadWalletPkh()
   // Redirect recipients before the contract rebuild: they never act on this
   // page and the build initializes the Electrum provider they don't need.
-  if (vault.value.viewer_role === 'recipient') {
+  if (isTransfer.value && !isTransferSender.value && walletPkh.value && walletPkh.value === vault.value?.params?.recipient) {
     await router.replace({
       name: 'app-vault-received',
       params: { address: vault.value.address },
@@ -503,7 +511,6 @@ async function load () {
     return
   }
   try {
-    await loadWalletPkh()
     await refreshNetworkTime()
     await refreshVaultBalance()
     if (
@@ -758,7 +765,7 @@ function openDeposit () {
 
 async function deposit () {
   if (!vault.value) return
-  if (vault.value.viewer_role !== 'owner') return
+  if (!isVaultOwner.value) return
   if (depositsClosed.value) {
     depositOpen.value = false
     $q.notify({ type: 'warning', message: depositClosedMessage.value, timeout: 5000 })
@@ -838,7 +845,7 @@ onMounted(async () => {
     return
   }
   await load()
-  if (vault.value?.viewer_role === 'recipient') return
+  if (isTransfer.value && !isTransferSender.value && walletPkh.value === vault.value?.params?.recipient) return
   if (
     !vault.value?.is_archived &&
     previousBalance === null &&

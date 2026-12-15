@@ -66,11 +66,11 @@ export default boot(({ router, /* store */ }) => {
       } else if (kind === 'marketplace' && orderId) {
         router.push({ name: 'app-marketplace-order', params: { orderId } })
       }
-    } else if (url.host === 'marketplace.paytaca.com' && /^\/storefront\/[^/]+\/?$/.test(url.pathname)) {
+    } else if (url.host === 'marketplace.paytaca.com' && /^\/storefront\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)) {
       // Storefront share: https://marketplace.paytaca.com/storefront/7
       // Must be checked BEFORE the paytaca:/ethereum: payment branch below —
       // iOS delivers the universal link as paytaca://marketplace.paytaca.com/storefront/7.
-      const storefrontId = url.pathname.match(/^\/storefront\/([^/]+)\/?$/)[1]
+      const storefrontId = url.pathname.match(/^\/storefront\/([A-Za-z0-9_-]+)\/?$/)[1]
       router.push({ name: 'app-marketplace-storefront', params: { storefrontId } })
     } else if (url.protocol === 'bitcoincash:') {
       // will need to refactor to have similar behavior as in qr scanner page
@@ -140,11 +140,11 @@ export default boot(({ router, /* store */ }) => {
   App.addListener('appUrlOpen', event => deliverUrl(event.url))
 
   const deliverLaunchUrl = async () => {
-    if (Capacitor.getPlatform() === 'ios') {
+    if (Capacitor.isNativePlatform()) {
       try {
         // App.getLaunchUrl() reads Capacitor's sticky lastURL, so it replays the
-        // last deep link on every cold start. Consume the scene's actual launch
-        // URL once instead.
+        // last deep link on every cold start. Consume the launch URL once, and
+        // skip intents restored from the recents history on Android.
         const result = await NativeApp.consumeLaunchUrl()
         deliverUrl(result?.url)
       } catch (error) {

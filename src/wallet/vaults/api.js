@@ -22,8 +22,8 @@ async function getCrypto() {
 
 // Signs the OAuth challenge with key material that never leaves this call:
 // the WIF, its decoded private key, and the signature all live in one scope;
-// the decoded bytes are zeroed and the WIF string overwritten before return.
-// Only the signature hex and the timestamp escape.
+// the decoded bytes are zeroed before return. Only the signature hex and the
+// timestamp escape.
 async function signWithWalletPath(wallet, path, userId) {
   const wif = await wallet.getPrivateKey(path)
   const timestamp = Math.floor(Date.now() / 1000)
@@ -37,9 +37,6 @@ async function signWithWalletPath(wallet, path, userId) {
     return { timestamp, signature: binToHex(signature) }
   } finally {
     decoded.privateKey.fill(0)
-    // Strings are immutable; overwriting the copy this function owns is
-    // the best-effort way to keep the WIF out of the live heap.
-    wif.replace(/[^\n]/g, '0')
   }
 }
 

@@ -12,7 +12,7 @@
 
         <div class="receipt-party">
           <div class="receipt-avatar">
-            <img v-if="partyLogoSrc" :src="partyLogoSrc" alt="" crossorigin="anonymous" />
+            <img v-if="safePartyLogoSrc" :src="safePartyLogoSrc" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" />
             <span v-else class="receipt-avatar-fallback">◈</span>
           </div>
           <div class="receipt-party-text">
@@ -35,8 +35,8 @@
         <div class="receipt-via">{{ viaText }}</div>
       </div>
 
-      <div v-if="isNft && nftImageUrl" class="receipt-nft">
-        <img :src="nftImageUrl" alt="" crossorigin="anonymous" />
+      <div v-if="isNft && safeNftImageUrl" class="receipt-nft">
+        <img :src="safeNftImageUrl" alt="" crossorigin="anonymous" referrerpolicy="no-referrer" />
       </div>
 
       <div class="receipt-amounts">
@@ -119,6 +119,31 @@
 import paytacaLogoHorizontal from 'src/assets/paytaca_logo_horizontal.png'
 import QRCode from 'qrcode-svg'
 
+const RECEIPT_IMAGE_HOSTS = [
+  'paytaca.com',
+  'ipfs.io',
+  'nftstorage.link',
+  'cloudflare-ipfs.com',
+  'gateway.pinata.cloud',
+  'meta.riften.net'
+]
+
+function safeReceiptImage (url) {
+  if (!url) return ''
+  if (url.startsWith('data:image/')) return url
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    return url.startsWith('//') || url.includes('\\') ? '' : url
+  }
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:') return ''
+    const host = parsed.hostname.toLowerCase()
+    return RECEIPT_IMAGE_HOSTS.some(allowed => host === allowed || host.endsWith(`.${allowed}`)) ? url : ''
+  } catch {
+    return ''
+  }
+}
+
 export default {
   name: 'receipt-template',
   props: {
@@ -154,6 +179,12 @@ export default {
     }
   },
   computed: {
+    safePartyLogoSrc () {
+      return safeReceiptImage(this.partyLogoSrc)
+    },
+    safeNftImageUrl () {
+      return safeReceiptImage(this.nftImageUrl)
+    },
     wrapperStyle () {
       return this.wrapperBackground ? { background: this.wrapperBackground } : null
     },

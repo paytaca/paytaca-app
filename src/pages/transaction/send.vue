@@ -876,7 +876,10 @@ export default {
     },
     totalBchAmountToSend () {
       if (this.assetId !== 'bch' || this.isNFT) return 0
-      return this.recipients.reduce((sum, recipient) => sum + (Number(recipient.amount) || 0), 0)
+      return this.recipients.reduce(
+        (sum, recipient) => sum + Math.round((Number(recipient.amount) || 0) * 1e8),
+        0
+      ) / 1e8
     },
     canSlide () {
       if (this.sending || this.disableSending) return false

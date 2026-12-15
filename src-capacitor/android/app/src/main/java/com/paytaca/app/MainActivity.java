@@ -34,6 +34,8 @@ public class MainActivity extends BridgeActivity {
     registerPlugin(DeferredReferralPlugin.class);
     registerPlugin(OrderLiveActivityPlugin.class);
 
+    DeepLinkHelperPlugin.setFreshLaunch(savedInstanceState == null);
+
     // CapacitorV3 to V4 upgrade required to move this after registerPlugin()
     super.onCreate(savedInstanceState);
 

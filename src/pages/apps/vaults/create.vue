@@ -171,7 +171,8 @@
                       v-if="recipientCheck"
                       :class="recipientCheck.state === 'valid'
                         ? 'text-positive'
-                        : recipientCheck.state === 'checking' ? 'text-grey' : 'text-negative'"
+                        : recipientCheck.state === 'checking' || recipientCheck.state === 'unknown'
+                          ? 'text-grey' : 'text-negative'"
                     >
                       {{ recipientCheck.message }}
                     </div>
@@ -416,13 +417,13 @@ async function validateRecipient () {
           : t('RecipientMustBeP2pkh', {}, 'The recipient must be a Paytaca P2PKH address.'),
       }
       return false
-    } catch (err) {
+    } catch {
       if (String(values.recipient || '').trim() !== address) return false
       recipientCheck.value = {
-        state: 'invalid',
-        message: formatVaultError(err),
+        state: 'unknown',
+        message: t('RecipientCheckUnavailable', {}, 'Could not verify the recipient. The vault service will check it when you continue.'),
       }
-      return false
+      return true
     }
   })()
   recipientValidation = { address, promise }
@@ -504,8 +505,11 @@ async function saveVault () {
     const vault = await vaultRequest(wallet.value, 'post', '/vaults/', {
       data: review.value.data,
     })
+    if (vault?.address !== review.value.address) {
+      throw new Error(t('VaultAddressMismatch', {}, 'The vault service returned a different contract address. Please try again.'))
+    }
     reviewOpen.value = false
-    await router.replace({ name: 'app-vault', params: { address: vault.address } })
+    await router.replace({ name: 'app-vault', params: { address: review.value.address } })
   } catch (err) {
     error.value = formatVaultError(err)
   } finally {

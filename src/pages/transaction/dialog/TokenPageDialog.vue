@@ -161,6 +161,10 @@ export default {
 
       try {
         const category = asset.id.slice(3)
+        if (!/^[0-9a-f]{64}$/.test(category)) {
+          this.noExtension = true
+          return
+        }
         const response = await getBcmrBackend().get(`tokens/${category}/`, { timeout: 10000 })
         if (loadId !== this.loadId) return
 

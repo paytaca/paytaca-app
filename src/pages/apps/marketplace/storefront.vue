@@ -650,7 +650,7 @@ onActivated(() => {
 })
 function fetchStorefront() {
   fetchingStorefront.value = true
-  return backend.get(`connecta/storefronts/${props.storefrontId}/`)
+  return backend.get(`connecta/storefronts/${encodeURIComponent(props.storefrontId)}/`)
     .then(response => {
       const data = response?.data
       $store.commit('marketplace/cacheStorefront', data)
@@ -681,7 +681,7 @@ onDeactivated(() => clearInterval(livenessUpdateIntervalId.value))
 onUnmounted(() => clearInterval(livenessUpdateIntervalId.value))
 function updateLivenessStatus() {
   if (!props.storefrontId) return Promise.resolve()
-  return backend.get(`connecta/storefronts/${props.storefrontId}/shop_liveness/`)
+  return backend.get(`connecta/storefronts/${encodeURIComponent(props.storefrontId)}/shop_liveness/`)
     .then(response => {
       const data = response?.data
       storefrontLiveness.value = {

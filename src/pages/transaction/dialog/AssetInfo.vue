@@ -685,7 +685,7 @@ export default {
       }
     },
     async loadTokenPageAvailability (category) {
-      if (!category) return
+      if (!/^[0-9a-f]{64}$/.test(category || '')) return
       try {
         const { data } = await getBcmrBackend().get(`tokens/${category}/`, { timeout: 10000 })
         // Guard against stale responses if another asset was opened meanwhile
