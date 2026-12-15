@@ -3,24 +3,23 @@ import axios from 'axios'
 import { OracleData } from '@generalprotocols/price-oracle'
 import { binToHex, encodePrivateKeyWif, hexToBin, secp256k1 } from '@bitauth/libauth'
 import {
-  MECENAS_MINER_FEE,
+  TIME_DEPOSIT_MAX_DURATION_SECONDS,
+  TIME_DEPOSIT_MIN_DURATION_SECONDS,
   VAULT_ORACLE_PUBKEY,
   VAULT_TEMPLATES,
   addressToPkh,
   buildContractArgs,
   buildTemplateParams,
   describeVaultParams,
+  formatTimeFromNow,
   getLatestVaultTemplateVersion,
   getVaultTemplate,
   getVaultTemplateVersions,
   isVaultDepositClosed,
-  mecenasEligibleUtxos,
-  mecenasOutputs,
-  mecenasPledgeWaitBlocks,
-  mecenasUtxoMatures,
   pubkeyToPkh,
   pkhToAddress,
   shouldArchiveExpiredVault,
+  timeDepositRequiresConfirmation,
 } from '../src/wallet/vaults/templates.js'
 import {
   buildVaultContract,
@@ -29,8 +28,7 @@ import {
 } from '../src/wallet/vaults/contract.js'
 import { parseOracleResponse, priceTargetFromPercentIncrease } from '../src/wallet/vaults/oracle.js'
 import { resolveSignablePkhs, resolveWalletAddress } from '../src/wallet/vaults/transactions.js'
-import MecenasArtifact from 'src/cashscripts/vaults/Mecenas.json'
-import MecenasV2Artifact from 'src/cashscripts/vaults/MecenasV2.json'
+import TimeDepositArtifact from 'src/cashscripts/vaults/TimeDeposit.json'
 
 const OTHER_ADDRESS = 'bitcoincash:qqrswpc8qurswpc8qurswpc8qurswpc8qutdt3aw7w'
 const OWNER_PUBKEY = binToHex(secp256k1.derivePublicKeyCompressed(new Uint8Array(32).fill(1)))
@@ -43,18 +41,16 @@ const TRANSFER_PARAMS = {
   recipient: pubkeyToPkh(RECIPIENT_PUBKEY),
   timeout: 1780000000,
 }
+const TIME_DEPOSIT_PARAMS = {
+  owner_pk: OWNER_PUBKEY,
+  unlock_time: 1780000000,
+}
 const HODL_PARAMS = {
   owner_pk: OWNER_PUBKEY,
   oracle_pk: VAULT_ORACLE_PUBKEY,
   min_timestamp: 1780000000,
   price_target: 123456,
 }
-const MECENAS_PARAMS = {
-  recipient: pubkeyToPkh(RECIPIENT_PUBKEY),
-  funder: '44'.repeat(20),
-  pledge: 100000,
-}
-const MECENAS_V2_PARAMS = { ...MECENAS_PARAMS, period: 4320 }
 
 describe('vault contract version registry', () => {
   it('resolves the registered version and refuses an unknown one', () => {
@@ -65,11 +61,14 @@ describe('vault contract version registry', () => {
     assert.equal(getVaultTemplate('unknown-template', '1'), undefined)
   })
 
-  it('keeps older Mecenas instances on v1 while new ones use v2', () => {
-    assert.deepEqual(getVaultTemplateVersions('mecenas'), ['2', '1'])
-    assert.equal(getLatestVaultTemplateVersion('mecenas'), '2')
-    assert.equal(getVaultTemplate('mecenas', '1').descriptionKey, 'MecenasDescription')
-    assert.equal(getVaultTemplate('mecenas', '2').descriptionKey, 'MecenasV2Description')
+  it('registers the time lock vault template with a maturity field', () => {
+    assert.deepEqual(getVaultTemplateVersions('time-deposit'), ['1'])
+    assert.equal(getLatestVaultTemplateVersion('time-deposit'), '1')
+    assert.equal(getVaultTemplate('time-deposit', '1').nameFallback, 'Time lock vault')
+    assert.deepEqual(
+      getVaultTemplate('time-deposit', '1').fields.map((field) => field.key),
+      ['maturityAt']
+    )
   })
 
   it('builds constructor arguments only for a registered id and version', () => {
@@ -85,31 +84,10 @@ describe('vault contract version registry', () => {
       /Unsupported vault template: transfer-with-timeout@2/
     )
 
-    const mecenasArgs = buildContractArgs('mecenas', '2', MECENAS_V2_PARAMS)
+    const timeDepositArgs = buildContractArgs('time-deposit', '1', TIME_DEPOSIT_PARAMS)
     assert.deepEqual(
-      mecenasArgs.map((arg) => (typeof arg === 'bigint' ? arg : Buffer.from(arg).toString('hex'))),
-      [MECENAS_V2_PARAMS.recipient, MECENAS_V2_PARAMS.funder, 100000n, 4320n]
-    )
-  })
-
-  it('converts the pledge interval from days to blocks', () => {
-    const params = buildTemplateParams(
-      'mecenas',
-      '2',
-      { recipient: RECIPIENT_ADDRESS, pledgeBch: '0.001', periodDays: 30 },
-      { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
-    )
-    assert.equal(params.period, 4320)
-    assert.match(describeVaultParams({ template_id: 'mecenas', template_version: '2', params })[3].value, /4320 blocks/)
-    assert.throws(
-      () =>
-        buildTemplateParams(
-          'mecenas',
-          '2',
-          { recipient: RECIPIENT_ADDRESS, pledgeBch: '0.001', periodDays: 456 },
-          { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
-        ),
-      /between 1 and 455 days/
+      timeDepositArgs.map((arg) => (typeof arg === 'bigint' ? arg : Buffer.from(arg).toString('hex'))),
+      [OWNER_PUBKEY, 1780000000n]
     )
   })
 
@@ -164,6 +142,100 @@ describe('vault contract version registry', () => {
     assert.deepEqual(
       labels.map((item) => item.labelKey),
       ['Sender', 'Recipient', 'RecipientPublicKey', 'ReclaimAfter']
+    )
+  })
+
+  it('binds a time deposit to the owner key and a future maturity date', () => {
+    const params = buildTemplateParams(
+      'time-deposit',
+      '1',
+      { maturityAt: '2030-01-01T00:00:00Z' },
+      { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+    )
+    assert.equal(params.owner_pk, OWNER_PUBKEY)
+    assert.equal(params.unlock_time, Math.floor(new Date('2030-01-01T00:00:00Z').getTime() / 1000))
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'time-deposit',
+          '1',
+          { maturityAt: '2000-01-01T00:00:00Z' },
+          { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+        ),
+      /future/
+    )
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'time-deposit',
+          '1',
+          { maturityAt: '2030-01-01T00:00:00Z' },
+          { pubkey: FAKE_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+        ),
+      /not a valid curve point/
+    )
+  })
+
+  it('enforces time deposit duration bounds and long-lock confirmation', () => {
+    const maturityAt = (seconds) => new Date(Date.now() + seconds * 1000).toISOString()
+    const options = { pubkey: OWNER_PUBKEY, pkh: OWNER_PKH, isChipnet: false }
+    assert.equal(TIME_DEPOSIT_MIN_DURATION_SECONDS, 600)
+    assert.equal(TIME_DEPOSIT_MAX_DURATION_SECONDS, 7 * 365 * 24 * 60 * 60)
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'time-deposit',
+          '1',
+          { maturityAt: maturityAt(9 * 60) },
+          options
+        ),
+      /at least 10 minutes/
+    )
+    assert.ok(
+      buildTemplateParams(
+        'time-deposit',
+        '1',
+        { maturityAt: maturityAt(11 * 60) },
+        options
+      ).unlock_time > 0
+    )
+    assert.throws(
+      () =>
+        buildTemplateParams(
+          'time-deposit',
+          '1',
+          { maturityAt: maturityAt(TIME_DEPOSIT_MAX_DURATION_SECONDS + 3600) },
+          options
+        ),
+      /at most 7 years/
+    )
+
+    const now = 1_800_000_000_000
+    const nowSeconds = Math.floor(now / 1000)
+    assert.equal(timeDepositRequiresConfirmation(nowSeconds + 30 * 24 * 60 * 60, now), false)
+    assert.equal(timeDepositRequiresConfirmation(nowSeconds + 30 * 24 * 60 * 60 + 1, now), true)
+  })
+
+  it('describes the time deposit owner and maturity date', () => {
+    const now = (TIME_DEPOSIT_PARAMS.unlock_time - 2 * 24 * 60 * 60) * 1000
+    const labels = describeVaultParams(
+      {
+        template_id: 'time-deposit',
+        template_version: '1',
+        params: TIME_DEPOSIT_PARAMS,
+      },
+      false,
+      { now, locale: 'en-US' }
+    )
+    assert.deepEqual(
+      labels.map((item) => item.labelKey),
+      ['OwnerAddress', 'MaturityDate', 'TimeFromNow']
+    )
+    assert.equal(labels[0].value, pkhToAddress(OWNER_PKH, false))
+    assert.equal(labels[2].value, 'in 2 days')
+    assert.equal(
+      formatTimeFromNow(TIME_DEPOSIT_PARAMS.unlock_time, (TIME_DEPOSIT_PARAMS.unlock_time + 3 * 24 * 60 * 60) * 1000, 'en-US'),
+      '3 days ago'
     )
   })
 
@@ -226,16 +298,12 @@ describe('vault contract addresses', () => {
       'bchtest:p0wdwx920vauhgp6kg05547t997tvjqampg2xhnc068f6556sczu600v2463a'
     )
     assert.equal(
+      deriveVaultAddress('time-deposit', '1', TIME_DEPOSIT_PARAMS, true),
+      'bchtest:pvzshkzx6dshkcv90fpstsnvq75eha3crtuk2xpd849xstftd44dzhnhts9wr'
+    )
+    assert.equal(
       deriveVaultAddress('hodl-vault', '1', HODL_PARAMS, true),
       'bchtest:p0vj6vw4z5246nahx4eu3whmqse2gaj3fv44x9p5yxjqx95vnx2fg0dcllvtq'
-    )
-    assert.equal(
-      deriveVaultAddress('mecenas', '1', MECENAS_PARAMS, true),
-      'bchtest:pdjkr2ygrk9zz04f2gmc9r8vddvm6dl3xg5zqcjkjhetrpxvttvtzmfw2vj7c'
-    )
-    assert.equal(
-      deriveVaultAddress('mecenas', '2', MECENAS_V2_PARAMS, true),
-      'bchtest:p0df3ktwe6ws24ynw5dyfe5e63n6f70vv4muacz2sh7f930aqzjr784tjeff6'
     )
   })
 
@@ -254,14 +322,25 @@ describe('vault contract addresses', () => {
     )
   })
 
+  it('enforces the maturity check and owner signature in the time deposit artifact', () => {
+    assert.deepEqual(
+      TimeDepositArtifact.constructorInputs.map((input) => [input.name, input.type]),
+      [['ownerPk', 'pubkey'], ['unlockTime', 'int']]
+    )
+    assert.deepEqual(TimeDepositArtifact.abi, [
+      { name: 'withdraw', inputs: [{ name: 'ownerSig', type: 'sig' }] },
+    ])
+    assert.match(TimeDepositArtifact.bytecode, /OP_CHECKLOCKTIMEVERIFY/)
+    assert.match(TimeDepositArtifact.bytecode, /OP_CHECKSIG/)
+    assert.equal(TimeDepositArtifact.compiler.version, '0.13.3')
+    assert.equal(TimeDepositArtifact.compiler.options.enforceLocktimeGuard, true)
+  })
+
   it('hashes the artifact bytecode for display', () => {
     const hash = getVaultArtifactHash('transfer-with-timeout', '1')
     assert.match(hash, /^[0-9a-f]{64}$/)
-    assert.notEqual(hash, getVaultArtifactHash('mecenas', '1'))
-    assert.notEqual(
-      getVaultArtifactHash('mecenas', '1'),
-      getVaultArtifactHash('mecenas', '2')
-    )
+    assert.notEqual(hash, getVaultArtifactHash('time-deposit', '1'))
+    assert.notEqual(getVaultArtifactHash('time-deposit', '1'), getVaultArtifactHash('hodl-vault', '1'))
   })
 })
 
@@ -279,68 +358,6 @@ describe('vault address helpers', () => {
   it('normalizes case but rejects uncompressed public keys', () => {
     assert.equal(pubkeyToPkh(OWNER_PUBKEY.toUpperCase()), pubkeyToPkh(OWNER_PUBKEY))
     assert.throws(() => pubkeyToPkh('04' + '33'.repeat(64)), /Invalid public key/)
-  })
-})
-
-describe('mecenas payout math', () => {
-  it('keeps the JS miner fee in sync with the contract sources', () => {
-    for (const artifact of [MecenasArtifact, MecenasV2Artifact]) {
-      assert.match(
-        artifact.source,
-        /int minerFee = 1000;/,
-        `${artifact.contractName} must declare minerFee = 1000 to match MECENAS_MINER_FEE`
-      )
-    }
-  })
-
-  it('splits the pledge and change while leaving the miner fee', () => {
-    const outputs = mecenasOutputs(1000000n, 100000n)
-    assert.equal(outputs.recipient, 100000n)
-    assert.equal(outputs.vault, 899000n)
-    assert.equal(
-      outputs.recipient + outputs.vault + MECENAS_MINER_FEE,
-      1000000n
-    )
-  })
-
-  it('pays the remaining balance when the change is below the pledge', () => {
-    const outputs = mecenasOutputs(201000n, 100000n)
-    assert.equal(outputs.recipient, 200000n)
-    assert.equal(outputs.vault, 0n)
-  })
-
-  it('refuses a balance that only covers the fee', () => {
-    assert.throws(() => mecenasOutputs(100000n, 100000n), /does not cover/)
-  })
-})
-
-describe('mecenas v2 pledge maturity', () => {
-  const utxo = { value: '1000000', block: 100 }
-
-  it('matures only after the configured number of blocks', () => {
-    assert.equal(mecenasUtxoMatures(utxo, 4418, 4320), false)
-    assert.equal(mecenasUtxoMatures(utxo, 4419, 4320), true)
-    assert.equal(mecenasUtxoMatures(utxo, 4419, 0), true)
-    assert.equal(mecenasUtxoMatures({ ...utxo, block: null }, 5000, 4320), false)
-  })
-
-  it('reports the wait for the next pledge and ignores underfunded UTXOs', () => {
-    assert.equal(mecenasPledgeWaitBlocks([utxo], 4100, 4320, 100000), 319)
-    assert.equal(mecenasPledgeWaitBlocks([utxo], 4419, 4320, 100000), 0)
-    assert.equal(
-      mecenasPledgeWaitBlocks([{ value: '100000', block: 100 }], 4419, 4320, 100000),
-      4320
-    )
-    assert.equal(mecenasPledgeWaitBlocks([utxo], null, 4320, 100000), 4320)
-  })
-
-  it('counts only UTXOs that can fund a pledge as deposits', () => {
-    const deposits = [
-      { value: '1000000', block: 100 },
-      { value: '100000', block: 100 },
-      { value: '102001', block: 100 },
-    ]
-    assert.deepEqual(mecenasEligibleUtxos(deposits, 100000), [deposits[0], deposits[2]])
   })
 })
 
@@ -363,17 +380,15 @@ describe('vault deposit lifecycle', () => {
     assert.equal(isVaultDepositClosed(vault, 999, 999000), false)
   })
 
-  it('does not close templates without a timeout', () => {
-    assert.equal(isVaultDepositClosed({ template_id: 'mecenas', params: {} }, 9999, 9999), false)
+  it('closes time deposit deposits once maturity is reached', () => {
+    const timeDeposit = { template_id: 'time-deposit', params: { unlock_time: 1000 } }
+    assert.equal(isVaultDepositClosed(timeDeposit, 999, 999000), false)
+    assert.equal(isVaultDepositClosed(timeDeposit, 1001, 999000), true)
+    assert.equal(isVaultDepositClosed(timeDeposit, null, 1000000), true)
   })
 
-  it('closes the only Mecenas deposit once it is recorded or indexed', () => {
-    const mecenas = { template_id: 'mecenas', params: {} }
-    assert.equal(isVaultDepositClosed({ ...mecenas, has_deposit: true }, null, 0), true)
-    assert.equal(
-      isVaultDepositClosed({ ...mecenas, deposit_txid: 'ab'.repeat(32) }, null, 0),
-      true
-    )
+  it('does not close templates without a timeout', () => {
+    assert.equal(isVaultDepositClosed({ template_id: 'hodl-vault', params: {} }, 9999, 9999), false)
   })
 })
 
@@ -419,7 +434,7 @@ describe('vault retirement', () => {
     )
     assert.equal(
       shouldArchiveExpiredVault(
-        { template_id: 'mecenas', params: {} },
+        { template_id: 'hodl-vault', params: {} },
         { deadlinePassed: true, balance: 0n }
       ),
       false

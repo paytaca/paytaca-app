@@ -2,9 +2,8 @@ import { Contract, ElectrumNetworkProvider } from 'cashscript'
 import { binToHex, hexToBin } from '@bitauth/libauth'
 import { sha256 } from '@bitauth/libauth'
 import TransferWithTimeoutArtifact from 'src/cashscripts/vaults/TransferWithTimeout.json'
+import TimeDepositArtifact from 'src/cashscripts/vaults/TimeDeposit.json'
 import HodlVaultArtifact from 'src/cashscripts/vaults/HodlVault.json'
-import MecenasArtifact from 'src/cashscripts/vaults/Mecenas.json'
-import MecenasV2Artifact from 'src/cashscripts/vaults/MecenasV2.json'
 import {
   VAULT_CONTRACT_TYPE,
   buildContractArgs,
@@ -13,9 +12,8 @@ import {
 
 const ARTIFACTS = {
   'transfer-with-timeout@1': TransferWithTimeoutArtifact,
+  'time-deposit@1': TimeDepositArtifact,
   'hodl-vault@1': HodlVaultArtifact,
-  'mecenas@1': MecenasArtifact,
-  'mecenas@2': MecenasV2Artifact,
 }
 
 const providers = {}

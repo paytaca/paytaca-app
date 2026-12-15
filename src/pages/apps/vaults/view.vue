@@ -111,6 +111,16 @@
                 <q-tooltip v-if="!reclaimDeadlinePassed || reclaimNetworkPending">{{ reclaimWaitLabel }}</q-tooltip>
               </q-btn>
               <q-btn
+                v-if="canWithdrawTimeDeposit"
+                color="green-8"
+                icon="lock_open"
+                :label="$t('Withdraw', {}, 'Withdraw')"
+                :disable="busy || !maturityDeadlinePassed"
+                @click="run('withdraw', withdrawTimeDeposit)"
+              >
+                <q-tooltip v-if="!maturityDeadlinePassed">{{ maturityWaitLabel }}</q-tooltip>
+              </q-btn>
+              <q-btn
                 v-if="canClaim"
                 color="green-8"
                 icon="call_received"
@@ -125,28 +135,6 @@
                 :label="$t('SpendWhenTargetReached', {}, 'Spend')"
                 :disable="busy"
                 @click="run('spend', spendHodl)"
-              />
-              <q-btn
-                v-if="vault.template_id === 'mecenas'"
-                color="green-8"
-                icon="payments"
-                :label="$t('PledgeToRecipient', {}, 'Pledge')"
-                :disable="busy || !vault.is_subscribed || !mecenasPledgeReady"
-                @click="run('pledge', pledgeMecenas)"
-              >
-                <q-tooltip v-if="!mecenasPledgeReady">
-                  {{ mecenasMultipleDeposits
-                    ? $t('MecenasMultipleDeposits', {}, 'This vault has multiple deposits. Pledges are paused until the extra deposits are reclaimed; only one deposit keeps a single schedule.')
-                    : $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
-                </q-tooltip>
-              </q-btn>
-              <q-btn
-                v-if="canReclaimMecenas"
-                color="orange-8"
-                icon="undo"
-                :label="$t('Reclaim', {}, 'Reclaim')"
-                :disable="busy"
-                @click="run('mecenas-reclaim', reclaimMecenas)"
               />
             </div>
             <div class="vault-subtext text-grey q-mt-md">{{ actionHint }}</div>
@@ -198,14 +186,11 @@ import { useStore } from 'vuex'
 import HeaderNav from 'src/components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { formatVaultError, vaultRequest, getActiveWallet, recordVaultDeposit } from 'src/wallet/vaults/api'
+import { formatVaultError, vaultRequest, getActiveWallet } from 'src/wallet/vaults/api'
 import {
-  MECENAS_BLOCKS_PER_DAY,
   describeVaultParams,
   getTemplateDisplay,
   isVaultDepositClosed,
-  mecenasEligibleUtxos,
-  mecenasPledgeWaitBlocks,
   pubkeyToPkh,
   shouldArchiveExpiredVault,
 } from 'src/wallet/vaults/templates'
@@ -213,23 +198,21 @@ import { buildVaultContract } from 'src/wallet/vaults/contract'
 import {
   depositToVault,
   fetchVaultMedianTime,
-  fetchVaultTipHeight,
   fetchVaultUtxos,
   formatSats,
-  pledgeMecenasVault,
-  reclaimMecenasVault,
   reclaimTransferVault,
   releaseTransferVault,
   resolveSignablePkhs,
   spendHodlVault,
   sumUtxos,
+  withdrawTimeDeposit,
 } from 'src/wallet/vaults/transactions'
 
 const $q = useQuasar()
 const store = useStore()
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const vault = ref(null)
 const utxos = ref([])
@@ -241,16 +224,15 @@ const depositOpen = ref(false)
 const depositAmount = ref('')
 const signablePkhs = ref(new Set())
 const networkMedianTime = ref(null)
-const networkHeight = ref(null)
 const now = ref(Date.now())
 
 let balancePoll = null
 let networkTimePoll = null
+let clockPoll = null
 let previousBalance = null
 let checkingBalance = false
 let checkingNetworkTime = false
 const archiving = ref(false)
-const pendingDepositRecords = new Set()
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => Boolean(store.getters['global/isChipnet']))
@@ -265,7 +247,9 @@ const templateDisplay = computed(() =>
 const templateName = computed(() => templateDisplay.value?.name || '')
 const title = computed(() => vault.value?.name || templateName.value || t('Vaults', {}, 'Vaults'))
 const describedParams = computed(() =>
-  vault.value ? describeVaultParams(vault.value, isChipnet.value) : []
+  vault.value
+    ? describeVaultParams(vault.value, isChipnet.value, { now: now.value, locale: locale.value })
+    : []
 )
 const balanceText = computed(() => `${formatSats(sumUtxos(utxos.value))} BCH`)
 const selectedCurrency = computed(() => store.getters['market/selectedCurrency']?.symbol || 'USD')
@@ -310,24 +294,22 @@ const actionHint = computed(() => {
       ? t('TransferVaultReady', {}, 'The network has reached the reclaim deadline.')
       : t('TransferVaultWaiting', {}, 'The sender can reclaim after the deadline; the recipient can claim at any time.')
   }
+  if (vault.value.template_id === 'time-deposit') {
+    if (maturityNetworkPending.value) {
+      return t(
+        'TimeDepositWaitingNetwork',
+        {},
+        'The maturity date has passed locally, but the network confirms timestamps from block times. Waiting for the network to reach it.'
+      )
+    }
+    return maturityDeadlinePassed.value
+      ? t('TimeDepositReady', {}, 'The network has reached the maturity date. You can withdraw the funds to your wallet.')
+      : t('TimeDepositWaiting', {}, 'The funds stay locked until the maturity date. Only this wallet can withdraw them after that.')
+  }
   if (vault.value.template_id === 'hodl-vault') {
     return t('HodlVaultHint', {}, 'Spending requires an oracle price at or above the target.')
   }
-  if (isMecenas.value && mecenasMultipleDeposits.value) {
-    return t(
-      'MecenasMultipleDeposits',
-      {},
-      'This vault has multiple deposits. Pledges are paused until the extra deposits are reclaimed; only one deposit keeps a single schedule.'
-    )
-  }
-  if (isMecenasV2.value) {
-    return t(
-      'MecenasV2VaultHint',
-      { blocks: mecenasPeriod.value, days: mecenasPeriodDays.value },
-      'This vault accepts a single deposit. It can be pledged once every {blocks} blocks (about {days} days) by either you or the recipient. Reclaim returns the remaining balance to the funder.'
-    )
-  }
-  return t('MecenasVaultHint', {}, 'Pledge pays the recipient from the single vault deposit; reclaim returns the balance to the funder.')
+  return ''
 })
 
 function pkhOfPublicKey(publicKey) {
@@ -339,36 +321,25 @@ function pkhOfPublicKey(publicKey) {
 }
 
 const isTransfer = computed(() => vault.value?.template_id === 'transfer-with-timeout')
-const isMecenas = computed(() => vault.value?.template_id === 'mecenas')
-const isMecenasV2 = computed(
-  () => isMecenas.value && vault.value?.template_version === '2'
-)
-const mecenasPeriod = computed(() => Number(vault.value?.params?.period || 0))
-const mecenasPeriodDays = computed(() =>
-  Math.round((mecenasPeriod.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
-)
-const mecenasEligible = computed(() =>
-  isMecenas.value
-    ? mecenasEligibleUtxos(utxos.value, vault.value?.params?.pledge || 0)
-    : []
-)
-const mecenasMultipleDeposits = computed(() => mecenasEligible.value.length > 1)
-const mecenasWaitBlocks = computed(() =>
-  isMecenasV2.value
-    ? mecenasPledgeWaitBlocks(
-      utxos.value,
-      networkHeight.value,
-      mecenasPeriod.value,
-      vault.value?.params?.pledge || 0
-    )
-    : 0
-)
-const mecenasWaitDays = computed(() =>
-  Math.round((mecenasWaitBlocks.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
-)
-const mecenasPledgeReady = computed(() =>
-  !isMecenas.value ||
-  (!mecenasMultipleDeposits.value && (!isMecenasV2.value || mecenasWaitBlocks.value === 0))
+const isTimeDeposit = computed(() => vault.value?.template_id === 'time-deposit')
+const maturityTime = computed(() => Number(vault.value?.params?.unlock_time || 0))
+const localMaturityPassed = computed(() => {
+  const time = maturityTime.value
+  return Boolean(time) && time * 1000 < now.value
+})
+const maturityDeadlinePassed = computed(() => {
+  const time = maturityTime.value
+  if (!time || !networkTimeKnown.value) return false
+  return networkMedianTime.value > time
+})
+const maturityNetworkPending = computed(() => {
+  if (!localMaturityPassed.value) return false
+  return !networkTimeKnown.value || networkMedianTime.value <= maturityTime.value
+})
+const maturityWaitLabel = computed(() =>
+  maturityNetworkPending.value
+    ? t('MaturityWaitingNetwork', {}, 'Waiting for the network to reach the maturity date')
+    : t('MaturityAfterDate', {}, 'Available after the maturity date')
 )
 function canWalletSign (pkh) {
   return Boolean(pkh) && signablePkhs.value.has(String(pkh).trim().toLowerCase())
@@ -385,25 +356,20 @@ const canSpendHodl = computed(
     vault.value?.template_id === 'hodl-vault' &&
     canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
 )
-const canReclaimMecenas = computed(
+const canWithdrawTimeDeposit = computed(
   () =>
-    vault.value?.template_id === 'mecenas' &&
-    canWalletSign(vault.value?.params?.funder)
+    isTimeDeposit.value &&
+    canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
 )
 const isVaultOwner = computed(
-  () => isTransferSender.value || canReclaimMecenas.value || canSpendHodl.value
+  () =>
+    isTransferSender.value ||
+    canWithdrawTimeDeposit.value ||
+    canSpendHodl.value
 )
 const vaultExpired = computed(() => isTransfer.value && reclaimDeadlinePassed.value)
 const depositsClosed = computed(() => {
   if (!vault.value) return true
-  if (isMecenas.value) {
-    return (
-      Boolean(vault.value.is_archived) ||
-      !balanceKnown.value ||
-      Boolean(vault.value.has_deposit || vault.value.deposit_txid) ||
-      sumUtxos(utxos.value) > 0n
-    )
-  }
   return isVaultDepositClosed(vault.value, networkMedianTime.value, now.value)
 })
 const depositClosedMessage = computed(() => {
@@ -412,15 +378,18 @@ const depositClosedMessage = computed(() => {
     return t('VaultArchivedDepositsClosed', {}, 'This vault is archived. Deposits are disabled.')
   }
   if (depositsClosed.value) {
-    if (isMecenas.value) {
-      if (!balanceKnown.value) {
-        return t('VaultBalanceChecking', {}, 'The vault balance is still being checked.')
-      }
-      return t(
-        'MecenasSingleDepositClosed',
-        {},
-        'This Mecenas vault accepts one deposit. Create a new vault to start another pledge schedule.'
-      )
+    if (isTimeDeposit.value) {
+      return maturityDeadlinePassed.value
+        ? t(
+          'VaultMaturedDepositsClosed',
+          {},
+          'The maturity date has passed. Deposits are disabled; withdraw any remaining balance.'
+        )
+        : t(
+          'VaultMaturityDepositPending',
+          {},
+          'The maturity date has been reached locally. Deposits are disabled while the network catches up.'
+        )
     }
     if (reclaimDeadlinePassed.value) {
       return t(
@@ -534,9 +503,10 @@ async function loadWalletSigningPkhs () {
   const pkhs = []
   if (isTransfer.value) {
     pkhs.push(vault.value?.params?.sender, vault.value?.params?.recipient)
-  } else if (isMecenas.value) {
-    pkhs.push(vault.value?.params?.funder)
-  } else if (vault.value?.template_id === 'hodl-vault') {
+  } else if (
+    vault.value?.template_id === 'hodl-vault' ||
+    vault.value?.template_id === 'time-deposit'
+  ) {
     pkhs.push(pkhOfPublicKey(vault.value?.params?.owner_pk))
   }
   signablePkhs.value = await resolveSignablePkhs(
@@ -548,15 +518,10 @@ async function loadWalletSigningPkhs () {
 }
 
 async function refreshNetworkTime () {
-  if ((!isTransfer.value && !isMecenasV2.value) || checkingNetworkTime) return
+  if ((!isTransfer.value && !isTimeDeposit.value) || checkingNetworkTime) return
   checkingNetworkTime = true
   try {
-    if (isTransfer.value) {
-      networkMedianTime.value = await fetchVaultMedianTime(isChipnet.value)
-    }
-    if (isMecenasV2.value) {
-      networkHeight.value = await fetchVaultTipHeight(isChipnet.value)
-    }
+    networkMedianTime.value = await fetchVaultMedianTime(isChipnet.value)
   } catch {
   } finally {
     checkingNetworkTime = false
@@ -572,8 +537,9 @@ function stopNetworkTimePoll () {
 
 function startNetworkTimePoll () {
   stopNetworkTimePoll()
-  if (!isTransfer.value && !isMecenasV2.value) return
+  if (!isTransfer.value && !isTimeDeposit.value) return
   if (isTransfer.value && reclaimDeadlinePassed.value && !reclaimNetworkPending.value) return
+  if (isTimeDeposit.value && maturityDeadlinePassed.value && !maturityNetworkPending.value) return
   networkTimePoll = setInterval(() => {
     now.value = Date.now()
     if (isTransfer.value && reclaimDeadlinePassed.value && !reclaimNetworkPending.value) {
@@ -581,34 +547,12 @@ function startNetworkTimePoll () {
       if (!vault.value?.is_archived) startBalancePoll()
       return
     }
+    if (isTimeDeposit.value && maturityDeadlinePassed.value && !maturityNetworkPending.value) {
+      stopNetworkTimePoll()
+      return
+    }
     refreshNetworkTime()
   }, 60000)
-}
-
-function recordDepositWithRetry (address, txid) {
-  const key = `${address}:${txid}`
-  pendingDepositRecords.add(key)
-  recordVaultDeposit(wallet.value, address, txid)
-    .then(() => pendingDepositRecords.delete(key))
-    .catch(() => {
-      $q.notify({
-        type: 'warning',
-        message: t(
-          'VaultDepositRecordFailed',
-          {},
-          'The deposit was sent but could not be recorded with the watchtower. It may not appear in the vault list until it syncs.'
-        ),
-        timeout: 5000,
-      })
-    })
-}
-
-function retryPendingDepositRecords () {
-  if (!pendingDepositRecords.size || !wallet.value) return
-  for (const key of [...pendingDepositRecords]) {
-    const [address, txid] = key.split(':')
-    recordDepositWithRetry(address, txid)
-  }
 }
 
 async function refreshVaultBalance () {
@@ -616,7 +560,6 @@ async function refreshVaultBalance () {
   checkingBalance = true
   balanceKnown.value = false
   try {
-    retryPendingDepositRecords()
     const next = await fetchVaultUtxos(vault.value.address, isChipnet.value)
     const current = sumUtxos(next)
     utxos.value = next
@@ -685,21 +628,20 @@ function actionParams () {
 
 function vaultErrorMessage (err) {
   const message = formatVaultError(err)
-  if (/multiple deposits/i.test(message)) {
-    return t(
-      'MecenasMultipleDepositsRecipient',
-      {},
-      'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.'
-    )
-  }
-  if (/next pledge is not available/i.test(message)) {
-    return t(
-      'MecenasPledgeNotReady',
-      {},
-      'The next pledge is not available yet. Wait for the vault to reach the required age.'
-    )
-  }
   if (/not yet final|nLockTime not satisfied|bad-txns-nonfinal/i.test(message)) {
+    if (isTimeDeposit.value) {
+      return maturityDeadlinePassed.value
+        ? t(
+          'VaultMaturityUnconfirmed',
+          {},
+          'The network has reached the maturity date but has not accepted the transaction yet. Try again later.'
+        )
+        : t(
+          'VaultMaturityPending',
+          {},
+          'The network has not reached the maturity date yet. Try again later.'
+        )
+    }
     return networkTimeKnown.value && reclaimDeadlinePassed.value
       ? t(
         'VaultTimeLockUnconfirmed',
@@ -754,14 +696,6 @@ function claimTransferVault (params) {
   return releaseTransferVault(params)
 }
 
-function reclaimMecenas (params) {
-  return reclaimMecenasVault(params)
-}
-
-function pledgeMecenas (params) {
-  return pledgeMecenasVault({ vault: params.vault, isChipnet: params.isChipnet })
-}
-
 function spendHodl (params) {
   return spendHodlVault(params)
 }
@@ -791,9 +725,6 @@ async function deposit () {
       ...actionParams(),
       sats: Math.round(amount * 1e8),
     })
-    if (isMecenas.value && tx?.txid) {
-      recordDepositWithRetry(vault.value.address, tx.txid)
-    }
     depositOpen.value = false
     $q.notify({
       type: 'positive',
@@ -850,6 +781,9 @@ async function copyAddress () {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange)
+  clockPoll = setInterval(() => {
+    now.value = Date.now()
+  }, 60000)
   try {
     wallet.value = await getActiveWallet()
   } catch (err) {
@@ -870,6 +804,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stopBalancePoll()
   stopNetworkTimePoll()
+  if (clockPoll) clearInterval(clockPoll)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>

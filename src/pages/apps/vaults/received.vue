@@ -63,35 +63,6 @@
                     <q-btn flat round icon="refresh" :loading="loading" @click="load" />
                   </div>
                 </template>
-                <template v-else-if="isMecenas">
-                  <div class="vault-subtext text-grey q-mt-xs">{{ mecenasRecipientHint }}</div>
-                  <div v-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
-                    {{ $t('VaultArchivedRecipientHint', {}, 'These funds are no longer available.') }}
-                  </div>
-                  <div v-else-if="balance <= 0n" class="vault-subtext text-grey q-mt-xs">
-                    {{ $t('VaultNoBalanceRecipientHint', {}, 'There is no balance available right now. It may already have been claimed.') }}
-                  </div>
-                  <template v-else-if="isMecenasV2">
-                    <div class="vault-actions q-mt-md">
-                      <q-btn
-                        color="green-8"
-                        rounded
-                        icon="payments"
-                        :label="$t('PledgeToRecipient', {}, 'Pledge')"
-                        :loading="busy"
-                        :disable="busy || !canPledgeMecenas"
-                        @click="pledge"
-                      />
-                      <q-btn flat round icon="refresh" :loading="loading" @click="load" />
-                    </div>
-                    <div v-if="mecenasWaitBlocks > 0 && !mecenasMultipleDeposits" class="vault-subtext text-grey q-mt-xs">
-                      {{ $t('MecenasPledgeWait', { blocks: mecenasWaitBlocks, days: mecenasWaitDays }, 'Next pledge available in {blocks} blocks (~{days} days)') }}
-                    </div>
-                    <div v-if="mecenasMultipleDeposits" class="vault-subtext text-negative q-mt-xs">
-                      {{ $t('MecenasMultipleDepositsRecipient', {}, 'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.') }}
-                    </div>
-                  </template>
-                </template>
                 <div v-else-if="vault.is_archived" class="vault-subtext text-grey q-mt-xs">
                   {{ $t('VaultArchivedRecipientHint', {}, 'These funds are no longer available.') }}
                 </div>
@@ -121,12 +92,10 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { formatVaultError, getActiveWallet, vaultRequest } from 'src/wallet/vaults/api'
 import { buildVaultContract } from 'src/wallet/vaults/contract'
-import { MECENAS_BLOCKS_PER_DAY, mecenasEligibleUtxos, mecenasPledgeWaitBlocks, pubkeyToPkh } from 'src/wallet/vaults/templates'
+import { pubkeyToPkh } from 'src/wallet/vaults/templates'
 import {
-  fetchVaultTipHeight,
   fetchVaultUtxos,
   formatSats,
-  pledgeMecenasVault,
   releaseTransferVault,
   resolveSignablePkhs,
   sumUtxos,
@@ -145,7 +114,6 @@ const utxos = ref([])
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-const networkHeight = ref(null)
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => Boolean(store.getters['global/isChipnet']))
@@ -161,59 +129,8 @@ const fiatBalanceText = computed(() => {
   return parseFiatCurrency((Number(balance.value) / 1e8) * price, selectedCurrency.value)
 })
 const isTransfer = computed(() => vault.value?.template_id === 'transfer-with-timeout')
-const isMecenas = computed(() => vault.value?.template_id === 'mecenas')
-const isMecenasV2 = computed(() => isMecenas.value && vault.value?.template_version === '2')
-const mecenasPeriod = computed(() => Number(vault.value?.params?.period || 0))
-const mecenasPeriodDays = computed(() =>
-  Math.round((mecenasPeriod.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
-)
-const mecenasEligible = computed(() =>
-  isMecenas.value
-    ? mecenasEligibleUtxos(utxos.value, vault.value?.params?.pledge || 0)
-    : []
-)
-const mecenasMultipleDeposits = computed(() => mecenasEligible.value.length > 1)
-const mecenasWaitBlocks = computed(() =>
-  isMecenasV2.value
-    ? mecenasPledgeWaitBlocks(
-      utxos.value,
-      networkHeight.value,
-      mecenasPeriod.value,
-      vault.value?.params?.pledge || 0
-    )
-    : 0
-)
-const mecenasWaitDays = computed(() =>
-  Math.round((mecenasWaitBlocks.value / MECENAS_BLOCKS_PER_DAY) * 10) / 10
-)
-const canPledgeMecenas = computed(
-  () =>
-    isMecenasV2.value &&
-    !vault.value?.is_archived &&
-    balance.value > 0n &&
-    !mecenasMultipleDeposits.value &&
-    mecenasWaitBlocks.value === 0
-)
-const mecenasRecipientHint = computed(() => {
-  if (!isMecenas.value) return ''
-  if (isMecenasV2.value) {
-    return t(
-      'MecenasV2RecipientHint',
-      { blocks: mecenasPeriod.value, days: mecenasPeriodDays.value },
-      'This vault accepts a single deposit. It can be pledged once every {blocks} blocks (about {days} days). Either you or the sender can trigger it; no signature is needed.'
-    )
-  }
-  return t(
-    'MecenasV1RecipientHint',
-    {},
-    'This vault accepts a single deposit. The sender triggers pledges on this older contract version; it has no recipient-triggered pledge and no minimum interval between pledges.'
-  )
-})
 const recipientDescription = computed(() => {
   if (!vault.value) return ''
-  if (isMecenas.value) {
-    return t('ReceivedMecenasFundsDescription', {}, 'These BCH are being sent to you in pledges.')
-  }
   return t('ReceivedFundsDescription', {}, 'These BCH were sent to you.')
 })
 function canWalletSign (pkh) {
@@ -237,15 +154,16 @@ const canClaim = computed(
 )
 const isLocalOwner = computed(() => {
   if (isTransfer.value) return canWalletSign(vault.value?.params?.sender)
-  if (isMecenas.value) return canWalletSign(vault.value?.params?.funder)
-  if (vault.value?.template_id === 'hodl-vault') {
+  if (
+    vault.value?.template_id === 'hodl-vault' ||
+    vault.value?.template_id === 'time-deposit'
+  ) {
     return canWalletSign(pkhOfPublicKey(vault.value?.params?.owner_pk))
   }
   return false
 })
 const claimSectionTitle = computed(() => {
   if (canClaim.value) return t('ClaimVaultFunds', {}, 'Claim funds')
-  if (isMecenasV2.value) return t('PledgeToRecipient', {}, 'Pledge')
   return t('VaultStatus', {}, 'Status')
 })
 const reclaimDateText = computed(() => {
@@ -253,18 +171,6 @@ const reclaimDateText = computed(() => {
   if (!timeout) return ''
   return new Date(timeout * 1000).toLocaleString(undefined, { timeZoneName: 'short' })
 })
-
-function vaultErrorMessage (err) {
-  const message = formatVaultError(err)
-  if (/multiple deposits/i.test(message)) {
-    return t(
-      'MecenasMultipleDepositsRecipient',
-      {},
-      'This vault has multiple deposits. Pledges are paused; ask the sender to reclaim the extra deposits.'
-    )
-  }
-  return message
-}
 
 async function refreshUntilClaimSettled () {
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -294,9 +200,10 @@ async function load () {
     const pkhs = []
     if (isTransfer.value) {
       pkhs.push(vault.value?.params?.sender, vault.value?.params?.recipient)
-    } else if (isMecenas.value) {
-      pkhs.push(vault.value?.params?.funder)
-    } else if (vault.value?.template_id === 'hodl-vault') {
+    } else if (
+      vault.value?.template_id === 'hodl-vault' ||
+      vault.value?.template_id === 'time-deposit'
+    ) {
       pkhs.push(pkhOfPublicKey(vault.value?.params?.owner_pk))
     }
     signablePkhs.value = await resolveSignablePkhs(
@@ -311,13 +218,6 @@ async function load () {
     }
     buildVaultContract(vault.value, isChipnet.value)
     utxos.value = await fetchVaultUtxos(vault.value.address, isChipnet.value)
-    if (isMecenasV2.value) {
-      try {
-        networkHeight.value = await fetchVaultTipHeight(isChipnet.value)
-      } catch {
-        networkHeight.value = null
-      }
-    }
   } catch (err) {
     error.value = formatVaultError(err)
   } finally {
@@ -357,47 +257,6 @@ async function claim () {
     await refreshUntilClaimSettled()
   } catch (err) {
     $q.notify({ type: 'error', message: formatVaultError(err), timeout: 5000 })
-  } finally {
-    busy.value = false
-  }
-}
-
-async function refreshUntilPledgeSettled () {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 2500))
-    await load()
-  }
-}
-
-async function pledge () {
-  if (!vault.value || !canPledgeMecenas.value) return
-
-  const accepted = await new Promise((resolve) => {
-    $q.dialog({
-      title: t('Confirm', {}, 'Confirm'),
-      message: t('MecenasPledgeConfirm', {}, 'Send the next pledge from this vault to your wallet?'),
-      cancel: true,
-      persistent: true,
-    })
-      .onOk(() => resolve(true))
-      .onCancel(() => resolve(false))
-  })
-  if (!accepted) return
-
-  busy.value = true
-  try {
-    const tx = await pledgeMecenasVault({
-      vault: vault.value,
-      isChipnet: isChipnet.value,
-    })
-    $q.notify({
-      type: 'positive',
-      message: `${t('TransactionBroadcast', {}, 'Transaction broadcast')}: ${tx?.txid || ''}`,
-      timeout: 5000,
-    })
-    await refreshUntilPledgeSettled()
-  } catch (err) {
-    $q.notify({ type: 'error', message: vaultErrorMessage(err), timeout: 5000 })
   } finally {
     busy.value = false
   }

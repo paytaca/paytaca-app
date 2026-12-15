@@ -21,6 +21,9 @@ export const VAULT_ORACLES = Object.freeze([
 ])
 export const VAULT_ORACLE = VAULT_ORACLES[0]
 export const VAULT_ORACLE_PUBKEY = VAULT_ORACLE.publicKey
+export const TIME_DEPOSIT_MIN_DURATION_SECONDS = 10 * 60
+export const TIME_DEPOSIT_MAX_DURATION_SECONDS = 7 * 365 * 24 * 60 * 60
+export const TIME_DEPOSIT_CONFIRMATION_DURATION_SECONDS = 30 * 24 * 60 * 60
 
 export const VAULT_TEMPLATES = [
   {
@@ -39,6 +42,19 @@ export const VAULT_TEMPLATES = [
     ],
   },
   {
+    id: 'time-deposit',
+    version: '1',
+    nameKey: 'TimeDeposit',
+    descriptionKey: 'TimeDepositDescription',
+    nameFallback: 'Time lock vault',
+    descriptionFallback: 'You lock BCH in a contract under your wallet\'s control. It can only be withdrawn after the maturity date you choose.',
+    icon: 'mdi-calendar-lock',
+    color: 'indigo',
+    fields: [
+      { key: 'maturityAt', kind: 'datetime-local', required: true, labelKey: 'MaturityDate' },
+    ],
+  },
+  {
     id: 'hodl-vault',
     version: '1',
     nameKey: 'HodlVault',
@@ -50,37 +66,6 @@ export const VAULT_TEMPLATES = [
     oracle: VAULT_ORACLE,
     fields: [
       { key: 'priceUsd', kind: 'fiat', required: true, labelKey: 'PriceTargetUSD' },
-    ],
-  },
-  {
-    id: 'mecenas',
-    version: '1',
-    nameKey: 'Mecenas',
-    descriptionKey: 'MecenasDescription',
-    nameFallback: 'Mecenas',
-    descriptionFallback: 'You promise recurring BCH support to a recipient. Each payout sends one pledge from the contract; you can reclaim the remaining balance at any time.',
-    icon: 'mdi-hand-heart',
-    color: 'teal',
-    selectable: false,
-    fields: [
-      { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
-      { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
-    ],
-  },
-  {
-    id: 'mecenas',
-    version: '2',
-    nameKey: 'Mecenas',
-    descriptionKey: 'MecenasV2Description',
-    nameFallback: 'Mecenas',
-    descriptionFallback: 'You promise recurring BCH support to a recipient. Each vault deposit can be pledged once per interval, by either you or the recipient. The rest stays in the vault, and you can reclaim it at any time.',
-    icon: 'mdi-hand-heart',
-    color: 'teal',
-    selectable: false,
-    fields: [
-      { key: 'recipient', kind: 'address', required: true, labelKey: 'RecipientAddress' },
-      { key: 'pledgeBch', kind: 'bch', required: true, labelKey: 'PledgePerSpend' },
-      { key: 'periodDays', kind: 'number', required: true, labelKey: 'PledgeIntervalDays', default: 30 },
     ],
   },
 ]
@@ -142,6 +127,8 @@ export function buildContractArgs(templateId, templateVersion, params) {
   switch (key) {
     case 'transfer-with-timeout@1':
       return [hexToBin(params.sender), hexToBin(params.recipient), BigInt(params.timeout)]
+    case 'time-deposit@1':
+      return [hexToBin(params.owner_pk), BigInt(params.unlock_time)]
     case 'hodl-vault@1':
       return [
         hexToBin(params.owner_pk),
@@ -149,73 +136,9 @@ export function buildContractArgs(templateId, templateVersion, params) {
         BigInt(params.min_timestamp),
         BigInt(params.price_target),
       ]
-    case 'mecenas@1':
-      return [hexToBin(params.recipient), hexToBin(params.funder), BigInt(params.pledge)]
-    case 'mecenas@2':
-      return [
-        hexToBin(params.recipient),
-        hexToBin(params.funder),
-        BigInt(params.pledge),
-        BigInt(params.period),
-      ]
     default:
       throw new Error(`Unsupported vault template: ${key}`)
   }
-}
-
-// Must match `int minerFee = 1000` hardcoded in Mecenas.cash and
-// MecenasV2.cash; a mismatch breaks every claim at the contract's
-// changeValue check and skews mecenasEligibleUtxos headroom.
-export const MECENAS_MINER_FEE = 1000n
-const MECENAS_FEE_HEADROOM = 1000n
-export const MECENAS_BLOCKS_PER_DAY = 144
-
-export function mecenasUtxoMatures(utxo, tipHeight, period) {
-  const blocks = Number(period)
-  if (!Number.isFinite(blocks) || blocks <= 0) return true
-  if (utxo?.block === null || utxo?.block === undefined) return false
-  if (tipHeight === null || tipHeight === undefined) return false
-  const height = Number(tipHeight)
-  const block = Number(utxo.block)
-  if (!Number.isInteger(height) || !Number.isInteger(block)) return false
-  return height - block + 1 >= blocks
-}
-
-export function mecenasEligibleUtxos(utxos, pledge) {
-  const pledgeValue = BigInt(pledge)
-  return (utxos || []).filter(
-    (utxo) => BigInt(utxo.value || 0) > pledgeValue + MECENAS_MINER_FEE + MECENAS_FEE_HEADROOM
-  )
-}
-
-export function mecenasPledgeWaitBlocks(utxos, tipHeight, period, pledge) {
-  const blocks = Number(period)
-  if (!Number.isFinite(blocks) || blocks <= 0) return 0
-  const eligible = mecenasEligibleUtxos(utxos, pledge)
-  if (!eligible.length) return blocks
-  if (tipHeight === null || tipHeight === undefined) return blocks
-  if (!Number.isInteger(Number(tipHeight))) return blocks
-  const waits = eligible.map((utxo) => {
-    if (utxo?.block === null || utxo?.block === undefined) return blocks
-    const block = Number(utxo.block)
-    if (!Number.isInteger(block)) return blocks
-    return Math.max(0, blocks - (Number(tipHeight) - block + 1))
-  })
-  return Math.min(...waits)
-}
-
-export function mecenasOutputs(value, pledge) {
-  const currentValue = BigInt(value)
-  const pledgeValue = BigInt(pledge)
-  if (pledgeValue <= 0n) throw new Error('Pledge amount must be positive')
-  if (currentValue <= pledgeValue + MECENAS_MINER_FEE) {
-    throw new Error('Vault balance does not cover the pledge and network fee')
-  }
-  const changeValue = currentValue - pledgeValue - MECENAS_MINER_FEE
-  if (changeValue <= pledgeValue + MECENAS_MINER_FEE) {
-    return { recipient: currentValue - MECENAS_MINER_FEE, vault: 0n }
-  }
-  return { recipient: pledgeValue, vault: changeValue }
 }
 
 export function buildTemplateParams(templateId, templateVersion, values, { pubkey, pkh, isChipnet }) {
@@ -241,6 +164,22 @@ export function buildTemplateParams(templateId, templateVersion, values, { pubke
         ...(recipientPubkey ? { recipient_pubkey: recipientPubkey } : {}),
       }
     }
+    case 'time-deposit@1': {
+      const unlockTime = Math.floor(new Date(values.maturityAt).getTime() / 1000)
+      if (!Number.isFinite(unlockTime) || unlockTime <= 0) throw new Error('Choose a maturity date')
+      const duration = unlockTime - Math.floor(Date.now() / 1000)
+      if (duration < TIME_DEPOSIT_MIN_DURATION_SECONDS) {
+        throw new Error('Maturity date must be at least 10 minutes in the future')
+      }
+      if (duration > TIME_DEPOSIT_MAX_DURATION_SECONDS) {
+        throw new Error('Maturity date must be at most 7 years in the future')
+      }
+      if (unlockTime > 0xffffffff) throw new Error('Maturity date is too far in the future')
+      if (!pubkey) throw new Error('Owner public key is unavailable')
+      const ownerPk = String(pubkey).trim().toLowerCase()
+      pubkeyToPkh(ownerPk)
+      return { owner_pk: ownerPk, unlock_time: unlockTime }
+    }
     case 'hodl-vault@1': {
       const price = Number(values.priceUsd)
       if (!Number.isFinite(price) || price <= 0) throw new Error('Enter a price target')
@@ -251,56 +190,65 @@ export function buildTemplateParams(templateId, templateVersion, values, { pubke
         price_target: Math.round(price * 100),
       }
     }
-    case 'mecenas@1': {
-      const pledge = Number(values.pledgeBch)
-      if (!Number.isFinite(pledge) || pledge <= 0) throw new Error('Enter a pledge amount')
-      const pledgeSats = Math.round(pledge * 1e8)
-      if (pledgeSats <= 0) throw new Error('Pledge amount is too small')
-      return {
-        recipient: addressToPkh(values.recipient, isChipnet),
-        funder: pkh,
-        pledge: pledgeSats,
-      }
-    }
-    case 'mecenas@2': {
-      const pledge = Number(values.pledgeBch)
-      if (!Number.isFinite(pledge) || pledge <= 0) throw new Error('Enter a pledge amount')
-      const pledgeSats = Math.round(pledge * 1e8)
-      if (pledgeSats <= 0) throw new Error('Pledge amount is too small')
-      const days = Number(values.periodDays)
-      if (!Number.isFinite(days) || days < 1) throw new Error('Enter a pledge interval')
-      const period = Math.round(days * MECENAS_BLOCKS_PER_DAY)
-      // nSequence encodes the period in its 16-bit value (disable flag excluded),
-      // so the pledge interval in blocks cannot exceed 65535.
-      if (period < 1 || period > 65535) throw new Error('Pledge interval must be between 1 and 455 days')
-      return {
-        recipient: addressToPkh(values.recipient, isChipnet),
-        funder: pkh,
-        pledge: pledgeSats,
-        period,
-      }
-    }
     default:
       throw new Error(`Unsupported vault template: ${key}`)
   }
 }
 
-function formatTimestamp(seconds) {
-  return new Date(Number(seconds) * 1000).toLocaleString(undefined, { timeZoneName: 'short' })
+export function formatTimestamp(seconds, locale) {
+  return new Date(Number(seconds) * 1000).toLocaleString(locale, { timeZoneName: 'short' })
+}
+
+export function formatTimeFromNow(seconds, now = Date.now(), locale) {
+  const targetMs = Number(seconds) * 1000
+  if (!Number.isFinite(targetMs)) return ''
+  const diffSeconds = Math.round((targetMs - Number(now)) / 1000)
+  const absSeconds = Math.abs(diffSeconds)
+  const format = (value, unit) => {
+    try {
+      return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(value, unit)
+    } catch {
+      const count = Math.abs(value)
+      const label = `${count} ${unit}${count === 1 ? '' : 's'}`
+      return diffSeconds < 0 ? `${label} ago` : `in ${label}`
+    }
+  }
+  if (absSeconds < 60) return format(diffSeconds, 'second')
+  const minutes = Math.round(diffSeconds / 60)
+  if (Math.abs(minutes) < 60) return format(minutes, 'minute')
+  const hours = Math.round(minutes / 60)
+  if (Math.abs(hours) < 24) return format(hours, 'hour')
+  const days = Math.round(hours / 24)
+  if (Math.abs(days) < 7) return format(days, 'day')
+  const weeks = Math.round(days / 7)
+  if (Math.abs(weeks) < 4) return format(weeks, 'week')
+  const months = Math.round(days / 30)
+  if (Math.abs(months) < 12) return format(months, 'month')
+  return format(Math.round(days / 365), 'year')
+}
+
+function deadlineReached(seconds, networkMedianTime, now) {
+  const deadline = Number(seconds || 0)
+  if (!deadline) return false
+  if (Number.isFinite(networkMedianTime) && networkMedianTime > deadline) return true
+  return deadline * 1000 <= now
+}
+
+export function timeDepositRequiresConfirmation(unlockTime, now = Date.now()) {
+  const duration = Number(unlockTime) - Math.floor(now / 1000)
+  return Number.isFinite(duration) && duration > TIME_DEPOSIT_CONFIRMATION_DURATION_SECONDS
 }
 
 export function isVaultDepositClosed(vault, networkMedianTime = null, now = Date.now()) {
   if (!vault) return true
   if (vault.is_archived) return true
-  if (vault.template_id === 'mecenas') {
-    return Boolean(vault.has_deposit || vault.deposit_txid)
+  if (vault.template_id === 'transfer-with-timeout') {
+    return deadlineReached(vault.params?.timeout, networkMedianTime, now)
   }
-  if (vault.template_id !== 'transfer-with-timeout') return false
-
-  const timeout = Number(vault.params?.timeout || 0)
-  if (!timeout) return false
-  if (Number.isFinite(networkMedianTime) && networkMedianTime > timeout) return true
-  return timeout * 1000 <= now
+  if (vault.template_id === 'time-deposit') {
+    return deadlineReached(vault.params?.unlock_time, networkMedianTime, now)
+  }
+  return false
 }
 
 export function shouldArchiveExpiredVault(
@@ -324,7 +272,7 @@ export function getVaultOracle(publicKey) {
   }
 }
 
-export function describeVaultParams(vault, isChipnet) {
+export function describeVaultParams(vault, isChipnet, { now = Date.now(), locale } = {}) {
   const params = vault.params || {}
   const pkh = (value) => pkhToAddress(value, isChipnet)
   const key = `${vault.template_id}@${vault.template_version}`
@@ -337,7 +285,13 @@ export function describeVaultParams(vault, isChipnet) {
         ...(params.recipient_pubkey
           ? [{ labelKey: 'RecipientPublicKey', value: params.recipient_pubkey }]
           : []),
-        { labelKey: 'ReclaimAfter', value: formatTimestamp(params.timeout) },
+        { labelKey: 'ReclaimAfter', value: formatTimestamp(params.timeout, locale) },
+      ]
+    case 'time-deposit@1':
+      return [
+        { labelKey: 'OwnerAddress', value: pkh(pubkeyToPkh(params.owner_pk)) },
+        { labelKey: 'MaturityDate', value: formatTimestamp(params.unlock_time, locale) },
+        { labelKey: 'TimeFromNow', value: formatTimeFromNow(params.unlock_time, now, locale) },
       ]
     case 'hodl-vault@1': {
       const oracle = getVaultOracle(params.oracle_pk)
@@ -346,23 +300,7 @@ export function describeVaultParams(vault, isChipnet) {
         { labelKey: 'PriceOracle', value: `${oracle.name} (${oracle.feed})` },
         { labelKey: 'OraclePublicKey', value: params.oracle_pk },
         { labelKey: 'PriceTargetUSD', value: `$${(Number(params.price_target) / 100).toFixed(2)}` },
-        { labelKey: 'OracleMessageAfter', value: formatTimestamp(params.min_timestamp) },
-      ]
-    }
-    case 'mecenas@1':
-      return [
-        { labelKey: 'Funder', value: pkh(params.funder) },
-        { labelKey: 'Recipient', value: pkh(params.recipient) },
-        { labelKey: 'PledgePerSpend', value: `${(Number(params.pledge) / 1e8).toFixed(8)} BCH` },
-      ]
-    case 'mecenas@2': {
-      const period = Number(params.period)
-      const days = Math.round((period / MECENAS_BLOCKS_PER_DAY) * 10) / 10
-      return [
-        { labelKey: 'Funder', value: pkh(params.funder) },
-        { labelKey: 'Recipient', value: pkh(params.recipient) },
-        { labelKey: 'PledgePerSpend', value: `${(Number(params.pledge) / 1e8).toFixed(8)} BCH` },
-        { labelKey: 'PledgeInterval', value: `${period} blocks (about ${days} days)` },
+        { labelKey: 'OracleMessageAfter', value: formatTimestamp(params.min_timestamp, locale) },
       ]
     }
     default:

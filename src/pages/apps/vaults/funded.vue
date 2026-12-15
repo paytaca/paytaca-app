@@ -138,14 +138,11 @@ const nextSteps = computed(() => {
   if (vault.value.template_id === 'transfer-with-timeout') {
     return t('VaultTransferNextSteps', {}, 'The recipient will see this vault under the Received tab in their Vaults app. They can claim the funds at any time. If they do not, you can reclaim them after the deadline shown on the vault.')
   }
+  if (vault.value.template_id === 'time-deposit') {
+    return t('VaultTimeDepositNextSteps', {}, 'The funds stay locked until the maturity date shown on the vault. After that, you can withdraw the full balance to your wallet.')
+  }
   if (vault.value.template_id === 'hodl-vault') {
     return t('VaultHodlNextSteps', {}, 'The funds stay locked until a trusted price oracle reports BCH at or above your target price. After that, you can withdraw the funds to your wallet.')
-  }
-  if (vault.value.template_id === 'mecenas') {
-    if (vault.value.template_version === '2') {
-      return t('VaultMecenasV2NextSteps', {}, 'Either you or the recipient can trigger one pledge per interval. The rest stays in the vault, and you can reclaim the remaining balance at any time.')
-    }
-    return t('VaultMecenasNextSteps', {}, 'Trigger a pledge whenever you want the recipient to receive the pledged amount. The rest stays in the vault, and you can reclaim the remaining balance at any time.')
   }
   return t('VaultGenericNextSteps', {}, 'Open the vault to deposit more funds or use the available contract actions.')
 })

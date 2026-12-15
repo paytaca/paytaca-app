@@ -139,7 +139,9 @@
                     v-model="values[field.key]"
                     type="datetime-local"
                     :label="$t(field.labelKey, {}, field.labelKey)"
-                    :hint="$t('LocalTimezone', {}, 'Local timezone') + (localTimeZone ? ': ' + localTimeZone : '')"
+                    :hint="field.key === 'maturityAt'
+                      ? $t('TimeDepositDurationHint', {}, 'Between 10 minutes and 7 years from now') + (localTimeZone ? ' · ' + localTimeZone : '')
+                      : $t('LocalTimezone', {}, 'Local timezone') + (localTimeZone ? ': ' + localTimeZone : '')"
                     outlined
                     :rules="[value => !!value || $t('Required', {}, 'Required')]"
                   />
@@ -149,8 +151,7 @@
                     type="number"
                     step="any"
                     :label="$t(field.labelKey, {}, field.labelKey)"
-                    :suffix="field.key === 'priceUsd' ? 'USD' : field.key === 'pledgeBch' ? 'BCH' : field.key === 'periodDays' ? $t('Days', {}, 'days') : ''"
-                    :hint="field.key === 'periodDays' ? $t('PledgeIntervalHint', {}, 'Approximate; enforced in blocks (~144 per day).') : ''"
+                    :suffix="field.key === 'priceUsd' ? 'USD' : ''"
                     outlined
                     :rules="[value => value !== '' && value !== null || $t('Required', {}, 'Required')]"
                   />
@@ -163,6 +164,16 @@
                     :rules="field.required ? [value => !!value || $t('Required', {}, 'Required')] : []"
                     @blur="field.key === 'recipient' && validateRecipient()"
                   />
+                  <div
+                    v-if="field.key === 'maturityAt' && maturityPreview"
+                    class="vault-param q-mt-sm"
+                  >
+                    <div class="vault-param-label">{{ $t('MaturityDate', {}, 'Maturity date') }}</div>
+                    <div class="vault-param-value">{{ maturityPreview.date }}</div>
+                    <div class="vault-subtext text-grey q-mt-xs">
+                      {{ $t('TimeFromNow', {}, 'Time from now') }}: {{ maturityPreview.timeFromNow }}
+                    </div>
+                  </div>
                   <div
                     v-if="field.key === 'recipient'"
                     class="vault-subtext q-mt-xs vault-recipient-status"
@@ -228,9 +239,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import { useQuasar } from 'quasar'
 import { useStore } from 'vuex'
 import HeaderNav from 'src/components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
@@ -240,16 +252,20 @@ import {
   VAULT_TEMPLATES,
   buildTemplateParams,
   describeVaultParams,
+  formatTimeFromNow,
+  formatTimestamp,
   getLatestVaultTemplateVersion,
   getVaultTemplate,
   pubkeyToPkh,
+  timeDepositRequiresConfirmation,
 } from 'src/wallet/vaults/templates'
 import { deriveVaultAddress, getVaultArtifactHash } from 'src/wallet/vaults/contract'
 import { fetchOracleMessage, priceTargetFromPercentIncrease } from 'src/wallet/vaults/oracle'
 
 const store = useStore()
 const router = useRouter()
-const { t } = useI18n()
+const $q = useQuasar()
+const { t, locale } = useI18n()
 
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const wallet = ref(null)
@@ -262,7 +278,7 @@ const localTimeZone = (() => {
   }
 })()
 
-const creatableTemplates = VAULT_TEMPLATES.filter((template) => template.selectable !== false)
+const creatableTemplates = VAULT_TEMPLATES
 const templateOptions = creatableTemplates
   .filter((template) => template.version === getLatestVaultTemplateVersion(template.id))
   .map((template) => ({
@@ -295,6 +311,16 @@ const template = computed(() => {
   return getVaultTemplate(id, version)
 })
 const fields = computed(() => template.value?.fields || [])
+const now = ref(Date.now())
+const maturityPreview = computed(() => {
+  if (template.value?.id !== 'time-deposit') return null
+  const unlockTime = Math.floor(new Date(values.maturityAt).getTime() / 1000)
+  if (!Number.isFinite(unlockTime) || unlockTime <= 0) return null
+  return {
+    date: formatTimestamp(unlockTime, locale.value),
+    timeFromNow: formatTimeFromNow(unlockTime, now.value, locale.value),
+  }
+})
 const oraclePriceTime = computed(() => {
   if (!oraclePrice.value) return ''
   const date = new Date(oraclePrice.value.timestamp * 1000)
@@ -366,12 +392,19 @@ watch(() => values.recipient, () => {
   recipientCheck.value = null
 })
 
+let nowTimer = null
 onMounted(async () => {
+  nowTimer = setInterval(() => {
+    now.value = Date.now()
+  }, 30000)
   try {
     wallet.value = await getActiveWallet()
   } catch (err) {
     error.value = formatVaultError(err)
   }
+})
+onBeforeUnmount(() => {
+  if (nowTimer) clearInterval(nowTimer)
 })
 
 async function validateRecipient () {
@@ -467,6 +500,13 @@ async function createVault () {
       params,
       isChipnet.value
     )
+    if (
+      template.value.id === 'time-deposit' &&
+      timeDepositRequiresConfirmation(params.unlock_time)
+    ) {
+      const accepted = await confirmLongTimeDeposit(params.unlock_time)
+      if (!accepted) return
+    }
     review.value = {
       address,
       params,
@@ -478,7 +518,8 @@ async function createVault () {
           template_version: template.value.version,
           params,
         },
-        isChipnet.value
+        isChipnet.value,
+        { now: now.value, locale: locale.value }
       ),
       data: {
         address,
@@ -495,6 +536,25 @@ async function createVault () {
   } finally {
     preparing.value = false
   }
+}
+
+async function confirmLongTimeDeposit (unlockTime) {
+  const maturity = formatTimestamp(unlockTime, locale.value)
+  const timeFromNow = formatTimeFromNow(unlockTime, now.value, locale.value)
+  return new Promise((resolve) => {
+    $q.dialog({
+      title: t('TimeDepositLongConfirmationTitle', {}, 'Confirm long time lock vault'),
+      message: t(
+        'TimeDepositLongConfirmation',
+        { date: maturity, time: timeFromNow },
+        'This time lock vault matures on {date} ({time}), more than one month from now. Your funds cannot be withdrawn before then. Continue?'
+      ),
+      cancel: true,
+      persistent: true,
+    })
+      .onOk(() => resolve(true))
+      .onCancel(() => resolve(false))
+  })
 }
 
 async function saveVault () {

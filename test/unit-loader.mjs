@@ -55,9 +55,8 @@ const STUBS = {
   'src/cashscripts/rewards/PromoContractv1.json': dataModule('export default {}'),
   'src/cashscripts/rewards/PromoContractv2.json': dataModule('export default {}'),
   'src/cashscripts/vaults/TransferWithTimeout.json': dataModule('export default {}'),
+  'src/cashscripts/vaults/TimeDeposit.json': dataModule('export default {}'),
   'src/cashscripts/vaults/HodlVault.json': dataModule('export default {}'),
-  'src/cashscripts/vaults/Mecenas.json': dataModule('export default {}'),
-  'src/cashscripts/vaults/MecenasV2.json': dataModule('export default {}'),
 
   // Contract/provider stack: construction only, never invoked by the specs.
   cashscript: dataModule(`
@@ -172,17 +171,13 @@ const SCOPED_STUBS = {
     url: jsonModule('src/cashscripts/vaults/TransferWithTimeout.json'),
     parents: [srcFile('wallet/vaults/contract.js')]
   },
+  'src/cashscripts/vaults/TimeDeposit.json': {
+    url: jsonModule('src/cashscripts/vaults/TimeDeposit.json'),
+    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
+  },
   'src/cashscripts/vaults/HodlVault.json': {
     url: jsonModule('src/cashscripts/vaults/HodlVault.json'),
     parents: [srcFile('wallet/vaults/contract.js')]
-  },
-  'src/cashscripts/vaults/Mecenas.json': {
-    url: jsonModule('src/cashscripts/vaults/Mecenas.json'),
-    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
-  },
-  'src/cashscripts/vaults/MecenasV2.json': {
-    url: jsonModule('src/cashscripts/vaults/MecenasV2.json'),
-    parents: [srcFile('wallet/vaults/contract.js'), VAULT_SPEC]
   },
   '@generalprotocols/price-oracle': {
     url: realPriceOracle,

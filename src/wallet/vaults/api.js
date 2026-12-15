@@ -319,11 +319,3 @@ export async function vaultRequest(wallet, method, path, options = {}) {
   }
 }
 
-export async function recordVaultDeposit(wallet, address, txid) {
-  return vaultRequest(
-    wallet,
-    'post',
-    `/vaults/${encodeURIComponent(address)}/deposit/`,
-    { data: { txid } }
-  )
-}
