@@ -588,8 +588,8 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     align-items: center;
     justify-content: center;
     flex: none;
-    color: #3b7bf6;
-    background: rgba(59, 123, 246, 0.14);
+    color: var(--q-primary, #3b7bf6);
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 14%, transparent);
   }
 
   .vault-new-btn {
@@ -760,6 +760,10 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     background: rgba(255, 152, 0, 0.14);
   }
 
+  .vault-success-icon--theme {
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 14%, transparent);
+  }
+
   .vault-success-title {
     font-size: 24px;
     line-height: 1.25;
@@ -787,19 +791,24 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
   .vault-template-summary {
     padding: 14px;
     border-radius: 12px;
-    background: rgba(59, 123, 246, 0.08);
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 8%, transparent);
+  }
+
+  .vault-chip {
+    color: var(--q-secondary, #1565c0) !important;
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 14%, transparent) !important;
   }
 
   .vault-oracle,
   .vault-price-market {
     padding: 14px;
     border-radius: 12px;
-    border: 1px solid rgba(59, 123, 246, 0.22);
-    background: rgba(59, 123, 246, 0.04);
+    border: 1px solid color-mix(in srgb, var(--q-primary, #3b7bf6) 22%, transparent);
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 4%, transparent);
   }
 
   .vault-price-market {
-    background: rgba(59, 123, 246, 0.08);
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 8%, transparent);
   }
 
   .vault-oracle-price {
@@ -837,8 +846,8 @@ body.q-ios-padding .q-dialog__inner--bottom > .q-card {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #3b7bf6;
-    background: rgba(59, 123, 246, 0.12);
+    color: var(--q-primary, #3b7bf6);
+    background: color-mix(in srgb, var(--q-primary, #3b7bf6) 12%, transparent);
   }
 
   &.dark .vault-param {

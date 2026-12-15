@@ -17,8 +17,8 @@
         <template v-else-if="vault">
           <q-card class="q-mt-sm vault-card">
             <q-card-section class="text-center vault-card-body">
-              <div class="vault-success-icon">
-                <q-icon name="mdi-gift-open-outline" color="blue-6" size="42px" />
+              <div class="vault-success-icon vault-success-icon--theme">
+                <q-icon name="mdi-gift-open-outline" color="primary" size="42px" />
               </div>
               <div class="vault-success-title q-mt-md">
                 {{ $t('ReceivedFundsTitle', {}, 'You received BCH') }}
@@ -48,7 +48,7 @@
                 </div>
                 <div class="vault-actions q-mt-md">
                   <q-btn
-                    color="blue-6"
+                    color="primary"
                     rounded
                     :label="$t('ClaimFunds', {}, 'Claim funds')"
                     :loading="busy"

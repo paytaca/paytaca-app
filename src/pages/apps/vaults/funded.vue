@@ -27,7 +27,7 @@
             </div>
             <div v-if="funded" class="vault-balance q-mt-lg">{{ balanceText }} BCH</div>
             <div v-if="funded && fiatBalanceText" class="vault-balance-fiat">{{ fiatBalanceText }}</div>
-            <q-spinner v-if="!funded" color="blue-6" size="24px" class="q-mt-md" />
+            <q-spinner v-if="!funded" color="primary" size="24px" class="q-mt-md" />
           </q-card-section>
 
           <q-separator />
@@ -75,7 +75,7 @@
           <q-card-actions class="vault-card-actions">
             <q-btn flat :label="$t('BackToVaults', {}, 'Back to vaults')" :to="{ name: 'app-vaults' }" />
             <q-btn
-              color="blue-6"
+              color="primary"
               :label="$t('ViewVault', {}, 'View vault')"
               :to="{ name: 'app-vault', params: { address: vault.address } }"
             />

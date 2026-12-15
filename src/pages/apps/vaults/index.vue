@@ -36,7 +36,7 @@
                 class="vault-new-btn"
                 rounded
                 glossy
-                color="blue-6"
+                color="primary"
                 icon="add"
                 :label="$t('NewVault', {}, 'New vault')"
                 :to="{ name: 'app-vault-create' }"
@@ -96,7 +96,7 @@
               <div class="col" style="min-width: 0">
                 <div class="row items-center q-gutter-x-xs">
                   <span class="vault-title">{{ vault.name || templateName(vault) }}</span>
-                  <q-chip dense square size="sm" color="blue-1" text-color="blue-9">
+                  <q-chip dense square size="sm" class="vault-chip">
                     v{{ vault.template_version }}
                   </q-chip>
                   <q-chip v-if="vault.is_archived" dense square size="sm" color="grey-3" text-color="grey-9">

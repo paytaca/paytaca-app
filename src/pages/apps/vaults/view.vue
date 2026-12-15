@@ -21,7 +21,7 @@
               <div class="col" style="min-width: 0">
                 <div class="row items-center q-gutter-x-xs">
                   <span class="vault-title">{{ vault.name || templateName }}</span>
-                  <q-chip dense square size="sm" color="blue-1" text-color="blue-9">
+                  <q-chip dense square size="sm" class="vault-chip">
                     v{{ vault.template_version }}
                   </q-chip>
                   <q-chip v-if="vault.is_archived" dense square size="sm" color="grey-3" text-color="grey-9">
@@ -99,7 +99,7 @@
           <q-card-section class="vault-card-body">
             <div class="vault-section-title q-mb-md">{{ $t('VaultActions', {}, 'Actions') }}</div>
             <div class="vault-actions">
-              <q-btn color="blue-6" icon="download" :label="$t('Deposit', {}, 'Deposit')" :disable="busy || depositsClosed" @click="openDeposit" />
+              <q-btn color="primary" icon="download" :label="$t('Deposit', {}, 'Deposit')" :disable="busy || depositsClosed" @click="openDeposit" />
               <q-btn
                 v-if="isTransferSender"
                 color="orange-8"
@@ -180,7 +180,7 @@
             </q-card-section>
             <q-card-actions class="vault-card-actions">
               <q-btn flat :label="$t('Cancel', {}, 'Cancel')" :disable="busy" v-close-popup />
-              <q-btn color="blue-6" :label="$t('Deposit', {}, 'Deposit')" :loading="busy" @click="deposit" />
+              <q-btn color="primary" :label="$t('Deposit', {}, 'Deposit')" :loading="busy" @click="deposit" />
             </q-card-actions>
           </q-card>
         </q-dialog>
