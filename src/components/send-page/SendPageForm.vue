@@ -437,6 +437,7 @@ export default {
     currentSendPageCurrency: { type: Function },
     setMaximumSendAmount: { type: Function },
     defaultSelectedFtChangeAddress: { type: String },
+    ensureChangeAddressOptions: { type: Function, default: null },
     walletType: { type: String },
     cauldronTokens: { type: Array, default: () => [] },
     cauldronDisabled: { type: Boolean, default: false },
@@ -794,8 +795,11 @@ export default {
 
       return sanitizeHtml(parseCashbackMessage(message, amountBch, amountFiat, merchantName))
     },
-    openSelectChangeAddressDialog () {
+    async openSelectChangeAddressDialog () {
       const vm = this
+      if (vm.ensureChangeAddressOptions) {
+        await vm.ensureChangeAddressOptions()
+      }
       this.$q.dialog({
         component: SelectChangeAddress,
         componentProps: {

@@ -416,6 +416,7 @@
                         :currentSendPageCurrency="currentSendPageCurrency"
                         :setMaximumSendAmount="setMaximumSendAmount"
                         :defaultSelectedFtChangeAddress="userSelectedChangeAddress"
+                        :ensureChangeAddressOptions="ensureFtChangeAddressData"
                         :walletType="walletType"
                         @on-qr-scanner-click="onQRScannerClick"
                         @on-input-focus="onInputFocus"
@@ -569,7 +570,6 @@ import QrScanner from 'src/components/qr-scanner.vue'
 import SendPageForm from 'src/components/send-page/SendPageForm.vue'
 import QRUploader from 'src/components/QRUploader'
 import PointsReceivedDialog from 'src/components/rewards/dialogs/PointsReceivedDialog.vue'
-import LoadingWalletDialog from 'src/components/multi-wallet/LoadingWalletDialog.vue'
 import SendSuccessPage from 'src/components/send-page/SendSuccessPage.vue'
 import JppPaymentSuccessPanel from 'src/components/send-page/JppPaymentSuccessPanel.vue'
 import { hexToRef } from 'src/utils/reference-id-utils'
@@ -597,7 +597,6 @@ export default {
     SendPageForm,
     QRUploader,
     PointsReceivedDialog,
-    LoadingWalletDialog,
     Pin,
     BiometricWarningAttempt,
     SendSuccessPage,
@@ -765,6 +764,9 @@ export default {
       isLegacyAddress: false,
       isWalletAddress: false,
       userSelectedChangeAddress: '',
+      ftConnectedAppsLoaded: false,
+      ftConnectedAppsLoadPromise: null,
+      ftWalletAddressesLoadPromise: null,
       focusedInputField: '',
       isScrolledToBottom: false,
       priceId: null,
@@ -2787,6 +2789,55 @@ export default {
         this.userSelectedChangeAddress = this.connectedApps[0].wallet_address
       }
     },
+    ensureFtConnectedApps () {
+      if (!this.isCashToken || this.isNFT || this.ftConnectedAppsLoaded) {
+        return Promise.resolve()
+      }
+      if (this.ftConnectedAppsLoadPromise) return this.ftConnectedAppsLoadPromise
+
+      if (this.$store.getters['global/walletConnectedApps']?.length) {
+        this.ftConnectedAppsLoaded = true
+        this.setDefaultFtChangeAddress()
+        return Promise.resolve()
+      }
+
+      const loadPromise = this.$store.dispatch('global/loadWalletConnectedApps')
+        .then(() => {
+          this.ftConnectedAppsLoaded = true
+          this.setDefaultFtChangeAddress()
+        })
+        .catch(error => {
+          console.error('Error loading connected apps:', error)
+        })
+        .finally(() => {
+          if (this.ftConnectedAppsLoadPromise === loadPromise) {
+            this.ftConnectedAppsLoadPromise = null
+          }
+        })
+
+      this.ftConnectedAppsLoadPromise = markRaw(loadPromise)
+      return this.ftConnectedAppsLoadPromise
+    },
+    async ensureFtChangeAddressData () {
+      if (!this.isCashToken || this.isNFT) return
+      await this.ensureFtConnectedApps()
+      if (!this.connectedApps?.length || this.$store.getters['global/walletAddresses']?.length) {
+        return
+      }
+      if (!this.ftWalletAddressesLoadPromise) {
+        const loadPromise = this.$store.dispatch('global/loadWalletAddresses')
+          .catch(error => {
+            console.error('Error loading wallet addresses:', error)
+          })
+          .finally(() => {
+            if (this.ftWalletAddressesLoadPromise === loadPromise) {
+              this.ftWalletAddressesLoadPromise = null
+            }
+          })
+        this.ftWalletAddressesLoadPromise = markRaw(loadPromise)
+      }
+      await this.ftWalletAddressesLoadPromise
+    },
 
     // amount and balance conversion and adjustment
     convertToFiatAmount (amount) {
@@ -3347,34 +3398,13 @@ export default {
     }
   },
 
-  async beforeMount () {
-    const loadTasks = []
-
-    const vm = this
-    if (Object.keys(vm.$store.getters['global/lastAddressAndIndex'] || {}).length === 0) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletLastAddressIndex'))
-    }
-    if (!vm.$store.getters['global/walletConnectedApps']) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletConnectedApps'))
-    }
-    if (!vm.$store.getters['global/walletAddresses']) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletAddresses'))
-    }
-
-    if (!loadTasks.length) return
-
-    const dialog = this.$q.dialog({
-      component: LoadingWalletDialog,
-      componentProps: { loadingText: 'ProcessingNecessaryDetails' }
-    })
-
-    await Promise.allSettled(loadTasks)
-    dialog.hide()
-  },
-
   async mounted () {
     const vm = this
     vm.updateNetworkDiff()
+
+    if (vm.isCashToken && !vm.isNFT) {
+      vm.ensureFtConnectedApps()
+    }
     
     // Check if asset data was passed from select-asset page
     // This allows immediate rendering with correct logo and details
