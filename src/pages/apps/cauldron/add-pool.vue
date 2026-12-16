@@ -382,7 +382,8 @@ export default defineComponent({
           const sats = pools.reduce((sum, pool) => sum + pool.output.amount, 0n)
           const units = pools.reduce((sum, pool) => sum + pool.output.token.amount, 0n)
           if (sats > 0n && units > 0n) ratio = { sats, units }
-        } else {
+        }
+        if (!ratio) {
           const price = Number(await fetchTokenLatestPrice(token))
           if (Number.isFinite(price) && price > 0) {
             const [digits, exponent] = price.toExponential(15).split('e')
@@ -398,7 +399,7 @@ export default defineComponent({
           reserveRatio.value = ratio || null
           poolPricing.value = ratio ? Number(ratio.sats) / Number(ratio.units) : 0
           referenceTierLabel.value = otherTier
-          usePoolPricing.value = poolPricing.value > 0 && !otherTier
+          usePoolPricing.value = poolPricing.value > 0
         }
       }
     }
