@@ -2636,6 +2636,23 @@ const phrases = {
       BroadcastTimedOut: 'Broadcast timed out. The backend took too long to respond.',
       TxAlreadySent: 'The transaction was already sent. Please check your balance.',
       NotApplicable: 'N/A'
+    },
+    {
+      Deprecated: 'Deprecated',
+      OutgoingPayment: 'Outgoing payment',
+      SentViaPaytaca: 'Sent via Paytaca',
+      ValueAtTime: 'Value at the time',
+      TotalSent: 'Total sent',
+      SecuredOnBitcoinCash: 'Secured on Bitcoin Cash',
+      SecuredOnBitcoinCashDescription: 'This transaction is recorded on the Bitcoin Cash blockchain.',
+      ToAddress: 'To address',
+      MarketMovement: 'Market movement',
+      NoVaultsYetTitle: 'No vaults yet',
+      ReceivedViaPaytaca: 'Received via Paytaca',
+      TotalReceived: 'Total received',
+      FromAddress: 'From address',
+      IncomingPayment: 'Incoming payment',
+      Nft: 'NFT'
     }
   ],
   dynamic: [
