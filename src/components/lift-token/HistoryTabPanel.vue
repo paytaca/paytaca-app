@@ -485,7 +485,7 @@ export default {
       return 'positive'
     },
     getShortTxid(item) {
-      let txid = item.paid_txid || item.txid || 'N/A'
+      const txid = item.paid_txid || item.txid || 'N/A'
       if (txid.length > 16) {
         return `${txid.substring(0, 8)}...${txid.substring(txid.length - 8)}`
       }

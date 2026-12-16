@@ -21,10 +21,10 @@ async function hydrateCard(cardData) {
 export async function fetchCard(context, cardId) {
     try {
         const cardUser = await loadCardUser();
-        let card = await cardUser.fetchCardByIdentifier(cardId);
+        const card = await cardUser.fetchCardByIdentifier(cardId);
         const plainCard = toPlainCard(card);
 
-        let storedCard = context.state.cards.find(c => c.id === cardId);
+        const storedCard = context.state.cards.find(c => c.id === cardId);
         if (!storedCard) {
             context.commit('addCard', plainCard);
         } else {
@@ -136,7 +136,7 @@ export async function updateCardLockStatus(context, { cardId, isLocked }) {
             throw new Error(`Card with ID ${cardId} not found`);
         }
         const card = await hydrateCard(cardData);
-        let updatedCard = await card.update({ is_locked: isLocked });
+        const updatedCard = await card.update({ is_locked: isLocked });
         const plainCard = toPlainCard(updatedCard);
         context.commit('updateCard', plainCard);
         return plainCard;
@@ -153,7 +153,7 @@ export async function updateCardAlertsStatus(context, { cardId, isAlertsEnabled 
             throw new Error(`Card with ID ${cardId} not found`);
         }
         const card = await hydrateCard(cardData);
-        let updatedCard = await card.update({ is_alerts_enabled: isAlertsEnabled });
+        const updatedCard = await card.update({ is_alerts_enabled: isAlertsEnabled });
         const plainCard = toPlainCard(updatedCard);
         context.commit('updateCard', plainCard);
         return plainCard;

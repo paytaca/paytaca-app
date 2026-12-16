@@ -180,7 +180,7 @@ const networkFeeFormatted = computed(() => {
 })
 
 function resolveAssetData(cauldronTokenId) {
-  let assetId = cauldronTokenId === NATIVE_BCH_TOKEN_ID ? 'bch' : `ct/${cauldronTokenId}`;
+  const assetId = cauldronTokenId === NATIVE_BCH_TOKEN_ID ? 'bch' : `ct/${cauldronTokenId}`;
   const asset = $store.getters['assets/getAsset'](assetId)[0];
   if (asset) return asset;
   if (props.asset?.id === assetId) return props.asset;

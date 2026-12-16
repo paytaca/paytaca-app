@@ -92,7 +92,7 @@ export async function connectWebsocket(url='', reconnectOpts={maxAttempts:5, bas
   if (isNaN(exponentialBackoff)) return Promise.reject('Invalid backoff value')
 
   let lastError = null
-  for (var i = 0; i < maxAttempts; i++) {
+  for (let i = 0; i < maxAttempts; i++) {
     try {
       // Resolve on every attempt so one-time auth tokens are never reused.
       const connectUrl = typeof url === 'function' ? await url() : url

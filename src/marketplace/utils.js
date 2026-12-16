@@ -161,7 +161,7 @@ export const errorParser = {
     return []
   },
   firstElementOrValue(array=[]){
-    let data = Array.isArray(array) ? array[0] : array
+    const data = Array.isArray(array) ? array[0] : array
     if (data?.detail) return data?.detail
     return data
   },

@@ -33,10 +33,10 @@ async function startAddressDiscovery(data) {
   let changeAddrGapLimit = Number(options.gapLimit || DEFAULT_GAP_LIMIT)
   let lastUsedDepositAddressIndex = multisigWallet.networks[options.network]?.di ?? -1
   let lastUsedChangeAddressIndex = multisigWallet.networks[options.network]?.ci ?? -1
-  let depositAddrNextIndex = lastUsedDepositAddressIndex + 1
-  let changeAddrNextIndex = lastUsedChangeAddressIndex + 1
+  const depositAddrNextIndex = lastUsedDepositAddressIndex + 1
+  const changeAddrNextIndex = lastUsedChangeAddressIndex + 1
 
-  let applyRateLimit = options.applyRateLimit ?? true
+  const applyRateLimit = options.applyRateLimit ?? true
   let minimumNumberOfAddresses = options.minimumNumberOfAddresses || MINIMUM_NUMBER_OF_ADDRESSES
   let nextIndex = options.fullScan ? 0: Math.min(depositAddrNextIndex, changeAddrNextIndex)
 

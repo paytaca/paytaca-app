@@ -241,7 +241,7 @@ export default {
       let query
 
       if (prefixArray.findIndex(s => value.includes(s)) > -1) {
-        let fallback = vm.processPayProData(payProData, value)
+        const fallback = vm.processPayProData(payProData, value)
 
         // Fallback to BCH
         if (fallback) {
@@ -363,7 +363,7 @@ export default {
 
     async startScanner () {
       this.scannerInitializing = true
-      let cameraPermission = await this.checkCameraPermission()
+      const cameraPermission = await this.checkCameraPermission()
       let hasPermission = cameraPermission === 'granted' || cameraPermission === 'limited'
       let cameraPermissionPersistentlyDenied = cameraPermission === 'denied'
       if (!hasPermission) {

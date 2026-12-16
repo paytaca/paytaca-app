@@ -71,7 +71,7 @@ export function minTokenBalanceTimestamp(state, getters) {
   if (!tokenBalances?.length) return null
 
   let minTimestamp = Infinity
-  for(var index = 0; index < tokenBalances?.length; index++) {
+  for(let index = 0; index < tokenBalances?.length; index++) {
     const tokenBalance = tokenBalances[index];
 
     const token = getters.token?.(tokenBalance?.category);

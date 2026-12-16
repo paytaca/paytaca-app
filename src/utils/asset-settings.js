@@ -147,8 +147,8 @@ export async function saveCustomList (list) {
 
 export async function addNewAsset (asset, network) {
 	// fetch custom list
-	let custom_list = await fetchCustomList() 
-	let favorites = await fetchFavorites()
+	const custom_list = await fetchCustomList() 
+	const favorites = await fetchFavorites()
 
 	// set asset
 	custom_list[network].unshift(asset.id)
@@ -333,7 +333,7 @@ export async function initializeCustomList (bch = []) {
 export async function initializeFavorites (list) {
 	const len = list.length > 10 ? 10 : list.length
 
-	let data = list.map(asset => ({ id: asset.id, favorite: 0 }))
+	const data = list.map(asset => ({ id: asset.id, favorite: 0 }))
 
 	for (let i = 0; i < len; i++) {
 		data[i].favorite = 1

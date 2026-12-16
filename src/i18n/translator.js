@@ -159,7 +159,7 @@ class Translator {
     // When targeting specific keys, first strip them from all language files
     // so old stale translations are removed before adding fresh ones
     if (targetKeys?.length) {
-      for (let lang of supportedLangs) {
+      for (const lang of supportedLangs) {
         if (lang.includes(":")) continue
         const existing = await this.getExistingTranslations(lang)
         if (!existing) continue
@@ -174,7 +174,7 @@ class Translator {
 
     let jsonData = {}
 
-    for (let lang of supportedLangs) {
+    for (const lang of supportedLangs) {
       await this.sleep(1)
 
       if (lang.includes(":")) {
@@ -191,7 +191,7 @@ class Translator {
       const manualTranslationsData = (await this.getManualTranslations(lang)) || {}
       // console.log(`Hardcoded translations for '${lang}': ${JSON.stringify(manualTranslations, undefined, 2)}`)
 
-      let codes = { from: 'en', to: lang }
+      const codes = { from: 'en', to: lang }
       if (lang === 'en-us') codes.to = 'en'
 
       console.log('==============================')
@@ -304,7 +304,7 @@ class Translator {
     }
 
     // translate in bulks
-    let translatedObj = await translate(group, codes)
+    const translatedObj = await translate(group, codes)
     if (codes.to == 'en') {
       let hasInconsistency = false
       for (const [key, value] of Object.entries(translatedObj)) {

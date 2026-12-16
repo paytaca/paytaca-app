@@ -399,7 +399,7 @@ export async function fetchAPIKeys(data) {
     try {
       const headers = await getAuthHeaders()
 
-      let params = {
+      const params = {
         page: data.page || 1,
         page_size: data.pageSize || 10,
         is_active: data.isActive ?? true // unrevoked keys
@@ -584,7 +584,7 @@ export async function fetchSessions(data) {
     try {
       const headers = await getAuthHeaders()
 
-      let params = {
+      const params = {
         page: data.page || 1,
         page_size: data.pageSize || 10
       }

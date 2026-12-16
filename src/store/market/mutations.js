@@ -58,7 +58,7 @@ export function updateAssetPrices (state, payload) {
     if (!assetPrice?.assetId) return
     
     let updated = false
-    for (var i = 0; i < state.assetPrices.length; i++) {
+    for (let i = 0; i < state.assetPrices.length; i++) {
       if (state.assetPrices[i].assetId === assetPrice.assetId) {
         updated = true
         // Merge prices if they exist to allow incremental updates

@@ -1133,7 +1133,7 @@ async function updateSubscriptionNft(sub, data) {
     const bchUtxos = await bchWallet.getUtxos()
     const plainUtxos = bchUtxos.filter(u => !u.token)
     
-    let fundingUtxos = []
+    const fundingUtxos = []
     let totalFundingSatoshis = 0n
     let estimatedFee = 1500n // Base fee for contract I/O and change output
     

@@ -464,15 +464,15 @@ const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const denomination = computed(() => $store.getters['global/denomination'])
 
 // custom keyboard
-let inputState = ref({
+const inputState = ref({
   amount: false,
   duration: false,
   lowLiquidationMultiplierPctg: false,
   highLiquidationMultiplierPctg: false,
   match: false
 })
-let activeInput = ref()
-let durationRef = ref()
+const activeInput = ref()
+const durationRef = ref()
 const { showTooltip, tipCounter, showKeyboardTooltip, hideKeyboardTooltip } = useKeyboardTooltip()
 const amountInputFormatted = ref(0)
 const isBalanceClicked = ref(false)

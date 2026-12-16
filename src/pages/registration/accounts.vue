@@ -1075,7 +1075,7 @@ export default {
       return finalSeedPhrase.toLowerCase().trim()
         .replace(/\s{2,}/g, ' ') // Remove extra internal whitespaces
         .replace(/[^\x00-\x7F]/g, '') // Remove non-ascii characters
-        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, '') // Remove punctuations
+        .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, '') // Remove punctuations
         .replace(/(\r\n|\n|\r)/gm, ' ') // Remove newlines
     },
     confirmSkipVerification () {
@@ -2739,7 +2739,7 @@ export default {
       // Find first matching supported language
       let selectedLangCode = 'en-us' // default fallback
       const supportedLanguageCodes = Object.keys(supportedLangsI18n)
-      for (let languageCode of languageCodes) {
+      for (const languageCode of languageCodes) {
         // Try exact match first
         if (supportedLanguageCodes.includes(languageCode)) {
           selectedLangCode = languageCode

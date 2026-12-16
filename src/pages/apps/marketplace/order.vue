@@ -1217,7 +1217,7 @@ function savePaymentFundingTx(txData=txListener.value.parseWebsocketDataReceived
     })
     .catch(error => {
       const data = error?.response?.data
-      let errorMessage = errorParser.firstElementOrValue(data?.non_field_errors) ||
+      const errorMessage = errorParser.firstElementOrValue(data?.non_field_errors) ||
                         errorParser.firstElementOrValue(data?.detail)
       dialog.update({
         title: 'Payment verification error',
@@ -1442,7 +1442,7 @@ async function createPaymentSettlementTransactions(dialog) {
       }
     })
   } catch(error) {
-    let message = error?.name === 'SettlementTransactionError'
+    const message = error?.name === 'SettlementTransactionError'
       ? error?.message
       : $t('UnknownErrorOccurred')
 

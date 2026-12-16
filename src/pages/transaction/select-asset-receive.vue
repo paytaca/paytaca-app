@@ -257,7 +257,7 @@ export default {
 
       // For SLP tokens, use store data (API doesn't support SLP yet)
       const vm = this
-      let _assets = this.$store.getters['assets/getAssets'].filter(function (item) {
+      const _assets = this.$store.getters['assets/getAssets'].filter(function (item) {
         if (item) {
           const isBch = item?.id === 'bch'
           const tokenType = item.id?.split?.('/')?.[0]

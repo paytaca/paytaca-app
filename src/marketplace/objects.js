@@ -876,7 +876,7 @@ export class Cart {
 
   get totalItemsCount() {
     let total = 0
-    for(var i = 0; i < this.items.length; i++) {
+    for(let i = 0; i < this.items.length; i++) {
       const quantity = this.items?.[i]?.quantity
       if (isNaN(quantity)) continue
       total += quantity

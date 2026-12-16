@@ -105,24 +105,20 @@ class AuthNftService {
             .addOutputs(outputs)
             
         let result
-        try {
-            // Build the transaction
-            const txHex = tx.build()
-            cardLogger.log('Built transaction hex:', txHex)
+        // Build the transaction
+        const txHex = tx.build()
+        cardLogger.log('Built transaction hex:', txHex)
 
-            if (opts?.broadcast) {
-                const txResult = await watchtower.BCH.broadcastTransaction(txHex)
-                cardLogger.log('Transaction broadcast result:', txResult.data)
-                result = { 
-                    success: txResult.data.success, 
-                    txid: txResult.data.txid, 
-                    category: categoryId 
-                }
-            } else {
-                result = { success: true, txHex }
+        if (opts?.broadcast) {
+            const txResult = await watchtower.BCH.broadcastTransaction(txHex)
+            cardLogger.log('Transaction broadcast result:', txResult.data)
+            result = { 
+                success: txResult.data.success, 
+                txid: txResult.data.txid, 
+                category: categoryId 
             }
-        } catch (error) {
-            throw error
+        } else {
+            result = { success: true, txHex }
         }
 
         return result
@@ -369,7 +365,7 @@ function encodeCommitment({ authorized, merchant, spendLimitSats }) {
     const spendLimitBuf = Buffer.alloc(8);
     spendLimitBuf.writeBigInt64LE(BigInt(spendLimitSats)); // 8 bytes
 
-    let commitmentData = [authorizedBuf, spendLimitBuf]
+    const commitmentData = [authorizedBuf, spendLimitBuf]
 
     // merchant hash
     if (merchant) {

@@ -251,9 +251,9 @@ export default {
 			const vm = this 
 
 			vm.isSorted = false
-			let apiURL = '/ramp-p2p/order/public/'
+			const apiURL = '/ramp-p2p/order/public/'
 
-			let params = {
+			const params = {
 				wallet_hash: this.$store.getters['global/getWallet']('bch').walletHash,
 				page_size: 100, // Increased from 3 to show all pending orders
 				page: this.orderPage 
@@ -277,9 +277,9 @@ export default {
 		async fetchAppeals (overwrite = false) {
 			const vm = this
 
-			let apiURL = '/ramp-p2p/appeal/public/'
+			const apiURL = '/ramp-p2p/appeal/public/'
 
-			let params = {
+			const params = {
 				wallet_hash: vm.$store.getters['global/getWallet']('bch').walletHash,
 				page_size: 100,
 				page: vm.appealPage

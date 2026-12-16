@@ -2,7 +2,7 @@ import axios from 'axios'
 
 export function constructSignData(config, version) {
   let baseData = config.data
-  let timestamp = Date.now()
+  const timestamp = Date.now()
   if (typeof baseData !== 'string') {
     try {
       baseData = JSON.stringify(baseData)

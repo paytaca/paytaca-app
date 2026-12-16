@@ -1178,7 +1178,7 @@ function confirmCancelUnlinkPosDevice(posDevice) {
     })
     .catch(error => {
       console.error(error)
-      let message = $t('CancelUnlinkRequestError', {}, 'Cancel unlink request error')
+      const message = $t('CancelUnlinkRequestError', {}, 'Cancel unlink request error')
       dialog.update({ message: message })
     })
     .finally(() => {

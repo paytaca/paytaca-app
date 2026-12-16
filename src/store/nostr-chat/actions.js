@@ -2315,7 +2315,7 @@ export async function removeReaction ({ state, commit }, { roomId, messageId, em
 export async function publishGiftWraps ({ state }, { giftWraps }) {
   const ws = getWalletState(state)
   // Start with our own relays as fallback
-  let targetRelays = new Set(state.relays)
+  const targetRelays = new Set(state.relays)
 
   // Fetch each recipient's kind:10050 in parallel and add their preferred relays.
   // Cached per-recipient to avoid re-querying relays on every message send to

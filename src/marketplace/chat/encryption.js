@@ -238,7 +238,7 @@ function encryptData(data, key, iv) {
   if (key?.length !== 32) throw new RangeError('Invalid key length')
   const bytes = Buffer.from(data)
   const encryptedChunks = []
-  for (var i = 0; i < bytes.length; i += CHUNK_SIZE) {
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
     encryptedChunks.push(cbc(key, iv).encrypt(bytes.subarray(i, i+CHUNK_SIZE)))
   }
   return Buffer.concat(encryptedChunks).toString('base64')
@@ -257,7 +257,7 @@ function decryptData(data, key, iv, opts={ inputEncoding: 'base64', outputEncodi
   const decryptedChunks = []
   const HEX_CHUNK_SIZE = CHUNK_SIZE+1
 
-  for(var i = 0; i < dataBytes.length; i += HEX_CHUNK_SIZE) {
+  for(let i = 0; i < dataBytes.length; i += HEX_CHUNK_SIZE) {
     decryptedChunks.push(cbc(key, iv).decrypt(dataBytes.subarray(i, i + HEX_CHUNK_SIZE)))
   }
 
@@ -382,7 +382,7 @@ export async function decryptImage(opts={ file: null, privkey: '', pubkeys: '', 
 
   const arrayBuffer = await file?.arrayBuffer()
 
-  for(var i = 0; i < sortedPubkeys.length; i++) {
+  for(let i = 0; i < sortedPubkeys.length; i++) {
     try {
       const pubkeyData = sortedPubkeys[i]
       let [pubkey, sharedSecret, ..._] = pubkeyData.split('|', 2)

@@ -163,11 +163,9 @@ export default {
     preventPull (e) {
       // Prevent pull-to-refresh from triggering when scrollable element is not at top
       let parent = e.target
-      // eslint-disable-next-line no-void
       while (parent !== void 0 && !parent.classList.contains('scroll-y')) {
         parent = parent.parentNode
       }
-      // eslint-disable-next-line no-void
       if (parent !== void 0 && parent.scrollTop > 0) {
         e.stopPropagation()
       }
@@ -453,7 +451,7 @@ export default {
             
             // Check if asset already exists in store
             const existingAssets = vm.$store.getters['assets/getAssets']
-            let asset = existingAssets.find(a => a?.id === assetId)
+            const asset = existingAssets.find(a => a?.id === assetId)
             
             if (asset && asset.logo && asset.symbol && asset.decimals !== undefined) {
               // Use existing asset from store

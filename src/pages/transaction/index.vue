@@ -1160,7 +1160,6 @@ export default {
       for (let i = 0; i < 10; i++) {
         const el = vm._homeTourGetTargetEl()
         if (el) break
-        // eslint-disable-next-line no-await-in-loop
         await new Promise(r => setTimeout(r, 150))
       }
 
@@ -1176,7 +1175,6 @@ export default {
         } catch (_) {}
         await vm.$nextTick()
         // Wait for the footer transition to settle.
-        // eslint-disable-next-line no-await-in-loop
         await new Promise(r => setTimeout(r, 350))
       }
 
@@ -1927,7 +1925,7 @@ export default {
         return ''
       }
 
-      let balance = Number(asset.balance || 0)
+      const balance = Number(asset.balance || 0)
       const computedBalance = balance * Number(assetPrice)
       this.computeWalletYield()
 

@@ -49,7 +49,6 @@ import { shortenAddressForDisplay } from 'src/utils/address-utils'
 import { CashAddressType, decodeCashAddress, encodeCashAddress } from 'bitauth-libauth-v3'
 import CopyButton from 'src/components/CopyButton.vue'
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   multisigWallet: Object,
   darkMode: Boolean,

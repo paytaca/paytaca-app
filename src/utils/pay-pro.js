@@ -1,5 +1,5 @@
 export async function parsePayPro (uri) {
-    let data = {
+    const data = {
       recipient: uri.split('?')[0],
       bip21: {},
       paypro: {}

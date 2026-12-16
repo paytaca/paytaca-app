@@ -21,7 +21,7 @@ export async function discoverAddresses({ commit, state, rootState, rootGetters 
 
     
     // Wallet hash is used as the worker id of the address discovery worker
-    let workerId = payload.multisigWallet.walletHash
+    const workerId = payload.multisigWallet.walletHash
 
     try {
         const worker = getMultisigWorker();

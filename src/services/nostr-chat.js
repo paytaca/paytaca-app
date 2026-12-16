@@ -15,12 +15,12 @@ let _subs = []
 let _authSigner = null
 let _statusInterval = null
 let _resubInterval = null
-let _seenEventIds = new Set()
+const _seenEventIds = new Set()
 let _subscriptionCallbacks = null
 
 // MLS subscription state (separate from gift-wrap subscription)
 let _mlsSubs = []
-let _mlsSeenEventIds = new Set()
+const _mlsSeenEventIds = new Set()
 let _mlsSubscribedRelays = []
 let _mlsSubscribedPubKey = null
 let _mlsSubscribedGroupHexes = []

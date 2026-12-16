@@ -1245,7 +1245,7 @@ export default class ReadOnlyWallet {
 
     let selectedUtxos = await this.selectProposalUtxos(recipients, transactionType, sourceUtxos)
 
-    let outputs = this.recipientsToTransactionOutputs(recipients)
+    const outputs = this.recipientsToTransactionOutputs(recipients)
 
     const change = this.getChangeAddress(undefined, network)
     const changePath = `1/${change.addressIndex}`
@@ -1366,7 +1366,7 @@ export default class ReadOnlyWallet {
     const totalSatoshiOutputs = outputs.reduce((t, o) => t + o.valueSatoshis, 0n)
     const fee = this._estimateFee(inputs, outputs)
 
-    let satoshisChangeAmount = totalSatoshisInputs - totalSatoshiOutputs - fee
+    const satoshisChangeAmount = totalSatoshisInputs - totalSatoshiOutputs - fee
 
     if (satoshisChangeAmount < 0n) {
       throw new Error(`Insufficient BCH balance for fee! Short by ${-satoshisChangeAmount} sats`)

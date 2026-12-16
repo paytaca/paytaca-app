@@ -63,7 +63,7 @@ export async function resolvePrivateKeyFromAddress(address, wallet, maxIndex=100
 
   let path
   const _maxIndex = maxIndex != null ? Math.max(1, parseInt(maxIndex, 10) || 1) : 100
-  for(var index = 0; index < _maxIndex; index++) {
+  for(let index = 0; index < _maxIndex; index++) {
     const receiving = libauthWallet.getAddressAt({ path: `0/${index}`, token: true })
     const change = libauthWallet.getAddressAt({ path: `1/${index}`, token: true })
     if (tokenAddress == receiving) {

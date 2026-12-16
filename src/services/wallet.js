@@ -224,7 +224,7 @@ export class Wallet {
   async getTokenUtxos (tokenId, tokenAddress, opts = {}) {
     cardLogger.log('Fetching token UTXOs for tokenId:', tokenId, 'at tokenAddress:', tokenAddress, 'with options:', opts)
     const wallet = await this.getRawWallet()
-    let handle = tokenAddress ? tokenAddress : this.tokenAddress()
+    const handle = tokenAddress ? tokenAddress : this.tokenAddress()
     
     cardLogger.log('Getting token UTXOs for tokenId:', tokenId, 'at tokenAddress:', tokenAddress)
     if (tokenAddress && isTokenAddress(tokenAddress) === false) {

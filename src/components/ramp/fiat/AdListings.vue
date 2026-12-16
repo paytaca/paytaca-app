@@ -567,11 +567,9 @@ export default {
     },
     preventPull (e) {
       let parent = e.target
-      // eslint-disable-next-line no-void
       while (parent !== void 0 && !parent.classList.contains('scroll-y')) {
         parent = parent.parentNode
       }
-      // eslint-disable-next-line no-void
       if (parent !== void 0 && parent.scrollTop > 0) {
         e.stopPropagation()
       }

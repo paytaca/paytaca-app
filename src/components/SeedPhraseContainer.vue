@@ -118,7 +118,6 @@ export default {
     cleanUpSeedPhrase (seedPhrase) {
       return seedPhrase.toLowerCase().trim()
         .replace(/\s{2,}/g, ' ') // Remove extra internal whitespaces
-        // eslint-disable-next-line no-control-regex
         .replace(/[^\x00-\x7F]/g, '') // Remove non-ascii characters
         .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, '') // Remove punctuations
     },
