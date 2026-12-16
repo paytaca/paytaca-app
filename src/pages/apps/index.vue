@@ -535,7 +535,7 @@ export default {
         {
           id: 'vaults',
           name: this.$t('Vaults', {}, 'Vaults'),
-          description: this.$t('Apps.Vaults.Description', {}, 'Lock BCH into versioned smart contracts with timeouts, price targets, or recurring pledges.'),
+          description: this.$t('Apps.Vaults.Description', {}, 'Lock BCH into smart contract vaults with customizable templates and unlock conditions.'),
           iconName: 'mdi-safe-square-outline',
           path: '/apps/vaults',
           active: true,
