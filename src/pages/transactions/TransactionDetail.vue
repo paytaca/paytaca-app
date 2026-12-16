@@ -205,10 +205,9 @@
               <div
                 v-if="gainLossAmount !== null && gainLossAmount !== undefined && Math.abs(gainLossAmount) > 0.01"
                 class="tx-receipt-row tx-receipt-gain-loss"
-                :class="gainLossClass"
               >
                 <span class="tx-receipt-row-label">{{ $t('MarketMovement', {}, 'Market movement') }}</span>
-                <span class="tx-receipt-row-value">
+                <span class="tx-receipt-row-value" :class="gainLossClass">
                   <q-icon :name="gainLossAmount >= 0 ? 'trending_up' : 'trending_down'" size="16px" class="q-mr-xs" />
                   {{ gainLossText }}
                 </span>
@@ -3252,26 +3251,32 @@ export default {
 }
 
 .tx-receipt-card {
-  --receipt-card-bg: #ffffff;
+  --receipt-card-bg: rgba(255, 255, 255, 0.28);
+  --receipt-card-solid: #f4f8f8;
   position: relative;
   width: 100%;
   max-width: 620px;
   margin: 34px auto 0;
   padding: 30px 28px 0;
   background: var(--receipt-card-bg);
-  border: 1px solid rgba(128, 128, 128, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   border-radius: 28px;
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
   box-shadow:
-    0 24px 60px rgba(15, 23, 42, 0.14),
-    0 2px 8px rgba(15, 23, 42, 0.05);
+    0 18px 44px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.03),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 .tx-receipt-card.dark {
-  --receipt-card-bg: #1b242b;
-  border-color: rgba(255, 255, 255, 0.08);
+  --receipt-card-bg: rgba(255, 255, 255, 0.045);
+  --receipt-card-solid: #2f3f4c;
+  border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.35),
-    0 2px 8px rgba(0, 0, 0, 0.2);
+    0 18px 44px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .tx-receipt-status {
@@ -3287,7 +3292,7 @@ export default {
   justify-content: center;
   color: #fff;
   background: var(--q-primary);
-  border: 4px solid var(--receipt-card-bg);
+  border: 4px solid var(--receipt-card-solid);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--q-primary) 30%, transparent);
 }
 
@@ -3427,7 +3432,6 @@ export default {
   overflow-wrap: anywhere;
 }
 
-.tx-receipt-gain-loss .tx-receipt-row-label,
 .tx-receipt-gain-loss .tx-receipt-row-value {
   font-weight: 600;
 }
