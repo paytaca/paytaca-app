@@ -1,31 +1,33 @@
 import { boot } from 'quasar/wrappers'
 import { App } from '@capacitor/app'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 
 import { parseWalletConnectUri } from '../wallet/walletconnect'
 import { parsePaymentUri } from 'src/wallet/payment-uri'
 import { extractWifFromUrl } from 'src/wallet/sweep'
 
+const NativeApp = registerPlugin('NativeApp')
+
 let wizDeliverySeq = 0
 
 export default boot(({ router, /* store */ }) => {
-
-  App.addListener('appUrlOpen', event => {
-    const url = new URL(event.url);
+  const handleUrl = rawUrl => {
+    const url = new URL(rawUrl);
     // The query can carry secrets (e.g. the wiz: key-exchange `s`, which
     // authenticates this wallet to the dapp), so log a copy without it.
-    const logUrl = new URL(event.url);
+    const logUrl = new URL(rawUrl);
     logUrl.search = '';
     console.log('App URL open', { url: logUrl });
 
     if (url.protocol === 'wiz:') {
       router.push({
         name: 'app-wizard-connect',
-        // String(event.url) rather than String(url): keeps the URI exactly as
+        // rawUrl rather than String(url): keeps the URI exactly as
         // it was tapped, no URL normalization. `t` is a per-delivery nonce —
         // without it, re-tapping the same link while the page is open pushes an
         // identical location, which resolves with a NavigationFailure and the
         // page never sees the delivery (its props come from route.query).
-        query: { uri: String(event.url), confirm: 'true', t: `${Date.now()}-${++wizDeliverySeq}` }
+        query: { uri: String(rawUrl), confirm: 'true', t: `${Date.now()}-${++wizDeliverySeq}` }
       })
     } else if (/\/payment-request\/?$/.test(url.pathname) || /\/apps\/connecta\/?$/.test(url.pathname)) {
       const query = {}
@@ -64,6 +66,12 @@ export default boot(({ router, /* store */ }) => {
       } else if (kind === 'marketplace' && orderId) {
         router.push({ name: 'app-marketplace-order', params: { orderId } })
       }
+    } else if (url.host === 'marketplace.paytaca.com' && /^\/storefront\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)) {
+      // Storefront share: https://marketplace.paytaca.com/storefront/7
+      // Must be checked BEFORE the paytaca:/ethereum: payment branch below —
+      // iOS delivers the universal link as paytaca://marketplace.paytaca.com/storefront/7.
+      const storefrontId = url.pathname.match(/^\/storefront\/([A-Za-z0-9_-]+)\/?$/)[1]
+      router.push({ name: 'app-marketplace-storefront', params: { storefrontId } })
     } else if (url.protocol === 'bitcoincash:') {
       // will need to refactor to have similar behavior as in qr scanner page
       router.push({
@@ -110,6 +118,50 @@ export default boot(({ router, /* store */ }) => {
       const shortUuid = url.pathname.match('/plans/([A-Za-z0-9]+)/?')?.[1];
       router.push({ name: 'payment-hub-subscriptions-index', query: { plan: shortUuid } })
     }
-  })
+  }
+
+  // A cold start delivers the link before this boot file runs: SceneDelegate
+  // flushes the launch URL once the scene is active, when Capacitor's App
+  // plugin has not registered its notification observer yet, so the retained
+  // event is dropped. SceneDelegate also stores the actual scene launch URL,
+  // which NativeApp.consumeLaunchUrl() reads and clears once. App.getLaunchUrl()
+  // is not used on iOS because its lastURL is never cleared.
+  // The retained event and this replay can carry the same link, so dispatch
+  // each link once within the boot window.
+  const bootDelivered = new Set()
+  const deliverUrl = rawUrl => {
+    if (!rawUrl) return
+    const key = String(rawUrl)
+    if (bootDelivered.has(key)) return
+    bootDelivered.add(key)
+    handleUrl(key)
+  }
+
+  App.addListener('appUrlOpen', event => deliverUrl(event.url))
+
+  const deliverLaunchUrl = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        // App.getLaunchUrl() reads Capacitor's sticky lastURL, so it replays the
+        // last deep link on every cold start. Consume the launch URL once, and
+        // skip intents restored from the recents history on Android.
+        const result = await NativeApp.consumeLaunchUrl()
+        deliverUrl(result?.url)
+      } catch (error) {
+        console.error('Unable to read the launch URL', error)
+      }
+      return
+    }
+
+    try {
+      const result = await App.getLaunchUrl()
+      deliverUrl(result?.url)
+    } catch (error) {
+      console.error('Unable to read the launch URL', error)
+    }
+  }
+
+  deliverLaunchUrl()
+    .finally(() => setTimeout(() => bootDelivered.clear(), 1000))
 
 })

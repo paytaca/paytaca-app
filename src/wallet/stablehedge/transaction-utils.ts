@@ -224,15 +224,17 @@ export class TransactionBalancer<U extends TemplateUtxo = TemplateUtxo> {
   }
 
   buildUnsigned() {
-    const { transaction } = cashscriptTxToLibauth('', {
+    const transaction = {
+      version: 2,
       locktime: this.locktime,
-      inputs: this.inputs,
-      outputs: this.outputs,
-    })
-
-    transaction.inputs.forEach((input, index) => {
-      input.unlockingBytecode = new Uint8Array()
-    })
+      inputs: this.inputs.map(input => ({
+        outpointIndex: input.vout,
+        outpointTransactionHash: hexToBin(input.txid),
+        sequenceNumber: 0xfffffffe,
+        unlockingBytecode: new Uint8Array(),
+      })),
+      outputs: this.outputs.map(cashScriptOutputToLibauthOutput),
+    }
 
     return binToHex(encodeTransactionBCH(transaction))
   }

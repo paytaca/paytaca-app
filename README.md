@@ -136,6 +136,10 @@ npm run dev
 | `npm test` | Run Cypress tests |
 | `npm run test:unit` | Run unit tests |
 
+### Documentation
+
+- [JSON Payment Protocol](docs/json-payment-protocol.md) — invoice fees, change addresses, signing lifecycle, and CashToken/NFT handling.
+
 ### Mobile Development
 
 ```bash

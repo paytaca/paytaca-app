@@ -38,3 +38,22 @@ public class DeferredReferralPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 }
+
+@objc(NativeAppPlugin)
+public class NativeAppPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "NativeAppPlugin"
+    public let jsName = "NativeApp"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "consumeLaunchUrl", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func consumeLaunchUrl(_ call: CAPPluginCall) {
+        let url = PaytacaLaunch.pendingURL
+        PaytacaLaunch.pendingURL = nil
+        if let url = url {
+            call.resolve(["url": url])
+        } else {
+            call.resolve()
+        }
+    }
+}

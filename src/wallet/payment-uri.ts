@@ -11,7 +11,7 @@ import { getWalletByNetwork } from './chipnet'
 import SingleWallet from './single-wallet'
 import { TransactionBalancer } from './stablehedge/transaction-utils'
 import { toTokenAddress } from 'src/utils/crypto'
-import { watchtowerUtxoToCashscriptP2pkh } from 'src/utils/utxo-utils'
+import { watchtowerUtxoToCashscript, watchtowerUtxoToCashscriptP2pkh } from 'src/utils/utxo-utils'
 import { isTokenAddress } from 'src/utils/address-utils'
 import type { AxiosResponse } from 'axios'
 import type { WatchtowerUtxo } from 'src/utils/utxo-utils'
@@ -154,7 +154,24 @@ type TokenBalancerOutput = BalancerOutput & { token: NonNullable<BalancerOutput[
 
 type NftBalancerOutput = BalancerOutput & { token: NonNullable<BalancerOutput['token']> & { nft: NonNullable<NonNullable<BalancerOutput['token']>['nft']> } }
 
+type PreparedJppTx = {
+  builder: TransactionBalancer
+  verified: boolean
+  feePerByte: number
+  networkFee: bigint
+  inputUtxos: WatchtowerUtxo[]
+}
+
 type TxConfirmations = { txid: string | undefined, confirmations: number | undefined }
+
+export const JPP_DEFAULT_FEE_PER_BYTE = 1.1
+export const JPP_MAX_FEE_PER_BYTE = 5
+
+// A P2PKH input without its unlocking bytecode is 41 bytes (32-byte outpoint
+// hash + 4-byte index + 1-byte script length + 4-byte sequence). 108 bytes is
+// the conservative maximum unlocking bytecode size for ECDSA, so 149 bytes
+// covers the signed input before the private key is available.
+const JPP_P2PKH_INPUT_SIZE = 32 + 4 + 1 + 108 + 4
 
 /**
  * Payment URI scheme for Paytaca app:
@@ -402,8 +419,9 @@ export class JSONPaymentProtocol {
   declare transactions: string[]
   declare source?: JPPSource | null
   declare opts: JppOpts | undefined
-  declare preparedTx?: { builder: TransactionBalancer, verified: boolean }
-  declare signedTxHex?: string
+  declare wallet?: Wallet | SingleWallet | null
+  declare preparedTx?: PreparedJppTx | null
+  declare signedTxHex?: string | null
   declare verifyRequest?: JppRequestOpts
   declare verifyResponse?: AxiosResponse
   declare paymentRequest?: JppPayRequestOpts
@@ -415,10 +433,22 @@ export class JSONPaymentProtocol {
     this._data = data
     this.transactions = []
 
-    if (this.parsed.paymentUrl) {
-      this.source = JPPSourceTypes.resolve(this.parsed.paymentUrl)
+    const paymentUrl = this.parsed.paymentUrl
+    if (paymentUrl && !JSONPaymentProtocol.isHttpsUrl(paymentUrl)) {
+      throw JsonPaymentProtocolError('Payment server must use HTTPS')
+    }
+    if (paymentUrl) {
+      this.source = JPPSourceTypes.resolve(paymentUrl)
     }
     this.opts = opts
+  }
+
+  static isHttpsUrl(url: string | URL) {
+    try {
+      return new URL(url).protocol === 'https:'
+    } catch {
+      return false
+    }
   }
 
   get expired() {
@@ -466,17 +496,70 @@ export class JSONPaymentProtocol {
     )
   }
 
+  static parseFeePerByte(value: unknown) {
+    const feePerByte = Number(value)
+    return Number.isFinite(feePerByte) && feePerByte > 0
+      ? feePerByte
+      : JPP_DEFAULT_FEE_PER_BYTE
+  }
+
+  get feePerByte() {
+    return JSONPaymentProtocol.parseFeePerByte(this.parsed.requiredFeePerByte)
+  }
+
+  validateFeeRate() {
+    const feePerByte = this.feePerByte
+    if (feePerByte > JPP_MAX_FEE_PER_BYTE) {
+      throw JsonPaymentProtocolError(
+        `Invoice fee rate is too high (${feePerByte} sat/byte, maximum ${JPP_MAX_FEE_PER_BYTE})`
+      )
+    }
+    return feePerByte
+  }
+
+  validateNetwork() {
+    const network = String(this.parsed.network || '').toLowerCase()
+    if (network && network !== 'main' && network !== 'mainnet') {
+      throw JsonPaymentProtocolError('Unsupported network')
+    }
+    return network
+  }
+
+  static toBuilderOutput(output: JppRequestOutput) {
+    return {
+      to: output.address,
+      amount: BigInt(new BigNumber(output.amount).valueOf()),
+      token: !output.token ? undefined : {
+        category: output.token.category,
+        amount: BigInt(output.token.amount ?? 0),
+        nft: !output.token.nft?.capability ? undefined : {
+          capability: output.token.nft.capability,
+          commitment: output.token.nft.commitment ?? '',
+        },
+      },
+    } as BalancerOutput
+  }
+
+  get networkFee() {
+    return Number(this.preparedTx?.networkFee || 0n)
+  }
+
+  get totalWithFee() {
+    return this.total + this.networkFee
+  }
+
   get errors() {
     const errors: string[] = []
     if (this.parsed.currency !== 'BCH') errors.push('Unsupported currency')
-    if (this.parsed.network && this.parsed.network !== 'main') errors.push('Invalid network')
+    const network = String(this.parsed.network || '').toLowerCase()
+    if (network && network !== 'main' && network !== 'mainnet') errors.push('Invalid network')
 
     if (!this.parsed.outputs.length) errors.push('No outputs found')
     return errors
   }
 
   get isValid() {
-    return Boolean(this.errors.length)
+    return this.errors.length === 0
   }
 
   get txids() {
@@ -493,8 +576,8 @@ export class JSONPaymentProtocol {
     const tokenAmountsMap = new Map<string, number>();
     for (const output of this.parsed.outputs) {
       const category = output?.token?.category;
-      if (!category || output?.token?.nft?.capability) continue
-      const amount = output.token!.amount;
+      const amount = Number(output?.token?.amount || 0);
+      if (!category || !amount) continue
       const subtotal = tokenAmountsMap.get(category) || 0;
       tokenAmountsMap.set(category, subtotal + amount);
     }
@@ -524,8 +607,8 @@ export class JSONPaymentProtocol {
   async getUtxosFromWallet(wallet: Wallet | SingleWallet, category?: string, nft?: { capability: string, commitment: string }) {
     const params = {
       confirmed: this.source == JPPSourceTypes.BITPAY ? true : undefined,
-      is_cashtoken: category ? true : undefined,
-      is_cashtoken_nft: nft?.capability ? true : undefined,
+      is_cashtoken: category ? true : false,
+      is_cashtoken_nft: category ? Boolean(nft?.capability) : undefined,
     }
 
     const bchWallet: WatchtowerClient['BCH'] = wallet instanceof SingleWallet
@@ -549,6 +632,7 @@ export class JSONPaymentProtocol {
   }
 
   async prepareTransaction(wallet: Wallet | SingleWallet, changeAddress?: string) {
+    this.validateNetwork()
     if (this.parsed.outputs.find(output => !output.address.startsWith('bitcoincash') && !output.address.startsWith('bchtest:'))) {
       throw JsonPaymentProtocolError('Invalid recipient address')
     }
@@ -566,29 +650,27 @@ export class JSONPaymentProtocol {
     }
 
     const txBuilder = new TransactionBalancer()
-    txBuilder.feePerByte = this.parsed.requiredFeePerByte || 1.1
+    const feePerByte = this.validateFeeRate()
+    // Keep the wallet for signPreparedTx; preparation deliberately does not
+    // derive any private keys.
+    this.wallet = wallet
+    txBuilder.feePerByte = feePerByte
+    // Signing is deferred until signPreparedTx(), so size inputs using the
+    // conservative signed P2PKH size instead of deriving keys here.
+    txBuilder.inputSizeCalculator = () => JPP_P2PKH_INPUT_SIZE
 
     for (let i = 0; i < this.parsed.outputs.length; i++) {
-      const output = this.parsed.outputs[i]!
-      const sendAmount = new BigNumber(output.amount)
-      txBuilder.outputs.push({
-        to: output.address,
-        amount: BigInt(sendAmount.valueOf()),
-        token: !output.token ? undefined : {
-          category: output.token.category,
-          amount: BigInt(output.token.amount),
-          nft: output.token.nft,
-        }
-      } as BalancerOutput)
+      txBuilder.outputs.push(JSONPaymentProtocol.toBuilderOutput(this.parsed.outputs[i]!))
     }
 
-    const nftOutputs = txBuilder.outputs.filter((output): output is NftBalancerOutput => Boolean(output?.token?.nft))
-    const ftCatagories = txBuilder.outputs
-      .filter((output): output is TokenBalancerOutput => Boolean(output?.token && !output?.token?.nft))
+    const nftOutputs = txBuilder.outputs.filter((output): output is NftBalancerOutput => Boolean(output?.token?.nft?.capability))
+    const tokenCategories = txBuilder.outputs
+      .filter((output): output is TokenBalancerOutput => Boolean(output?.token?.category))
       .map(output => output.token.category)
       .filter((element, index, list) => list.indexOf(element) === index)
 
     const utxosMap = new Map<string, number>();
+    const inputUtxos: WatchtowerUtxo[] = []
     await Promise.all(nftOutputs.map(async nftOutput => {
       const utxos = await this.getUtxosFromWallet(
         wallet, nftOutput.token.category, nftOutput.token.nft
@@ -596,26 +678,30 @@ export class JSONPaymentProtocol {
       const utxo = utxos.find(utxo => {
         return utxo.tokenid == nftOutput.token.category &&
           utxo.capability == nftOutput.token.nft.capability &&
-          utxo.commitment == nftOutput.token.nft.commitment && 
+          utxo.commitment == nftOutput.token.nft.commitment &&
           !utxosMap.has(`${utxo.txid}:${utxo.vout}`)
       })
       if (!utxo) throw JsonPaymentProtocolError('Not enough token NFT balance')
       utxosMap.set(`${utxo.txid}:${utxo.vout}`, 1)
 
-      const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(utxo, wallet);
-      txBuilder.inputs.push(parsedUtxo as BalancerInput)
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(utxo) as BalancerInput)
+      inputUtxos.push(utxo)
     }))
 
-    await Promise.all(ftCatagories.map(async category => {
-      const ftUtxos = await this.getUtxosFromWallet(wallet, category)
-      for (const ftUtxo of ftUtxos) {
-        if (txBuilder.tokenChange(category) >= 0n) break
+    await Promise.all(tokenCategories.map(async category => {
+      if (txBuilder.tokenChange(category) < 0n) {
+        const ftUtxos = await this.getUtxosFromWallet(wallet, category)
+        for (const ftUtxo of ftUtxos) {
+          if (txBuilder.tokenChange(category) >= 0n) break
 
-        if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
-        utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
+          // Never spend an NFT just to source fungible tokens.
+          if (ftUtxo.capability || ftUtxo.tokenid !== category) continue
+          if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
+          utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
 
-        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(ftUtxo, wallet);
-        txBuilder.inputs.push(parsedUtxo as BalancerInput)
+          txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo) as BalancerInput)
+          inputUtxos.push(ftUtxo)
+        }
       }
 
       const excessTokens = txBuilder.tokenChange(category);
@@ -632,15 +718,39 @@ export class JSONPaymentProtocol {
       }
     }))
 
+    // Safety net for any token category introduced by an input: keep token
+    // balances non-negative and return any remaining balance as change.
+    const inputTokenCategories = new Set(
+      txBuilder.inputs
+        .filter((input): input is typeof input & { token: NonNullable<typeof input.token> } => Boolean(input?.token?.category))
+        .map(input => input.token.category)
+    )
+    for (const category of inputTokenCategories) {
+      const excessTokens = txBuilder.tokenChange(category)
+      if (excessTokens < 0n) {
+        throw JsonPaymentProtocolError('Not enough token balance')
+      }
+      if (excessTokens > 0n) {
+        txBuilder.outputs.push({
+          to: toTokenAddress(changeAddress),
+          amount: 1000n,
+          token: { category, amount: excessTokens },
+        })
+      }
+    }
+
     const bchUtxos = await this.getUtxosFromWallet(wallet);
     for (const bchUtxo of bchUtxos) {
       if (txBuilder.excessSats >= 0n) break
 
+      // Never use a token-bearing UTXO to fund BCH fees; its tokens would be
+      // spent without a corresponding output.
+      if (bchUtxo.tokenid || bchUtxo.capability) continue
       if (utxosMap.has(`${bchUtxo.txid}:${bchUtxo.vout}`)) continue
       utxosMap.set(`${bchUtxo.txid}:${bchUtxo.vout}`, 1)
 
-      const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(bchUtxo, wallet);
-      txBuilder.inputs.push(parsedUtxo as BalancerInput)
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(bchUtxo) as BalancerInput)
+      inputUtxos.push(bchUtxo)
     }
 
     const changeOutput = { to: changeAddress!, amount: 546n }
@@ -680,13 +790,23 @@ export class JSONPaymentProtocol {
       iterations++
     }
     
-    // Final validation: ensure we're not underpaying
+    // Final validation: ensure we're not underpaying or overpaying beyond the
+    // expected size-based fee. The tolerance covers the change output being
+    // dropped as dust and any compact-size rounding.
     const finalExcess = txBuilder.excessSats
     if (finalExcess < 0n) {
       throw JsonPaymentProtocolError('Insufficient funds for transaction including fees')
     }
 
-    this.preparedTx = { builder: txBuilder, verified: false }
+    const networkFee = txBuilder.inputSats - txBuilder.outputSats
+    const feeTolerance = BigInt(Math.ceil(
+      (34 + 2 * txBuilder.inputs.length) * feePerByte
+    )) + 556n
+    if (networkFee > txBuilder.txFee + feeTolerance) {
+      throw JsonPaymentProtocolError('Network fee outside expected range')
+    }
+
+    this.preparedTx = { builder: txBuilder, verified: false, feePerByte, networkFee, inputUtxos }
     return this.preparedTx
   }
 
@@ -694,18 +814,41 @@ export class JSONPaymentProtocol {
     if (!this.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction unprepared')
     if (!this.preparedTx?.verified) throw JsonPaymentProtocolError('Transaction not verified')
 
-    this.signedTxHex = this.preparedTx.builder.build()
-    return this.signedTxHex
+    const wallet = this.wallet
+    if (!wallet) throw JsonPaymentProtocolError('Wallet unavailable for signing')
+
+    const { builder, inputUtxos } = this.preparedTx
+    if (!Array.isArray(inputUtxos) || inputUtxos.length !== builder.inputs.length) {
+      throw JsonPaymentProtocolError('Prepared transaction inputs are incomplete')
+    }
+
+    // Private keys are only derived once the payment is authorised and verified.
+    // They are attached only for the duration of the build so the payment
+    // object does not retain signing material.
+    try {
+      builder.inputs.forEach((input, index) => {
+        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(inputUtxos[index]!, wallet)
+        if (parsedUtxo.template) input.template = parsedUtxo.template
+      })
+
+      this.signedTxHex = builder.build()
+      return this.signedTxHex
+    } finally {
+      builder.inputs.forEach(input => {
+        delete input.template
+      })
+    }
   }
 
   async verifyPayment() {
+    if (!this?.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction not prepared')
+
     // Bitcoin.com payment request doesnt seem to have verify payment
     if (this.source === JPPSourceTypes.BITCOIN_COM || this.source === JPPSourceTypes.ANYPAY) {
       this.preparedTx!.verified = true
       return
     }
 
-    if (!this?.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction not prepared') 
     const unsignedTransaction = this?.preparedTx?.builder?.buildUnsigned()
 
     const requestOpts: JppRequestOpts = {
@@ -759,6 +902,12 @@ export class JSONPaymentProtocol {
       if (typeof error?.response?.data?.msg === 'string') throw JsonPaymentProtocolError(error?.response?.data?.msg)
       throw error
     }
+  }
+
+  clearSigningState() {
+    this.wallet = null
+    this.preparedTx = null
+    this.signedTxHex = null
   }
 
   async pay() {
@@ -881,6 +1030,9 @@ export class JSONPaymentProtocol {
     const paymentUrl = link
     const searchParams = Object.fromEntries(link.searchParams.entries())
     if (searchParams?.r) link = new URL(searchParams?.r)
+    if (!JSONPaymentProtocol.isHttpsUrl(link)) {
+      throw JsonPaymentProtocolError('Payment server must use HTTPS')
+    }
 
     let method = 'get'
     let data: JppPaymentOption | undefined
@@ -962,7 +1114,9 @@ export class JSONPaymentProtocol {
     try {
       let link = new URL(paymentUri)
       const searchParams = Object.fromEntries(link.searchParams.entries())
-      return new URL(String(searchParams?.r))
+      link = new URL(String(searchParams?.r))
+      if (!JSONPaymentProtocol.isHttpsUrl(link)) return null
+      return link
     } catch(error) {
       console.error(error)
     }

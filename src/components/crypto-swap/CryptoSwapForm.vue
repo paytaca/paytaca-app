@@ -1,5 +1,5 @@
 <template>
-  <div class="cash-in-swap">
+  <div class="crypto-swap">
     <div class="tabs-wrapper q-mb-md" v-if="showTabs">
       <div class="crypto-swap-tabs" :class="getDarkModeClass(darkMode)">
         <button
@@ -8,6 +8,7 @@
           :style="activeTab === 'swap' ? `background-color: ${getThemeColor()} !important; color: #fff !important;` : ''"
           @click="activeTab = 'swap'"
         >
+          <q-icon name="mdi-swap-horizontal" size="18px" class="q-mr-xs"/>
           {{ $t('Swap') }}
         </button>
         <button
@@ -16,30 +17,30 @@
           :style="activeTab === 'history' ? `background-color: ${getThemeColor()} !important; color: #fff !important;` : ''"
           @click="activeTab = 'history'"
         >
+          <q-icon name="mdi-history" size="18px" class="q-mr-xs"/>
           {{ $t('History') }}
         </button>
       </div>
     </div>
 
-    <cash-in-swap-history v-if="activeTab === 'history'" />
+    <crypto-swap-history v-if="activeTab === 'history'" ref="history" />
 
     <template v-else>
-      <div v-if="checkingPermission" class="q-mx-md">
-        <q-skeleton type="rect" height="300px" style="border-radius: 15px;" />
-        <q-skeleton type="rect" height="140px" class="q-mt-md" style="border-radius: 15px;" />
-        <div class="row q-py-md justify-center">
-          <q-skeleton type="text" width="50%" />
-        </div>
-        <q-skeleton type="rect" height="50px" style="border-radius: 25px;" />
-      </div>
+      <q-card v-if="checkingPermission" class="br-15 pt-card-2" :class="getDarkModeClass(darkMode)">
+        <q-card-section>
+          <q-skeleton type="rect" height="300px" style="border-radius: 15px;" />
+          <q-skeleton type="rect" height="140px" class="q-mt-md" style="border-radius: 15px;" />
+          <div class="row q-py-md justify-center">
+            <q-skeleton type="text" width="50%" />
+          </div>
+          <q-skeleton type="rect" height="50px" style="border-radius: 25px;" />
+        </q-card-section>
+      </q-card>
       <RampShiftForm
         v-else
         ref="shiftForm"
-        mode="cashin"
-        lock-settle
+        mode="swap"
         :is-allowed="isAllowed"
-        :settle-address-override="settleAddress"
-        :allowed-deposit-coins="allowedDepositCoins"
         v-on:update:state="onStateChange"
       />
     </template>
@@ -48,7 +49,7 @@
 
 <script>
 import RampShiftForm from 'src/components/ramp/crypto/RampShiftForm.vue'
-import CashInSwapHistory from 'src/components/cash-in/CashInSwapHistory.vue'
+import CryptoSwapHistory from 'src/components/crypto-swap/CryptoSwapHistory.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 let shiftPermission = null
@@ -68,20 +69,10 @@ function loadShiftPermission (axios) {
 }
 
 export default {
-  name: 'CashInSwap',
+  name: 'CryptoSwapForm',
   components: {
     RampShiftForm,
-    CashInSwapHistory
-  },
-  props: {
-    settleAddress: {
-      type: String,
-      default: ''
-    },
-    allowedDepositCoins: {
-      type: Array,
-      default: null
-    }
+    CryptoSwapHistory
   },
   emits: ['update:state', 'created'],
   data () {
@@ -137,6 +128,15 @@ export default {
       this.legState = 'form'
       this.activeTab = 'swap'
       if (this.$refs.shiftForm) this.$refs.shiftForm.reset()
+    },
+    async refresh () {
+      shiftPermission = null
+      await this.loadPermission()
+      if (this.activeTab === 'history') {
+        if (this.$refs.history) this.$refs.history.reload()
+      } else if (this.$refs.shiftForm) {
+        this.$refs.shiftForm.updateConvertionRate()
+      }
     }
   },
   mounted () {
@@ -149,14 +149,17 @@ export default {
 .tabs-wrapper {
   display: flex;
   justify-content: center;
+  padding: 0 8px;
 }
 
 .crypto-swap-tabs {
   display: inline-flex;
-  gap: 8px;
+  gap: clamp(4px, 1.5vw, 8px);
   background-color: rgb(242, 243, 252);
-  border-radius: 28px;
-  padding: 6px;
+  border-radius: 24px;
+  padding: 4px;
+  max-width: 100%;
+  box-sizing: border-box;
 
   &.dark {
     background-color: rgba(255, 255, 255, 0.1);
@@ -164,9 +167,9 @@ export default {
 }
 
 .crypto-swap-tab {
-  min-width: 110px;
-  height: 44px;
-  border-radius: 22px;
+  min-width: clamp(90px, 25vw, 120px);
+  height: 40px;
+  border-radius: 20px;
   border: none;
   color: #4C4F4F;
   background-color: transparent;
@@ -174,8 +177,9 @@ export default {
   cursor: pointer;
   transition: all 0.3s;
   font-weight: 500;
-  font-size: 14px;
-  padding: 0 16px;
+  font-size: clamp(12px, 3vw, 14px);
+  padding: 0 clamp(12px, 4vw, 20px);
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -198,8 +202,40 @@ export default {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-blue {
+  background-color: #42a5f5 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-gold {
+  background-color: #ffa726 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-green {
+  background-color: #4caf50 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-red {
+  background-color: #f54270 !important;
+}
+
 .crypto-swap-tab.active-theme-btn.dark {
   color: #fff !important;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-blue:hover {
+  background-color: #1e88e5 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-gold:hover {
+  background-color: #fb8c00 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-green:hover {
+  background-color: #43a047 !important;
+}
+
+.crypto-swap-tab.active-theme-btn.theme-glassmorphic-red:hover {
+  background-color: #e91e63 !important;
 }
 </style>

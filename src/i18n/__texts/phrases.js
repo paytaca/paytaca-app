@@ -1705,7 +1705,7 @@ const phrases = {
       'Apps.CauldronDEX.Description': 'Swap or provide CashTokens liquidity on Cauldron DEX',
       'Apps.Card.Description': 'Manage your Paytaca Card and view your card activity.',
       'Apps.Chat.Description': 'Private and group messaging over Nostr.',
-      'Apps.CryptoSwap.Description': 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.',
+      'Apps.CryptoSwap.Description': 'Swap your other cryptocurrencies to BCH or vice versa',
       'Apps.AnyHedge.Description': 'Create hedges/longs to manage BCH price volatility exposure.',
       'Apps.Stablehedge.Description': 'Mint and redeem stable tokens backed by BCH.',
       'Apps.WalletConnect.Description': 'Connect Paytaca to dApps using WalletConnect.',
@@ -2078,6 +2078,10 @@ const phrases = {
       ExpiresIn: 'Expires in',
       InvoiceExpired: 'This invoice has expired and cannot be paid',
       InvoiceExpiringSoon: 'This invoice is about to expire',
+      PaymentServer: 'Payment server',
+      PreparingTransaction: 'Preparing transaction',
+      CompletingPayment: 'Completing payment',
+      TotalIncludingNetworkFee: 'Total including network fee',
       ChartUnavailableOffline: 'Chart unavailable offline',
       ImageNotAvailable: 'Image not available',
       QRSaved: 'QR saved',
@@ -2227,6 +2231,11 @@ const phrases = {
       LiftTokenNotFoundError: 'LIFT token not found on Cauldron',
       LiftTokenPriceFetchError: 'Unable to fetch LIFT price from Cauldron',
       CheckRewardsAppInstructionsText: 'Check the Rewards app for a detailed breakdown of your points.',
+      RewardsSuspendedTitle: 'Rewards',
+      RewardsSuspendedMessage: 'Your Rewards access is suspended pending verification.',
+      RewardsSuspendedSupportMessage: 'If you believe this is a mistake, contact support.',
+      RewardsSuspendedAddressLabel: 'Address',
+      RewardsSuspendedWalletIdLabel: 'Wallet ID',
 
       // index page
       ReferralBannerText: "Missed your referral code? Enter it before it's too late!",
@@ -2627,11 +2636,29 @@ const phrases = {
       BroadcastTimedOut: 'Broadcast timed out. The backend took too long to respond.',
       TxAlreadySent: 'The transaction was already sent. Please check your balance.',
       NotApplicable: 'N/A'
+    },
+    {
+      Deprecated: 'Deprecated',
+      OutgoingPayment: 'Outgoing payment',
+      SentViaPaytaca: 'Sent via Paytaca',
+      ValueAtTime: 'Value at the time',
+      TotalSent: 'Total sent',
+      SecuredOnBitcoinCash: 'Secured on Bitcoin Cash',
+      SecuredOnBitcoinCashDescription: 'This transaction is recorded on the Bitcoin Cash blockchain.',
+      ToAddress: 'To address',
+      MarketMovement: 'Market movement',
+      NoVaultsYetTitle: 'No vaults yet',
+      ReceivedViaPaytaca: 'Received via Paytaca',
+      TotalReceived: 'Total received',
+      FromAddress: 'From address',
+      IncomingPayment: 'Incoming payment',
+      Nft: 'NFT'
     }
   ],
   dynamic: [
     {
       AndMoreAddresses: "and {addressCount} more addresses",
+      NftWithAmount: "NFT + {amount}",
       ApprovingTokenName: "Approving {tokenInfoName}",
       DeviceAddedIDNo: "Device added #{ID}",
       FailedUpdateDeviceIDNo: "Failed to update device #{ID}",

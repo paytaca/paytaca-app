@@ -336,6 +336,7 @@ function reducer (state: Loose) {
           // Remove session-only state that should never be persisted
           if (serializedGlobal && typeof serializedGlobal === 'object') {
             delete serializedGlobal.isUnlocked
+            delete serializedGlobal.rewardsSuspendedByWallet
             delete serializedGlobal.appInitialLoadComplete
             delete serializedGlobal.walletSwitchInProgress
             delete serializedGlobal.walletSwitchLoading

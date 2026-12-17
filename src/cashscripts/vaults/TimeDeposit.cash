@@ -1,0 +1,8 @@
+pragma cashscript ^0.13.0;
+
+contract TimeDeposit(pubkey ownerPk, int unlockTime) {
+    function withdraw(sig ownerSig) {
+        require(tx.time >= unlockTime);
+        require(checkSig(ownerSig, ownerPk));
+    }
+}

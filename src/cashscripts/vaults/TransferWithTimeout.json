@@ -1,0 +1,49 @@
+{
+  "contractName": "TransferWithTimeout",
+  "constructorInputs": [
+    { "name": "sender", "type": "bytes20" },
+    { "name": "recipient", "type": "bytes20" },
+    { "name": "timeout", "type": "int" }
+  ],
+  "abi": [
+    {
+      "name": "transfer",
+      "inputs": [
+        { "name": "recipientSig", "type": "sig" },
+        { "name": "recipientPk", "type": "pubkey" }
+      ]
+    },
+    {
+      "name": "timeout",
+      "inputs": [
+        { "name": "senderSig", "type": "sig" },
+        { "name": "senderPk", "type": "pubkey" }
+      ]
+    }
+  ],
+  "bytecode": "OP_3 OP_PICK OP_0 OP_NUMEQUAL OP_IF OP_5 OP_PICK OP_HASH160 OP_ROT OP_EQUALVERIFY OP_3 OP_ROLL OP_4 OP_ROLL OP_CHECKSIG OP_NIP OP_NIP OP_NIP OP_ELSE OP_3 OP_ROLL OP_1 OP_NUMEQUALVERIFY OP_4 OP_PICK OP_HASH160 OP_EQUALVERIFY OP_2SWAP OP_SWAP OP_CHECKSIGVERIFY OP_SWAP OP_CHECKLOCKTIMEVERIFY OP_2DROP OP_1 OP_ENDIF",
+  "source": "pragma cashscript ^0.13.0;\n\ncontract TransferWithTimeout(bytes20 sender, bytes20 recipient, int timeout) {\n    function transfer(sig recipientSig, pubkey recipientPk) {\n        require(hash160(recipientPk) == recipient);\n        require(checkSig(recipientSig, recipientPk));\n    }\n    function timeout(sig senderSig, pubkey senderPk) {\n        require(hash160(senderPk) == sender);\n        require(checkSig(senderSig, senderPk));\n        require(tx.time >= timeout);\n    }\n}\n",
+  "fingerprint": "f36830804e6a9f10f4d0bce2e22f06725c968fda9d2d8e6f14b748801dbde02c",
+  "debug": {
+    "bytecode": "5379009c635579a97b88537a547aac77777767537a519d5479a988727cad7cb16d5168",
+    "sourceMap": "4:4:7:5;;;;;5:24:5:35;;:16::36:1;:40::49:0;:8::51:1;6:25:6:37:0;;:39::50;;:8::53:1;4:60:7:5;;;:4;8::12::0;;;;9:24:9:32;;:16::33:1;:8::45;10:25:10:44:0;;:8::47:1;11:27:11:34:0;:8::36:1;8:53:12:5;;3:0:13:1",
+    "logs": [],
+    "requires": [
+      { "ip": 12, "line": 5 },
+      { "ip": 18, "line": 6 },
+      { "ip": 29, "line": 9 },
+      { "ip": 32, "line": 10 },
+      { "ip": 34, "line": 11 }
+    ],
+    "sourceTags": "15:17:sc"
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.13.3",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-11T15:47:27.278Z"
+}

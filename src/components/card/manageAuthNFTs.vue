@@ -83,21 +83,25 @@
       <q-separator horizontal :dark="$q.dark.isActive" class="row q-my-sm" />
       <div class="row justify-between items-center q-gutter-x-sm q-mx-md">
         <span>{{ $t('Authorization', {}, 'Authorization') }}</span> 
-        <q-toggle 
+        <q-toggle
           left-label
           :label="globalAuthNftAuthorizedLabel"
-          :model-value="globalAuthNft.authorized"
+          :model-value="globalAuthNft?.authorized ?? false"
+          :disable="!canEditGlobalAuthNft"
           color="primary"
-          @update:model-value="mutateGlobalAuthNft(!globalAuthNft.authorized, null)"
+          @update:model-value="mutateGlobalAuthNft($event, null)"
         />
       </div>
       <div class="row justify-between items-center q-gutter-x-sm q-mx-md">
         <span>{{ $t('SpendLimit', {}, 'Spend Limit') }}</span> 
         <div>
-          <span v-if="globalAuthNft.spendLimitSats !== null">{{ `${satoshiToBch(globalAuthNft.spendLimitSats)} BCH (per transaction)` }}</span>
-          <span v-else>...</span>
-          <q-btn flat dense :label="$t('Edit', {}, 'Edit')" color="primary" class="q-px-sm q-ml-sm" @click="onEditGlobalSpendLimit"/>
+          <span v-if="globalAuthNft">{{ `${satoshiToBch(globalAuthNft.spendLimitSats)} BCH (per transaction)` }}</span>
+          <span v-else>—</span>
+          <q-btn flat dense :disable="!canEditGlobalAuthNft" :label="$t('Edit', {}, 'Edit')" color="primary" class="q-px-sm q-ml-sm" @click="onEditGlobalSpendLimit"/>
         </div>
+      </div>
+      <div v-if="!loadingGlobalAuthNft && !globalAuthNft" class="row justify-end q-mx-md">
+        <q-btn flat dense :label="$t('Retry', {}, 'Retry')" color="primary" @click="loadGlobalAuthNft()" />
       </div>
 
     </div>
@@ -458,18 +462,23 @@ export default {
       selectedNFT: {
         id: null
       },
-      globalAuthNft: {
-        authorized: null
-      },
+      globalAuthNft: null,
       loadingGlobalAuthNft: false
     }
   },
   computed: {
     globalAuthNftAuthorizedLabel() {
-      if (this.globalAuthNft.authorized === null) {
-        return this.$t('Loading', {}, 'Loading...')
-      }
+      if (this.loadingGlobalAuthNft) return this.$t('Loading', {}, 'Loading...')
+      if (!this.globalAuthNft) return this.$t('Unavailable', {}, 'Unavailable')
       return this.globalAuthNft.authorized ? this.$t('Enabled', {}, 'Enabled') : this.$t('Disabled', {}, 'Disabled')
+    },
+    canEditGlobalAuthNft() {
+      if (!this.globalAuthNft || this.loadingGlobalAuthNft) return false
+      try {
+        return this.card.getRawContract().tokenAddress === this.card.tokenAddress
+      } catch {
+        return false
+      }
     },
     userLocation() {
       return this.$store.getters['card/userLocation']
@@ -534,6 +543,7 @@ export default {
     getDarkModeClass,
 
     mutateGlobalAuthNft(authorized, spendLimitSats) {
+      if (!this.canEditGlobalAuthNft) return
       this.$q.loading.show({
         message: this.$t('UpdatingGlobalAuthenticationNFT', {}, 'Updating Global Authentication NFT...'),
         spinnerColor: 'primary',
@@ -543,7 +553,7 @@ export default {
       // mutate the globalAuthNft
       this.card.mutateGlobalAuthToken({ authorized, spendLimitSats })
         .then(async () => {
-          await this.loadGlobalAuthNft()
+          await this.loadGlobalAuthNft(5)
           this.$q.dialog({
             title: this.$t('Success', {}, 'Success'),
             message: this.$t('GlobalAuthenticationNFTMutatedSuccessfully', {}, 'Global Authentication NFT has been mutated successfully.'),
@@ -559,12 +569,12 @@ export default {
           })
         })
         .finally(() => {
-          this.loadingGlobalAuthNft = false
           this.$q.loading.hide()
         })
     },
 
     onEditGlobalSpendLimit() {
+      if (!this.canEditGlobalAuthNft) return
       this.$q.dialog({
         title: this.$t('EditGlobalSpendLimit', {}, 'Edit Global Spend Limit'),
         message: this.$t('EnterNewGlobalSpendLimit', {}, 'Enter the new spend limit for the Global Authentication NFT (in BCH):'),
@@ -721,30 +731,25 @@ export default {
       })
     },
 
-    // Add exponential backoff retry for loading global auth NFT
-    async loadGlobalAuthNft(interval = 1000, retries = 5) {
+    async loadGlobalAuthNft(retries = 0) {
+      if (this.loadingGlobalAuthNft) return
       this.loadingGlobalAuthNft = true
+      this.globalAuthNft = null
       try {
-        const globalAuthNft = await this.card.getGlobalAuthNft()
-        if (Object.keys(globalAuthNft).length > 0) {
-          this.globalAuthNft = globalAuthNft
-          return globalAuthNft
-        }
-        if (retries > 0) {
-          await new Promise(resolve => setTimeout(resolve, interval))
-          return this.loadGlobalAuthNft(interval * 2, retries - 1)
-        }
-      } catch (error) {
-        cardLogger.error('Error loading global auth NFT:', error.message || error)
-        this.globalAuthNft = { authorized: false }
-        if (retries > 0) {
-          await new Promise(resolve => setTimeout(resolve, interval))
-          return this.loadGlobalAuthNft(interval * 2, retries - 1)
+        for (let attempt = 0; attempt <= retries; attempt++) {
+          try {
+            this.globalAuthNft = await this.card.getGlobalAuthNft()
+            if (this.globalAuthNft) return
+          } catch (error) {
+            if (attempt === retries) cardLogger.error('Error loading global auth NFT:', error.message || error)
+          }
+          if (attempt < retries) {
+            await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt))
+          }
         }
       } finally {
         this.loadingGlobalAuthNft = false
       }
-      cardLogger.log('Global Auth NFT loaded:', this.globalAuthNft)
     },
 
     async loadMerchantList(opts = {}) {

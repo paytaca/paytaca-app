@@ -71,7 +71,19 @@
             </div>
           </div>
 
-          <div class="row justify-center full-width q-mt-sm q-mb-sm">
+          <q-banner
+            v-if="!cashInAddress && (showCardWithdrawalNotice || activeCard.cashAddress)"
+            dense
+            rounded
+            class="pt-card-2 card-cash-in-notice text-center q-mb-md q-px-md"
+            :class="[$q.dark.isActive ? 'dark' : 'light', textColor]"
+          >
+            {{ $t(showCardWithdrawalNotice ? 'CardCashInPaused' : 'CardCashInUnavailable') }}
+            <div v-if="showCardWithdrawalNotice" class="q-mt-xs">
+              <q-btn flat color="primary" :label="$t('Withdraw')" @click="openCardWithdrawal" />
+            </div>
+          </q-banner>
+          <div v-else-if="cashInAddress" class="row justify-center full-width q-mt-sm q-mb-sm">
             <q-btn label="Fund" class="cash-in-btn bg-grad text-white q-px-lg" @click="openCashInDialog" />
           </div>
         </div>
@@ -109,6 +121,7 @@
             :key="activeCard.id"
           />
           <CardSettings v-if="activeTab === 'Card Security'" 
+            ref="cardSettings"
             :key="cardSettingsKey"
             :active-card="activeCard" 
             @lock-status-changed="onLockStatusChanged" 
@@ -232,7 +245,7 @@
         </q-card>
       </q-dialog>
 
-      <CashInDialog v-model="showCashInDialog" :card="activeCard" @close="onCloseCashInDialog"/>
+      <CashInDialog v-if="showCashInDialog && cashInAddress" :card="activeCard" @close="onCloseCashInDialog"/>
       <ActivateCardForm
         v-if="showActivateCardForm"
         @close="showActivateCardForm = false"
@@ -252,11 +265,10 @@ import CardSettings from 'src/components/card/CardSettings.vue'
 import OrderCard from 'src/components/card/OrderCard.vue'
 import ActivateCardForm from 'src/components/card/ActivateCardForm.vue'
 import JourneyStepper from 'src/components/card/JourneyStepper.vue'
-import { satoshiToBch } from 'src/exchange'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { loadCardUser } from 'src/services/card/user'
 import { Card } from 'src/services/card/card'
 import { cardLogger } from 'src/utils/debug-logger.js'
+import { consumeCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
 export default {
   mixins: [createCardLogic, CardMixin],
@@ -284,8 +296,6 @@ export default {
       showEditNameDialog: false,
       newCardName: '',
       showCashInDialog: false,
-      cashInAmount: '',
-      cashInCurrency: 'USD',
       showDeleteCardDialog: false,
       showActivateCardForm: false,
       bchBalance: 0,
@@ -301,6 +311,10 @@ export default {
   },
 
   watch: {
+    cashInAddress (address) {
+      if (!address) this.showCashInDialog = false
+    },
+
     activeTab (newTab) {
       // Save active tab to card storage
       if (this.activeCard?.id) {
@@ -327,6 +341,14 @@ export default {
   },
 
   computed: {
+    cashInAddress () {
+      return this.activeCard?.cashInAddress
+    },
+
+    showCardWithdrawalNotice () {
+      return this.activeCard?.contractRevision === 'v1_mutate' && !this.cashInAddress && Number(this.bchBalance) > 0
+    },
+
     tabs () {
       return [
         { label: 'Transactions', icon: 'receipt_long', disabled: true },
@@ -334,10 +356,6 @@ export default {
         { label: 'Card Security', icon: 'shield', disabled: false },
         { label: 'Order Card', icon: 'local_mall', disabled: true }
       ]
-    },
-
-    selectedCurrency () {
-      return this.$store.getters['market/selectedCurrency']
     },
 
     hasCardBalance () {
@@ -394,6 +412,9 @@ export default {
       if (tabMap[requestedTab] && this.tabs.some(tab => tab.label === tabMap[requestedTab])) {
         this.activeTab = tabMap[requestedTab]
       }
+    }
+    if (this.$route.query.action === 'withdraw' && consumeCardWithdrawalIntent(this.$route.params.id)) {
+      await this.openCardWithdrawal(true)
     }
   },
 
@@ -558,11 +579,19 @@ export default {
       this.activeTab = label
     },
 
-    openCashInDialog () {
-      // Set default currency to the currently selected currency
-      this.cashInCurrency = this.selectedCurrency?.symbol || 'USD'
-      this.cashInAmount = ''
-      this.showCashInDialog = true
+    async openCashInDialog () {
+      const card = this.activeCard
+      if (!card?.cashInAddress) return
+      const address = await card.refreshCashInPolicy()
+      if (address && card === this.activeCard && address === card.cashInAddress) {
+        this.showCashInDialog = true
+      }
+    },
+
+    async openCardWithdrawal (confirmSweep = false) {
+      this.activeTab = 'Card Security'
+      await this.$nextTick()
+      await this.$refs.cardSettings?.openSweepFunds(confirmSweep)
     },
 
     handleDeleteCard () {
@@ -643,6 +672,11 @@ export default {
 </style>
 
 <style lang="scss" scoped>
+  .card-cash-in-notice {
+    width: fit-content;
+    max-width: min(100%, 320px);
+  }
+
   .pt-card.light {
     background: color-mix(in srgb, var(--q-primary) 12%, rgba(255, 255, 255, 0.75)) !important;
   }

@@ -41,6 +41,7 @@ module.exports = defineConfig((ctx) => {
       'qrcodecomponent',
       'qrcodereader',
       'clipboard',
+      'rewards-suspension',
       'footer',
       'walletconnect',
       'keyboard',

@@ -32,6 +32,11 @@ export const cachePredicate = {
 export function setupCache (instance, options) {
   return setupAxiosCache(instance, {
     cachePredicate,
+    // The default takeover adds Cache-Control/Pragma/Expires to every request
+    // to stop intermediate caches. Those headers make cross-origin GETs
+    // preflighted, and the API's CORS allow-list rejects them, so the request
+    // fails before reaching the server.
+    cacheTakeover: false,
     ...options,
     generateKey: options?.generateKey || generateCacheKey,
   })

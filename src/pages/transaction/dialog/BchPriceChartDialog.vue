@@ -2,6 +2,7 @@
   <q-dialog
     ref="dialog"
     seamless
+    class="bch-price-chart-shell"
     :maximized="fullscreen || landscape"
     transition-show="fade"
     transition-hide="fade"
@@ -847,5 +848,25 @@ export default {
     transform-origin: center center;
     border-radius: 0;
   }
+}
+</style>
+
+<style lang="scss">
+/*
+ * On native builds Quasar pads every maximized dialog portal by the top and
+ * bottom safe area (body.q-ios-padding on iOS, body.q-safe-area-padding on
+ * Android). The max-height it applies keeps the portal inside those insets.
+ * This card already carries the insets itself through --chart-inset-*, so the
+ * portal padding stacks on top of it and leaves a huge gap above the header.
+ */
+body.q-ios-padding .q-dialog.bch-price-chart-shell .q-dialog__inner--maximized,
+body.q-safe-area-padding .q-dialog.bch-price-chart-shell .q-dialog__inner--maximized {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+body.q-ios-padding .q-dialog.bch-price-chart-shell .q-dialog__inner--maximized > div,
+body.q-safe-area-padding .q-dialog.bch-price-chart-shell .q-dialog__inner--maximized > div {
+  max-height: var(--q-dialog-viewport-height, 100dvh) !important;
 }
 </style>
