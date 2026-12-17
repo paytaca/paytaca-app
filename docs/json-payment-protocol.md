@@ -1,7 +1,7 @@
 # JSON Payment Protocol (JPP)
 
 This document describes the Bitcoin Cash JSON Payment Protocol flow implemented
-in `src/wallet/payment-uri.js` and `src/components/JppPaymentPanel.vue`.
+in `src/wallet/payment-uri.ts` and `src/components/JppPaymentPanel.vue`.
 
 ## Entry points
 
@@ -104,11 +104,11 @@ the invoice.
 
 ## Relevant files
 
-- `src/wallet/payment-uri.js` — invoice parsing, fee policy, UTXO selection,
+- `src/wallet/payment-uri.ts` — invoice parsing, fee policy, UTXO selection,
   token change, unsigned verification, signing.
 - `src/components/JppPaymentPanel.vue` — panel state, preparation, fee display,
   Confirm/swipe flow.
-- `src/wallet/stablehedge/transaction-utils.js` — `TransactionBalancer`,
+- `src/wallet/stablehedge/transaction-utils.ts` — `TransactionBalancer`,
   including unsigned transaction encoding.
 - `src/utils/send-page-utils.js` — fresh change-address selection and cursor
   advancement.

@@ -283,7 +283,7 @@ export default defineComponent({
     function setupRpc() {
       if (stablehedgeRpc?.isConnected?.()) stablehedgeRpc.disconnect()
 
-      stablehedgeRpc = new StablehedgeRPC({ isChipnet: isChipnet.value })      
+      stablehedgeRpc = new StablehedgeRPC({ chipnet: isChipnet.value })      
       stablehedgeRpc.client.onClose(() => subscribedHistoryIds = [])
       stablehedgeRpc.client.onOpen(subscribePendingHistoriesToListener)
       stablehedgeRpc.client.onNotification = [onNotificationHandler]

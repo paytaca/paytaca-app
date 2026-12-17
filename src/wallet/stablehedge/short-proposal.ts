@@ -1,6 +1,11 @@
 import { binToHex } from "@bitauth/libauth";
 import { pubkeyToAddress } from "src/utils/crypto";
 import { parseHedgePositionData } from "../anyhedge/formatters";
+import type { QLoadingUpdateOptions } from "quasar";
+import type { StablehedgeWallet } from "./wallet";
+import type { ShortProposalData, TreasuryContractApiData } from "./interfaces";
+
+type UpdateLoadingCallback = (opts: QLoadingUpdateOptions) => unknown
 
 /**
  * @typedef {import("./wallet").StablehedgeWallet} StablehedgeWallet
@@ -18,7 +23,11 @@ import { parseHedgePositionData } from "../anyhedge/formatters";
  * @param {TreasuryContractApiData} opts.treasuryContract
  * @param {UpdateLoadingCallback} [opts.updateLoading]
  */
-export async function createShortProposal(opts) {
+export async function createShortProposal(opts: {
+  wallet: StablehedgeWallet
+  treasuryContract: TreasuryContractApiData
+  updateLoading?: UpdateLoadingCallback
+}) {
   const updateLoading = typeof opts?.updateLoading === 'function'
     ? opts?.updateLoading
     : () => {}
@@ -35,7 +44,7 @@ export async function createShortProposal(opts) {
   if (!shortAddressPath) throw new Error('Unable to find wallet path for short position')
 
   updateLoading({ message: 'Fetching short proposal data' })
-  const createShortProposalResponse = await backend.post(
+  const createShortProposalResponse = await backend.post<ShortProposalData>(
     `stablehedge/treasury-contracts/${addressParam}/short_proposal/`,
   )
 
@@ -51,7 +60,7 @@ export async function createShortProposal(opts) {
   if (shortProposal.settlement_service?.short_signature === signature) return shortProposal
 
   updateLoading({ message: 'Updating short proposal access keys' })
-  const accessKeyUpdateResp = await backend.post(
+  const accessKeyUpdateResp = await backend.post<ShortProposalData>(
     `stablehedge/treasury-contracts/${addressParam}/short_proposal/access_keys/`,
     accessKeyData,
   )
@@ -67,7 +76,12 @@ export async function createShortProposal(opts) {
  * @param {ShortProposalData} opts.shortProposal
  * @param {UpdateLoadingCallback} [opts.updateLoading]
  */
-export async function completeShortProposal(opts) {
+export async function completeShortProposal(opts: {
+  wallet: StablehedgeWallet
+  treasuryContract: TreasuryContractApiData
+  shortProposal: ShortProposalData
+  updateLoading?: UpdateLoadingCallback
+}) {
   const updateLoading = typeof opts?.updateLoading === 'function'
     ? opts?.updateLoading
     : () => {}
@@ -83,6 +97,7 @@ export async function completeShortProposal(opts) {
     locktime: 0,
     authTokenId: treasuryContract?.auth_token_id,
   })
+  if (typeof signedAuthKey === 'string') throw new Error(signedAuthKey)
 
   updateLoading({ message: 'Signing auth token' })
   const fundingUtxoAuthUtxo = {
@@ -96,7 +111,7 @@ export async function completeShortProposal(opts) {
     locking_bytecode: binToHex(signedAuthKey.output.lockingBytecode),
     unlocking_bytecode: binToHex(signedAuthKey.input.unlockingBytecode),
   }
-  const fundingUtxoSignResp = await backend.post(
+  const fundingUtxoSignResp = await backend.post<ShortProposalData>(
     `stablehedge/treasury-contracts/${addressParam}/short_proposal/funding_utxo_tx/auth_key/`,
     fundingUtxoAuthUtxo,
   )

@@ -1,19 +1,21 @@
 import { Contract, ElectrumNetworkProvider } from "cashscript"
+import type { Artifact } from "cashscript"
 import { hexToBin } from "@bitauth/libauth"
 import { getStablehedgeBackend } from "./api"
+import type { TreasuryContractApiData } from "./interfaces"
 
 /**
  * 
  * @param {Object} opts 
  * @param {import("src/wallet/stablehedge/interfaces").TreasuryContractApiData} opts.treasuryContract
  */
-export async function getTreasuryContractInstance(opts) {
+export async function getTreasuryContractInstance(opts: { treasuryContract: TreasuryContractApiData }) {
   const treasuryContract = opts?.treasuryContract
   const isChipnet = treasuryContract?.address?.startsWith?.('bchtest:')
   const backend = getStablehedgeBackend(isChipnet)
   
   const params = { version: opts?.treasuryContract?.version }
-  const { data } = await backend.get(`stablehedge/treasury-contracts/artifact/`, { params })
+  const { data } = await backend.get<{ artifact: Artifact }>(`stablehedge/treasury-contracts/artifact/`, { params })
 
   const p2sh20Length = isChipnet ? 50 : 54
   const contractType = treasuryContract?.address?.length <= p2sh20Length ? 'p2sh20' : 'p2sh32'

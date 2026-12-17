@@ -4,11 +4,45 @@ const { t: $t } = i18n.global
 
 const STABLEHEDGE_TX_ATTRIBUTE_META_KEY = 'stablehedge_transaction'
 
+interface StablehedgeTxAttribute {
+  key: string
+  value: string | StablehedgeTxMeta
+  description?: string
+}
+
+interface StablehedgeTxMeta {
+  id?: number
+  redemptionContract?: string
+  redemption_contract?: string
+  transactionType?: string
+  transaction_type?: string
+  price?: number
+  currency?: string
+  satoshis?: number
+  amount?: number
+}
+
+interface StablehedgeHistoryApiData {
+  id: number
+  redemption_contract_address: string
+  status: 'pending' | 'success' | 'failed'
+  transaction_type: 'inject' | 'deposit' | 'redeem'
+  category: string
+  price_value: number
+  satoshis: number
+  amount: number
+  fee_sats: number
+  txid: string
+  result_message: string
+  resolved_at: string | null
+  created_at: string
+}
+
 /**
- * @param {Object} txRecord 
+ * @param {Object} txRecord
  * @param {{ key:String, value:String, description?:String }[]} txRecord.attributes
  */
-export function extractStablehedgeTxData(txRecord) {
+export function extractStablehedgeTxData(txRecord: { attributes?: StablehedgeTxAttribute[] | null } | null | undefined) {
   const attribute = txRecord?.attributes?.find(attr => {
     return attr.key === STABLEHEDGE_TX_ATTRIBUTE_META_KEY
   })
@@ -18,10 +52,20 @@ export function extractStablehedgeTxData(txRecord) {
 }
 
 /**
- * @param {String | Object} data 
+ * @param {String | Object} data
  */
-export function parseStablehedgeTxData(data) {
-  const result = {
+export function parseStablehedgeTxData(data: string | StablehedgeTxMeta | null | undefined) {
+  const result: {
+    id: number | undefined
+    redemptionContract: string | undefined
+    transactionType: string | undefined
+    transactionTypeText: string | undefined
+    price: number | undefined
+    currency: string | undefined
+    satoshis: number | undefined
+    amount: number | undefined
+    bch: number
+  } = {
     id: 0,
     redemptionContract: '',
     transactionType: '',
@@ -32,7 +76,7 @@ export function parseStablehedgeTxData(data) {
     amount: 0,
     bch: 0,
   }
-  let _parsedData = {}
+  let _parsedData: StablehedgeTxMeta | null | undefined = {}
   if (typeof data === 'string') {
     try {
       _parsedData = JSON.parse(data)
@@ -51,14 +95,14 @@ export function parseStablehedgeTxData(data) {
   result.currency = _parsedData?.currency
   result.satoshis = _parsedData?.satoshis
   result.amount = _parsedData?.amount
-  result.bch = result.satoshis / 10 ** 8
+  result.bch = Number(result.satoshis) / 10 ** 8
 
   const txType = result.transactionType
   if (txType === 'inject' || txType === 'deposit') {
-    result.satoshis = Math.abs(result.satoshis) * -1
+    result.satoshis = Math.abs(Number(result.satoshis)) * -1
     result.bch = Math.abs(result.bch) * -1
   } else if (txType === 'redeem') {
-    result.amount = Math.abs(result.amount) * -1
+    result.amount = Math.abs(Number(result.amount)) * -1
   }
 
   return result
@@ -77,7 +121,7 @@ export function parseTransactionTypeText(transactionType='') {
 }
 
 /**
- * @param {Object} data 
+ * @param {Object} data
  * @param {Number} data.id
  * @param {String} data.redemption_contract_address
  * @param {'pending' | 'success' | 'failed'} data.status
@@ -92,11 +136,11 @@ export function parseTransactionTypeText(transactionType='') {
  * @param {String} data.resolved_at
  * @param {String} data.created_at
  */
-export function parseStablehedgeHistory(data) {
-  const timestamp = new Date(data?.resolved_at || data?.created_at) * 1
+export function parseStablehedgeHistory(data?: StablehedgeHistoryApiData) {
+  const timestamp = Number(new Date((data?.resolved_at || data?.created_at) as string))
   const txType = data?.transaction_type
-  const bch = data?.satoshis / 10 ** 8
-  const fee = data?.fee_sats / 10 ** 8
+  const bch = Number(data?.satoshis) / 10 ** 8
+  const fee = Number(data?.fee_sats) / 10 ** 8
 
   return {
     id: data?.id,

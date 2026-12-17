@@ -99,29 +99,24 @@ const SINGLE_WALLET_STUB = dataModule(`
     }
   }
 `)
-const BCH_URI_STUB = dataModule('export function decodeBIP0021URI () { return null }')
 
 const SCOPED_STUBS = {
   // JPP tests need the payment class without booting the full wallet stack.
   './index': {
     url: WALLET_STUB,
-    parents: [srcFile('wallet/payment-uri.js')]
+    parents: [srcFile('wallet/payment-uri.ts')]
   },
   './single-wallet': {
     url: SINGLE_WALLET_STUB,
-    parents: [srcFile('wallet/payment-uri.js')]
+    parents: [srcFile('wallet/payment-uri.ts')]
   },
   './chipnet': {
     url: mock('hub-runtime.mjs'),
-    parents: [srcFile('wallet/payment-uri.js')]
-  },
-  'src/wallet/bch': {
-    url: BCH_URI_STUB,
-    parents: [srcFile('wallet/payment-uri.js')]
+    parents: [srcFile('wallet/payment-uri.ts'), srcFile('wallet/bch.ts'), srcFile('wallet/cashtokens.js')]
   },
   'src/utils/utxo-utils': {
     url: mock('jpp-utxo-utils.mjs'),
-    parents: [srcFile('wallet/payment-uri.js')]
+    parents: [srcFile('wallet/payment-uri.ts')]
   },
   'src/wallet': {
     url: WALLET_STUB,

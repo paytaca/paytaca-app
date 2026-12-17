@@ -409,9 +409,9 @@ export class StablehedgeWallet {
     transaction.inputs[0]!.unlockingBytecode = unlockResult.inputScript
 
     return {
-      input: transaction.inputs[0],
-      output: transaction.outputs[0],
-      source: sourceOutputs[0],
+      input: transaction.inputs[0]!,
+      output: transaction.outputs[0]!,
+      source: sourceOutputs[0]!,
       signatureData: {
         signature: unlockResult.signature,
         pubkey: unlockResult.pubkey,

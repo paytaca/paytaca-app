@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {
   JPP_DEFAULT_FEE_PER_BYTE,
   JSONPaymentProtocol
-} from '../src/wallet/payment-uri.js'
+} from '../src/wallet/payment-uri.ts'
 import { binToHex, decodeTransactionBCH, hexToBin } from '@bitauth/libauth'
-import { TransactionBalancer } from '../src/wallet/stablehedge/transaction-utils.js'
+import { TransactionBalancer } from '../src/wallet/stablehedge/transaction-utils.ts'
 import { toTokenAddress } from '../src/utils/crypto.ts'
 import {
   setWatchtowerP2pkhTemplateFactory,

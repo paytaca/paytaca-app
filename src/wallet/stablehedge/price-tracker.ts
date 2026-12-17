@@ -1,14 +1,24 @@
-import { Store } from "src/store";
+import { Store, type RootState } from "src/store";
+import type { Store as VuexStore } from "vuex";
 
 /**
  * Used for tracking age of token prices of token balances being used;
  * placed in single file to minimize number of listeners
  */
 class StablehedgeTokenPriceTracker {
+  declare $store: VuexStore<RootState>
+  declare subscribedKeys: Map<string, string[] | number>
+  declare intervalId: ReturnType<typeof setInterval> | null
+  declare minAge: number
+  declare interval: number
+  declare updatingPrices: boolean
+  declare _updatePricePromise?: Promise<unknown>
+  declare intervalFunc?: () => void
+
   /**
    * @param {import("vuex").Store} store 
    */
-  constructor(store) {
+  constructor(store: VuexStore<RootState>) {
     this.$store = store
 
     // using Map over Object: https://www.zhenghao.io/posts/object-vs-map
@@ -69,7 +79,7 @@ class StablehedgeTokenPriceTracker {
   }
 
   stopInterval() {
-    clearInterval(this.intervalId);
+    clearInterval(this.intervalId ?? undefined);
     this.intervalId = null
   }
 
@@ -78,12 +88,12 @@ class StablehedgeTokenPriceTracker {
    * @param {String[]} [categories]
    * @returns 
    */
-  subscribe(key='', categories) {
+  subscribe(key='', categories?: string[]) {
     if (!key) {
       key = String(Date.now())
     }
 
-    let keyValue = 1
+    let keyValue: string[] | number = 1
     if (Array.isArray(categories)) keyValue = categories;
     this.subscribedKeys.set(key, keyValue)
     if (this.shouldStartInterval()) this.startInterval()
