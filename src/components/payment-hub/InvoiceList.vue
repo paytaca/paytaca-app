@@ -50,7 +50,6 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useQuasar } from 'quasar'
 import { usePaymentHubCore } from 'src/composables/payment-hub/usePaymentHub.js'
-import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import InvoiceDetailDialog from './InvoiceDetailDialog.vue'
 import InvoiceListItem from './InvoiceListItem.vue'
 
@@ -73,11 +72,10 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['clear-search'])
+defineEmits(['clear-search'])
 
 const $store = useStore()
 const $q = useQuasar()
-const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const isChipnet = computed(() => $store.getters['global/isChipnet'])
 
 const { hub, initHub } = usePaymentHubCore()

@@ -177,7 +177,7 @@ export default {
       }, 50)
     },
     setAmount (key) {
-      let receiveAmount, finalAmount, tempAmountFormatted = ''
+      let receiveAmount, finalAmount
       let proceed = false
       receiveAmount = this.amount || 0
 

@@ -32,7 +32,7 @@
 import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef } = useDialogPluginComponent()
 const $emit = defineEmits ([
   'importFromFile',
   'importFromServer',

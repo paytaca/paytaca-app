@@ -93,9 +93,8 @@ export async function decryptMemoData(encryptedMemo, privkey) {
     }
 
     // Step 3: Get our pubkey
-    let ourPubkey
     try {
-      ourPubkey = privToPub(privkey)
+      privToPub(privkey)
     } catch (pubkeyError) {
       return { 
         success: false, 

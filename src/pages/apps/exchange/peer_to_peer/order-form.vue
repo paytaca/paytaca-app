@@ -343,7 +343,7 @@ export default {
       showKeyboardTooltip,
       hideKeyboardTooltip,
       scrollDown () {
-        const x = setTimeout(() => {
+        setTimeout(() => {
           const scrollElement = scrollTargetRef.value.$el
           scrollTargetRef.value.setScrollPosition('vertical', scrollElement.scrollHeight)
         }, 50)
@@ -605,7 +605,7 @@ export default {
       if (done) done()
     },
     setAmount (key) {
-      let receiveAmount, finalAmount, tempAmountFormatted = ''
+      let receiveAmount, finalAmount
       let proceed = false
       receiveAmount = this.amount
 

@@ -54,7 +54,6 @@ import DepositFormDialog from 'src/components/stablehedge/DepositFormDialog.vue'
 import RedeemFormDialog from 'src/components/stablehedge/RedeemFormDialog.vue'
 import DepositDialog from 'src/components/stablehedge/DepositDialog.vue';
 import RedeemDialog from 'src/components/stablehedge/RedeemDialog.vue';
-import StablehedgeMarketsDialog from 'src/components/stablehedge/dashboard/StablehedgeMarketsDialog.vue'
 
 export default {
   inheritAttrs: false,

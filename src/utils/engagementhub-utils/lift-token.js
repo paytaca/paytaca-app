@@ -553,7 +553,6 @@ function selectUtxosByAddressPath(utxos) {
   // Find the address_path with the greatest count
   const maxCount = Math.max(...Object.values(counts));
   const mostCommonPaths = Object.entries(counts)
-    // eslint-disable-next-line no-unused-vars
     .filter(([_, cnt]) => cnt === maxCount)
     .map(([address_path]) => address_path);
   // If tie, select the path whose utxo has the highest value

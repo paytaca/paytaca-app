@@ -203,7 +203,7 @@
   </div>
 </template>
 <script setup>
-import { computed, onMounted, onUnmounted, ref, onBeforeMount, watchEffect, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, onBeforeMount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
@@ -215,11 +215,8 @@ import {
   parseSessionRequest,
   signBchTransaction,
   signMessage,
-  setPendingDialog,
   clearPendingDialog,
-  startPollingForCancellationRequest,
-  stopPollingForCancellationRequest,
-  cancelPendingRequestsForTopic
+  stopPollingForCancellationRequest
 } from 'src/wallet/walletconnect2'
 import { convertCashAddress, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadLibauthHdWallet } from 'src/wallet'
@@ -882,7 +879,6 @@ async function saveConnectedApp (session) {
       // If not found in mapping, try to get address_path from Watchtower API and derive WIF
       if (!wif) {
         try {
-          const isChipnet = $store.getters['global/isChipnet']
           const wallet = $store.getters['global/getWallet']('bch')
           const walletHash = wallet?.walletHash
           const addressInfo = await fetchAddressInfoFromWatchtower(accountWCPrefixRemoved, walletHash)

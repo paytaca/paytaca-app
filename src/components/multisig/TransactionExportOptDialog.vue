@@ -32,7 +32,7 @@
 </template>
 <script setup>
 import { useDialogPluginComponent } from 'quasar'
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef } = useDialogPluginComponent()
 defineEmits ([
   ...useDialogPluginComponent.emits
 ])

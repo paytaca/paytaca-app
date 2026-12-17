@@ -166,12 +166,10 @@ import { useDialogPluginComponent, copyToClipboard, useQuasar } from 'quasar'
 import { useStore } from 'vuex'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { openURL } from 'quasar'
-import { useI18n } from 'vue-i18n'
 import InvoiceDetailDialog from './InvoiceDetailDialog.vue'
 import JSONFormPreview from '../jsonforms/JSONFormPreview.vue'
 import InvoiceListItem from 'src/components/payment-hub/InvoiceListItem.vue'
 
-const { t } = useI18n()
 
 const props = defineProps({
   planId: { type: String, required: true }

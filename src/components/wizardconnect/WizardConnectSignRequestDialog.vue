@@ -74,7 +74,7 @@ import { useStore } from 'vuex'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import TransactionDetailsPanel from 'src/components/walletconnect/TransactionDetailsPanel.vue'
 import { parseExtendedJson } from 'src/wallet/walletconnect2/tx-sign-utils'
-import { decodeTransaction, hexToBin, binToHex } from 'bitauth-libauth-v3'
+import { decodeTransaction, hexToBin } from 'bitauth-libauth-v3'
 
 const props = defineProps({
   request: { type: Object, required: true },

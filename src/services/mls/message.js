@@ -1,7 +1,6 @@
 import {
   createApplicationMessage,
   processMessage,
-  encodeMlsMessage,
   decodeMlsMessage,
   emptyPskIndex,
   acceptAll,

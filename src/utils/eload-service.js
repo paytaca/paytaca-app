@@ -7,7 +7,6 @@ import {
   deriveHdPrivateNodeFromSeed,
   deriveHdPublicNode,
   encodePrivateKeyWif,
-  sha256,
 } from "@bitauth/libauth"
 import { mnemonicToSeedSync } from 'bip39'
 import { getMnemonicByHash } from 'src/wallet'

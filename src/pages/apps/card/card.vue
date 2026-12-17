@@ -266,7 +266,6 @@ import OrderCard from 'src/components/card/OrderCard.vue'
 import ActivateCardForm from 'src/components/card/ActivateCardForm.vue'
 import JourneyStepper from 'src/components/card/JourneyStepper.vue'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { Card } from 'src/services/card/card'
 import { cardLogger } from 'src/utils/debug-logger.js'
 import { consumeCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
@@ -626,7 +625,7 @@ export default {
         return
       }
       try {
-        const result = await card.mutateGlobalAuthToken(mutation)
+        await card.mutateGlobalAuthToken(mutation)
       } catch(error) {
       }
     },
@@ -642,7 +641,7 @@ export default {
      */
     async mutateMerchantAuthToken(card, mutation) {
       try {
-        const result = await card.mutateMerchantAuthToken(mutation)
+        await card.mutateMerchantAuthToken(mutation)
       } catch(error) {
       }
     },
@@ -660,7 +659,7 @@ export default {
           pubkey: merchant.pubkey
         }
       }
-      const { mintResult, issueResult } = await card.issueMerchantAuthToken(mintParams)
+      await card.issueMerchantAuthToken(mintParams)
     },
   },
 

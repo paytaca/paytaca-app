@@ -312,7 +312,7 @@ export class CardUser {
 
     async linkAndActivateCard(category) {
         // Request to obtain the linking token first
-        const linkingToken = await this._requestLinkingToken(category);
+        await this._requestLinkingToken(category);
         // Link the contract and the card using the linking token
     }
 }

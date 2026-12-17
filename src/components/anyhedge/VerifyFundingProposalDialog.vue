@@ -56,7 +56,7 @@ const emit = defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef } = useDialogPluginComponent()
 
 
 // misc

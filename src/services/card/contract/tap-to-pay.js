@@ -17,10 +17,8 @@ import Watchtower from 'watchtower-cash-js'
 const watchtower = new Watchtower()
 
 import { 
-    encodeOwnershipCommitment, 
     decodeOwnershipCommitment,
-    encodeLinkingCommitment,
-    decodeLinkingCommitment
+    encodeLinkingCommitment
 } from '../utils.js';
 
 // /**
@@ -487,7 +485,6 @@ export class TapToPayV1 extends TapToPay {
             throw new Error('Owner public key hash does not match the contract\'s owner public key hash')
         }
 
-        let sweepResult = {}
         const { 
             cumulativeValue: sweepAmount, 
             utxos: bchUtxos
@@ -961,7 +958,6 @@ export class TapToPayV2 extends TapToPay {
         const contract = this.getContract()
         const ownerSig = new SignatureTemplate(ownerWif)
         const ownerPk = binToHex(ownerSig.getPublicKey())
-        const ownerPkh = pubkeyToPkHash(ownerPk)
 
         // Get the ownership owner token UTXO
         // Get the ownership category token UTXO

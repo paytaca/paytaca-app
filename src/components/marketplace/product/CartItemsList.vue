@@ -157,8 +157,6 @@ export default defineComponent({
       saveCart(cart)
     }, 1000)
 
-    const debouncedSaveCart = debounce(saveCart, 1000)
-
     function removeItemConfirm(cartItem=CartItem.parse()) {
       const cart = props.cart
       $q.dialog({

@@ -137,7 +137,7 @@
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { ChatIdentity, ChatSession, EscrowArbiter, User } from "src/marketplace/objects";
 import { getDeviceId } from "src/marketplace/chat/keys";
-import { arbiterBackend, getArbiterKeys, getArbiterWifData, getAuthKey, parseWif, setArbiterKeys } from "src/marketplace/arbiter";
+import { arbiterBackend, getArbiterWifData, getAuthKey, parseWif, setArbiterKeys } from "src/marketplace/arbiter";
 import { marketplacePushNotificationsManager } from "src/marketplace/push-notifications";
 import { bus } from "src/wallet/event-bus";
 import { RpcWebSocketClient } from "rpc-websocket-client";

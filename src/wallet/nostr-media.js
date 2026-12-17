@@ -685,10 +685,6 @@ function base64ToBytes(base64) {
   return bytes
 }
 
-function hexToBase64(hex) {
-  return bytesToBase64(hexToBytes(hex))
-}
-
 export function base64ToHex(base64) {
   return bytesToHex(base64ToBytes(base64))
 }

@@ -90,7 +90,7 @@ import { formatDuration } from 'src/wallet/anyhedge/formatters'
 import { estimateCounterPartySats } from 'src/wallet/anyhedge/utils'
 import { computed, ref } from 'vue'
 import { useStore } from 'vuex';
-import { useDialogPluginComponent, useQuasar } from 'quasar'
+import { useDialogPluginComponent } from 'quasar'
 import { getAssetDenomination } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
@@ -100,15 +100,14 @@ defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
 
 // misc
 const store = useStore()
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
 const denomination = computed(() => store.getters['global/denomination'])
-const $q = useQuasar()
 
-const props = defineProps({
+defineProps({
   title: {
     type: String,
     default: 'Select position offer'

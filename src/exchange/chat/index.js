@@ -4,7 +4,7 @@ import { backend, updateP2PProfile, assertP2PIdentity } from 'src/exchange/backe
 import { chatBackend } from './backend'
 import { loadRampWallet, wallet } from 'src/exchange/wallet'
 import { ChatIdentityManager } from './objects'
-import { getEncryptionKeypairFromMnemonic, getAddress0_0PublicKey } from 'src/utils/memo-key-utils'
+import { getEncryptionKeypairFromMnemonic } from 'src/utils/memo-key-utils'
 
 export const chatIdentityManager = new ChatIdentityManager()
 

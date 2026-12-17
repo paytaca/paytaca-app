@@ -74,7 +74,7 @@ defineProps({
   signerIndex: Number
 })
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 const { getWalletsFromVault } = useMultisigHelpers()
 const selectedWallet = ref()
 const $store = useStore()

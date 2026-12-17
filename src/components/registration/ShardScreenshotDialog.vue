@@ -67,7 +67,6 @@ export default {
       vm.$refs.dialog.hide()
     })
 
-    const screenWidth = vm.$q.screen.width
   }
 }
 </script>

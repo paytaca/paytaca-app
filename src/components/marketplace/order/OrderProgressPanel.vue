@@ -19,10 +19,9 @@
 </template>
 <script setup>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { Order, Storefront } from 'src/marketplace/objects'
-import { parseOrderStatusColor } from 'src/marketplace/utils'
+import { Order } from 'src/marketplace/objects'
 import { useStore } from 'vuex'
-import { computed, defineComponent } from 'vue'
+import { computed } from 'vue'
 
 
 const props = defineProps({

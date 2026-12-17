@@ -126,7 +126,7 @@
               <div class="q-px-md">
                 <q-list class="asset-list">
                 <q-card
-                  v-for="(asset, index) in allAssets"
+                  v-for="asset in allAssets"
                   :key="asset.id"
                   class="q-py-sm q-my-sm br-15 asset-card"
                   :class="{ 

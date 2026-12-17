@@ -1,9 +1,9 @@
-import { AnyHedgeManager, ContractData } from '@generalprotocols/anyhedge'
+import { AnyHedgeManager } from '@generalprotocols/anyhedge'
 import { castBigIntSafe } from './utils'
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {String} privateKey 
  */
 export async function signMutualRefund(contractData, privateKey) {
@@ -32,7 +32,7 @@ export async function signMutualRefund(contractData, privateKey) {
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {String} privateKey 
  * @param {Number} settlementPrice 
  */
@@ -62,7 +62,7 @@ export async function signMutualEarlyMaturation(contractData,  privateKey, settl
 
 /**
  * 
- * @param {ContractData} contractData 
+ * @param {import('@generalprotocols/anyhedge').ContractData} contractData 
  * @param {String} privateKey 
  * @param {Number} shortSatoshis 
  * @param {Number} longSatoshis 

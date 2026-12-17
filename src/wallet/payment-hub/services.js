@@ -1,6 +1,5 @@
 import { SignatureTemplate, TransactionBuilder } from 'cashscript';
 import { watchtowerUtxoToCashscriptP2pkh } from "src/utils/utxo-utils";
-import { Wallet } from "..";
 import { TransactionBalancer } from "../stablehedge/transaction-utils";
 import { toTokenAddress } from "src/utils/crypto";
 import { formatKitInput, formatKitOutput, getSubscriptionContractInstance } from './cashscript-utils';
@@ -8,7 +7,7 @@ import { getChangeAddress } from 'src/utils/send-page-utils';
 
 /**
  * @param {Object} opts 
- * @param {Wallet} opts.wallet
+ * @param {import('..').Wallet} opts.wallet
  * @param {String} opts.contractAddress
  * @param {Number} opts.satoshis
  * @param {Number} [opts.tokenAmount]

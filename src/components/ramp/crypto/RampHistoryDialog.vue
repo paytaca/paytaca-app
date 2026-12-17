@@ -45,7 +45,7 @@
             <q-card-section style="max-height:50vh;overflow-y:auto;">
               <div v-if="!showInfo">
                 <q-virtual-scroll :items="transactions">
-                  <template v-slot="{ item: transaction, index }">
+                  <template v-slot="{ item: transaction }">
                     <q-item clickable @click="openShiftInfo(transaction)">
                       <q-item-section>
                         <div class="col q-pt-none transaction-row" :class="getDarkModeClass(darkMode)">

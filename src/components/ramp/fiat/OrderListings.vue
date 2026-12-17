@@ -183,7 +183,6 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { ref } from 'vue'
 import { bus } from 'src/wallet/event-bus.js'
 import { backend } from 'src/exchange/backend'
-import { wallet } from 'src/exchange/wallet'
 
 export default {
   setup () {
@@ -376,7 +375,7 @@ export default {
       if (state === 'focus') {
         vm.showSearch = true
 
-        const x = setTimeout(() => {
+        setTimeout(() => {
           vm.$refs.inputRef.focus()
         }, 200)
       } else {
@@ -563,7 +562,6 @@ export default {
       }
     },
     formatExpiration (expirationDate) {
-      // eslint-disable-next-line no-unused-vars
       let [_, hours, minutes] = this.getElapsedTime(expirationDate)
 
       if (hours < 0) hours = hours * -1

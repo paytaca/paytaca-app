@@ -82,7 +82,7 @@
 
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
-import { computed, ref, onBeforeMount, onMounted, inject, nextTick } from 'vue'
+import { computed, ref, onMounted, inject } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import Big from 'big.js'
@@ -102,7 +102,6 @@ import {
   getMultisigCashAddress,
   getCompiler,
   getLockingBytecode,
-  generateTempProposalId,
   generateTransactionHash,
   attachSourceOutputsToInputs
 } from 'src/lib/multisig'

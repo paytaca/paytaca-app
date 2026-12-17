@@ -58,7 +58,7 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import { useStore } from 'vuex';
-import { useDialogPluginComponent, useQuasar } from 'quasar'
+import { useDialogPluginComponent } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 // dialog plugins requirement
@@ -67,12 +67,11 @@ defineEmits([
   // component will emit through useDialogPluginComponent()
   ...useDialogPluginComponent.emits
 ])
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent()
 
 // misc
 const store = useStore()
 const darkMode = computed(() => store.getters['darkmode/getStatus'])
-const $q = useQuasar()
 
 
 const props = defineProps({

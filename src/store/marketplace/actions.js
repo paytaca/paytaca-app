@@ -1,8 +1,6 @@
-import { Geolocation } from '@capacitor/geolocation'
 import { publicKeyToLegacyAddress, signMessage } from 'src/utils/bch-keys'
 import { geolocationManager } from 'src/boot/geolocation'
 import { backend, setSignerData } from 'src/marketplace/backend'
-import { Cart } from 'src/marketplace/objects'
 import { loadWallet } from 'src/wallet'
 
 
@@ -260,7 +258,7 @@ export async function refreshStorefrontCarts(context, opts={ storefrontId: 0 }) 
 
 /**
  * @param {Object} context 
- * @param {Cart} cart 
+ * @param {import('src/marketplace/objects').Cart} cart 
  */
 export function saveCart(context, cart) {
   return cart.save().then(() => {
@@ -310,7 +308,7 @@ export async function removeCart(context, opts={ cartId: 0, excludeApi: false })
 
 /**
  * @param {Object} context 
- * @param {Cart} cart 
+ * @param {import('src/marketplace/objects').Cart} cart 
  */
 export async function clearCart(context, cart) {
   cart.items = []

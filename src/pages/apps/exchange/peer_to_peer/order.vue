@@ -546,7 +546,6 @@ import { wallet } from 'src/exchange/wallet'
 import NoticeBoardDialog from 'src/components/ramp/fiat/dialogs/NoticeBoardDialog.vue'
 import HeaderNav from 'src/components/header-nav.vue'
 import RampContract from 'src/exchange/contract'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import EscrowTransfer from 'src/components/ramp/fiat/EscrowTransfer.vue'
 import VerifyTransaction from 'src/components/ramp/fiat/VerifyTransaction.vue'
 import MiscDialogs from 'src/components/ramp/fiat/dialogs/MiscDialogs.vue'
@@ -688,7 +687,6 @@ export default {
   },
   components: {
     StandByDisplay,
-    ProgressLoader,
     MiscDialogs,
     EscrowTransfer,
     VerifyTransaction,

@@ -287,8 +287,6 @@
 import HeaderNav from 'src/components/header-nav.vue'
 import MiscDialogs from 'src/components/ramp/fiat/dialogs/MiscDialogs.vue'
 import AddPaymentMethods from 'src/components/ramp/fiat/AddPaymentMethods.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
-import FeedbackDialog from 'src/components/ramp/fiat/dialogs/FeedbackDialog.vue'
 import ReportDialog from 'src/components/ramp/fiat/dialogs/ReportDialog.vue'
 import { updateChatIdentity } from 'src/exchange/chat'
 import { formatDate, formatCurrency, getAppealCooldown } from 'src/exchange'
@@ -300,8 +298,6 @@ export default {
   components: {
     MiscDialogs,
     AddPaymentMethods,
-    ProgressLoader,
-    FeedbackDialog,
     ReportDialog,
     HeaderNav
   },

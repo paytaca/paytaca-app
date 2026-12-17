@@ -374,11 +374,9 @@ export default defineComponent({
     const {
       // isChipnet,
       denomination,
-      token,
       tokenCategory,
       priceMessage,
       currency,
-      decimals,
       priceUnitPerBch,
       // pricePerBch,
       pricePerDenomination,

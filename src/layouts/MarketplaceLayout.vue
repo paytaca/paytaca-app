@@ -152,7 +152,7 @@
   </div>
 </template>
 <script>
-import { backend, cachedBackend, getSignerData } from 'src/marketplace/backend'
+import { backend, getSignerData } from 'src/marketplace/backend'
 import { marketplaceRpc } from 'src/marketplace/rpc'
 import { marketplacePushNotificationsManager } from 'src/marketplace/push-notifications'
 import { updateOrCreateKeypair } from 'src/marketplace/chat'

@@ -95,7 +95,6 @@
   </div>
 </template>
 <script>
-import ProgressLoader from 'components/ProgressLoader'
 import Collectible from 'components/collectibles/SLPCollectibleDetail'
 import SLPCollectiblesItem from 'components/collectibles/SLPCollectiblesItem.vue'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
@@ -103,7 +102,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 export default {
   name: 'SLPCollectibles',
 
-  components: { ProgressLoader, Collectible, SLPCollectiblesItem },
+  components: { Collectible, SLPCollectiblesItem },
 
   props: {
     wallet: {}

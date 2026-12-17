@@ -402,7 +402,7 @@
 
 <script>
 // import { createCardLogic, CardStorage } from './createCard.js'
-import { getMerchantList, getMerchantsByCity } from 'src/services/card/merchants'
+import { getMerchantsByCity } from 'src/services/card/merchants'
 import { geolocationManager } from 'src/boot/geolocation'
 import GeolocateBtn from 'src/components/GeolocateBtn.vue'
 import PinLocationDialog from 'src/components/PinLocationDialog.vue';
@@ -1142,13 +1142,6 @@ export default {
       if (!this.card || !this.card.id) {
         return;
       }
-      
-      const locationData = {
-        displayLocation: this.displayLocation,
-        timestamp: new Date().toISOString()
-      };
-      
-      const cardId = String(this.card.id);
       
       // CardStorage.setCardProperty(cardId, 'merchantLocation', locationData);
       

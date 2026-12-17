@@ -73,7 +73,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 const store = useStore()
 const denomination = computed(() => store.getters['global/denomination'])
 
-const props = defineProps({
+defineProps({
   darkMode: Boolean,
   label: String,
   hideLabel: Boolean,

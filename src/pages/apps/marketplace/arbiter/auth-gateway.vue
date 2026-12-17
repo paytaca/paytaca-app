@@ -56,7 +56,6 @@
 import { getDarkModeClass } from "src/utils/theme-darkmode-utils";
 import { User } from "src/marketplace/objects";
 import { arbiterBackend, getAuthKey } from "src/marketplace/arbiter";
-import { cachedBackend } from "src/marketplace/backend";
 import { useI18n } from "vue-i18n";
 import { useStore } from "vuex";
 import { computed, ref } from "vue";
@@ -91,7 +90,6 @@ async function login() {
     })
 }
 
-const lastNonce = ref({ pubkey: '', nonce: '', expiresAt: 0 })
 async function loginProcess() {
   const authKeyResp = await getAuthKey({
     wif: loginInput.value, 

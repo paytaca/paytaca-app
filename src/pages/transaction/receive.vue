@@ -288,8 +288,7 @@ import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 import {
   getWalletByNetwork,
   getWatchtowerWebsocketUrl,
-  convertCashAddress,
-  getWatchtowerApiUrl
+  convertCashAddress
 } from 'src/wallet/chipnet'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { useWakeLock } from '@vueuse/core'
@@ -307,7 +306,6 @@ import {
   nextPosPaymentIndex,
   fetchLastPosPaymentIndex
 } from 'src/wallet/pos'
-import { toTokenAddress } from 'src/utils/crypto'
 
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
 

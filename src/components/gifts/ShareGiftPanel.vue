@@ -26,15 +26,12 @@
 </template>
 <script setup>
 import { computed, inject } from 'vue'
-import { useStore } from 'vuex'
 import { useQuasar } from 'quasar'
 import { useI18n } from "vue-i18n"
 
 const { t } = useI18n()
 const $copyText = inject('$copyText')
 const $q = useQuasar()
-const $store = useStore()
-const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 
 const props = defineProps({
   qrShare: String,

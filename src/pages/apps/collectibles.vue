@@ -272,7 +272,7 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType
 } from 'src/utils/address-generation-utils'
-import { getBcmrBackend, CashNonFungibleToken, convertIpfsUrl } from 'src/wallet/cashtokens'
+import { getBcmrBackend, convertIpfsUrl } from 'src/wallet/cashtokens'
 import axios from 'axios'
 
 export default {
@@ -636,13 +636,6 @@ export default {
           const response = await getBcmrBackend().get(`tokens/${category}/${commitment}/`)
           const metadata = response?.data
           if (metadata) {
-            // Create a CashNonFungibleToken instance to properly parse the metadata
-            const nftToken = CashNonFungibleToken.parse({
-              category: category,
-              commitment: commitment,
-              metadata: metadata
-            })
-            
             // Extract collection name (from top-level name field)
             const collectionName = metadata.name || 'NFT'
             

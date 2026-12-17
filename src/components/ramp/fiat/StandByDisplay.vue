@@ -392,7 +392,6 @@ export default {
     appealRecipientPhrase () {
       if (!this.appeal?.type?.value || this.isSelfBeneficiary) return ''
       const isRelease = this.appeal.type.value === 'RLS'
-      const isBuyer = this.userType === 'buyer'
       return isRelease
         ? ` ${this.$t('ToTheBuyer', {}, 'to the buyer')}`
         : ` ${this.$t('ToTheSeller', {}, 'to the seller')}`

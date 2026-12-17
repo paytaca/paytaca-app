@@ -82,7 +82,7 @@
 <script setup>
 import { backend as posBackend, padPosId } from 'src/wallet/pos'
 import { bus } from 'src/wallet/event-bus';
-import { useDialogPluginComponent, useQuasar } from 'quasar'
+import { useDialogPluginComponent } from 'quasar'
 import { computed, ref, onMounted, watch } from 'vue';
 import { useStore } from 'vuex';
 import { useI18n } from 'vue-i18n'
@@ -105,7 +105,6 @@ const props = defineProps({
 
 const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
 
-const $q = useQuasar()
 const $store = useStore()
 const $t = useI18n().t
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])

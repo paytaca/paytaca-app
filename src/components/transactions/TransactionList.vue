@@ -210,7 +210,6 @@ export default {
     },
     getBchTransactions (page, opts = { scrollToBottom: false, append: false }) {
       const vm = this
-      const asset = vm.selectedAsset
       const id = vm.selectedAsset.id
       const recordType = recordTypeMap[vm.transactionsFilter]
       let txSearchReference = opts.txSearchReference

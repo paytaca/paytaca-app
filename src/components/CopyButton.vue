@@ -4,9 +4,8 @@
 </template>
 
 <script setup>
-import { ref, inject } from 'vue'
+import { ref } from 'vue'
 import { copyToClipboard } from 'quasar'
-const $copyText = inject('$copyText')
 
 defineProps({
   text: String,

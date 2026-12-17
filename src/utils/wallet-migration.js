@@ -1,5 +1,4 @@
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import { Store } from 'src/store'
 import { getWalletStorageKey } from './wallet-storage'
 
 /**

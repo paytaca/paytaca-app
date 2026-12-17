@@ -343,7 +343,7 @@ import pinDialog from '../../components/pin'
 import securityOptionDialog from '../../components/authOption'
 import HeaderNav from '../../components/header-nav'
 import { NativeBiometric } from 'capacitor-native-biometric'
-import { Capacitor, Plugins } from '@capacitor/core'
+import { Capacitor } from '@capacitor/core'
 import packageInfo from '../../../package.json'
 import LanguageSelector from '../../components/settings/LanguageSelector'
 import CountrySelector from '../../components/settings/CountrySelector'
@@ -388,10 +388,7 @@ export default {
     CurrencySelector,
     DenominatorSelector,
     ThemeSelector,
-    RenameDialog,
-    SubscriptionStatus,
-    XPubQrCodeDialog,
-    BsmsDescriptorQrDialog
+    SubscriptionStatus
   },
   computed: {
     toggleColor () {

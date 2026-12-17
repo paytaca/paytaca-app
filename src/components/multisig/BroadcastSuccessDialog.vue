@@ -54,14 +54,12 @@
   </q-dialog>
 </template>
 <script setup>
-import { useStore } from 'vuex'
-import { ref, onMounted, computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { getExplorerLink } from 'src/utils/send-page-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { hexToRef } from 'src/utils/reference-id-utils'
 
-const props = defineProps({
+defineProps({
   successMessage: String,
   amountSent: {
      type: [String, Number]
@@ -75,7 +73,7 @@ const props = defineProps({
   darkMode: Boolean
 })
 
-const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()
+const { dialogRef, onDialogOK } = useDialogPluginComponent()
 
 const onCloseClick = () => {
   onDialogOK()

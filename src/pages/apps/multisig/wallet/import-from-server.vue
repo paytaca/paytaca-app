@@ -78,7 +78,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { MultisigWallet } from 'src/lib/multisig'
 import { useMultisigHelpers } from 'src/composables/multisig/helpers'
 import { decryptAES256GCM, decryptECIES, splitAES256GCMIvAndEncrypted } from 'src/lib/multisig/encryption'
-import { binToHex, decodeHdPrivateKey, decodeHdPublicKey, hexToBin } from 'bitauth-libauth-v3'
+import { decodeHdPrivateKey, hexToBin } from 'bitauth-libauth-v3'
 const $store = useStore()
 const $q = useQuasar()
 const { t: $t } = useI18n()

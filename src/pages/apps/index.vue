@@ -292,7 +292,6 @@ export default {
   name: 'apps',
   components: {
     HeaderNav,
-    BetaAppDialog,
     draggable
   },
   directives: {
@@ -1049,8 +1048,6 @@ export default {
     }
   },
   created () {
-    const currentTheme = this.$store.getters['global/theme']
-    const themedIconPath = ''
 
     try {
       if (this.$router.resolve({name: 'apps-sandbox'})) {

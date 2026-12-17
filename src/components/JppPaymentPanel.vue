@@ -353,11 +353,6 @@ function formatRecipientFiatAmount(amount) {
   return parseFiatCurrency(fiatAmount, String(currentSendPageCurrency.value()).toUpperCase())
 }
 
-const isNFT = computed(() => {
-  return props.jpp?.nfts?.length > 0 || 
-         props.jpp?.parsed?.outputs?.some(output => output?.token?.nft)
-})
-
 const timeLeftMs = ref(null)
 
 const isExpired = computed(() => {

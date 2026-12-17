@@ -3,8 +3,6 @@ import { i18n } from 'src/boot/i18n';
 import axios from 'axios';
 import supportedLangs from 'src/i18n';
 
-const { t: $t } = i18n.global
-
 const UPDATE_PREFERENCES_FLAG = 'preferences-updated'
 
 export async function getIPGeolocationPreferences() {

@@ -274,7 +274,6 @@
 </template>
 <script>
 import { BchPrice, EscrowContract } from 'src/marketplace/objects'
-import { compileEscrowSmartContract } from 'src/marketplace/escrow'
 import { useEscrowAmountsCalculator } from 'src/composables/marketplace/escrow'
 import { useDialogPluginComponent, useQuasar } from 'quasar'
 import { computed, defineComponent, ref, watch } from 'vue'
@@ -317,12 +316,6 @@ export default defineComponent({
     watch(() => [props.modelValue], () => innerVal.value = props.modelValue)
     watch(innerVal, () => $emit('update:modelValue', innerVal.value))
 
-    const computedFundingRequirements = computed(() => {
-      if (props.fundingRequirements?.length)  return props.fundingRequirements;
-
-      const escrow = compileEscrowSmartContract(props.escrowContract);
-      return escrow.generateFundingOutputs();
-    })
 
     const tab = ref('details') // details | qrcode
 
