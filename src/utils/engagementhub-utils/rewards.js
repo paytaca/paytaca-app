@@ -8,6 +8,7 @@ import { REWARDS_URL } from 'src/utils/engagementhub-utils/api'
 
 export const PROMO_TOKEN_CATEGORY = process.env.PROMO_TOKEN_CATEGORY
 export const PROMO_TOKEN_DECIMALS = 2
+export const REWARDS_SUSPENSION_TIMEOUT_MS = 1500
 
 export const Promos = {
   USERREWARDS: 'ur',
@@ -230,6 +231,71 @@ async function postFetchData (url, data) {
 }
 
 // ========== get functions ==========
+
+export function isRewardsSuspendedError (error) {
+  return error?.response?.status === 403
+    && error?.response?.data?.code === 'REWARDS_SUSPENDED'
+}
+
+export async function getRewardsSuspensionStatus (walletHash = getWalletHash()) {
+  if (!walletHash) return null
+  try {
+    const response = await REWARDS_URL.get(
+      `userpromo/${walletHash}/suspension/`,
+      {
+        timeout: REWARDS_SUSPENSION_TIMEOUT_MS,
+        skipAbortManager: true
+      }
+    )
+    if (response?.status !== 200) return null
+    const data = response?.data
+    if (
+      !data
+      || typeof data !== 'object'
+      || typeof data.rewards_suspended !== 'boolean'
+    ) {
+      return null
+    }
+    return data.rewards_suspended
+  } catch {
+    return null
+  }
+}
+
+export function createRewardsSuspensionStatusEnsurer (
+  fetchStatus = walletHash => getRewardsSuspensionStatus(walletHash)
+) {
+  const pendingByWallet = new Map()
+  return async function ensureRewardsSuspensionStatus (
+    context,
+    { walletHash, force = false } = {}
+  ) {
+    if (!walletHash) return null
+    if (!force) {
+      const cached = context.getters.getRewardsSuspended(walletHash)
+      if (cached !== null) return cached
+    }
+    if (pendingByWallet.has(walletHash)) {
+      return pendingByWallet.get(walletHash)
+    }
+    const request = (async () => {
+      let suspended = null
+      try {
+        suspended = await fetchStatus(walletHash)
+      } catch {
+        suspended = null
+      }
+      if (suspended !== null) {
+        context.commit('setRewardsSuspended', { walletHash, suspended })
+      }
+      return suspended
+    })().finally(() => {
+      pendingByWallet.delete(walletHash)
+    })
+    pendingByWallet.set(walletHash, request)
+    return request
+  }
+}
 
 export async function getUserPromoData () {
   const walletHash = getWalletHash()

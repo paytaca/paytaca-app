@@ -4,6 +4,12 @@ import Capacitor
 // Adopts the UIKit scene-based life cycle (required since the iOS 26 SDK).
 // UIKit builds the window from UISceneStoryboardFile (Base.lproj/Main.storyboard),
 // so `window` is assigned by UIKit; only URL/activity routing lives here.
+enum PaytacaLaunch {
+    // Set once per scene connection from the cold-start URL/activity. Cleared by
+    // NativeApp.consumeLaunchUrl() so a stale Capacitor lastURL is never replayed.
+    static var pendingURL: String?
+}
+
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     var window: UIWindow?
@@ -23,6 +29,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         pendingURLContexts = Array(connectionOptions.urlContexts)
         pendingUserActivities = connectionOptions.userActivities.filter {
             $0.activityType == NSUserActivityTypeBrowsingWeb
+        }
+        // Always assign, including nil, so a normal launch does not consume a URL
+        // left over from a previous scene.
+        PaytacaLaunch.pendingURL = connectionOptions.urlContexts.first?.url.absoluteString
+        if PaytacaLaunch.pendingURL == nil {
+            PaytacaLaunch.pendingURL = pendingUserActivities.first?.webpageURL?.absoluteString
         }
     }
 

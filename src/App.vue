@@ -375,6 +375,7 @@ export default {
         // while the app was away only arrive when the subscription is rebuilt.
         // Pull them now instead of waiting on the relay to replay them.
         vm.$store.dispatch('nostrChat/fetchLatestMessages', { force: true }).catch(() => {})
+        vm.refreshRewardsSuspensionStatus()
 
         if (lockAppEnabled) {
           // Verify lock state is correct (should already be locked from pause event)
@@ -572,6 +573,7 @@ export default {
       vm.subscribePushNotifications()
       vm.resubscribeAddresses(mnemonic)
       vm.$store.dispatch('nostrChat/ensureSubscribed')
+      vm.refreshRewardsSuspensionStatus()
 
       if (vm.$store.getters['global/getWalletIndex'] === index) {
         vm.$store.commit('global/setWalletSwitchInProgress', false)
@@ -633,11 +635,19 @@ export default {
         ))
       }
     },
+    refreshRewardsSuspensionStatus () {
+      const walletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
+      if (!walletHash) return Promise.resolve(null)
+      return this.$store.dispatch(
+        'global/ensureRewardsSuspensionStatus',
+        { walletHash, force: true }
+      ).catch(() => null)
+    },
     maybeShowJoinRewardsDialog () {
       const vm = this
       // Queue the dialog so it never stacks with other home-load dialogs
       // (e.g. the backup reminder). Guards are re-checked when it's our turn.
-      requestHomeDialog('join-rewards', (done) => {
+      requestHomeDialog('join-rewards', async (done) => {
         const vault = vm.$store.getters['global/getVault']
         const wallet = vault?.[vm.walletIndex]
 
@@ -652,6 +662,12 @@ export default {
         if (vm.showPrivacyOverlay) return done()
 
         // Don't show if already dismissed for this wallet
+        if (wallet?.settings?.joinRewardsPromptShown) return done()
+
+        const suspended = await vm.refreshRewardsSuspensionStatus()
+        if (suspended === true) return done()
+        if (vm.$router.currentRoute.value.path === '/lock') return done()
+        if (vm.showPrivacyOverlay) return done()
         if (wallet?.settings?.joinRewardsPromptShown) return done()
 
         const dialog = vm.$q.dialog({
@@ -891,6 +907,7 @@ export default {
     // Ensure current wallet index is valid (points to undeleted wallet)
     // This should run before any wallet operations
     await vm.$store.dispatch('global/ensureValidWalletIndex')
+    vm.refreshRewardsSuspensionStatus()
     // Clear stale flag from router guard (watcher won't fire if index unchanged)
     vm.$store.commit('global/setWalletSwitchInProgress', false)
 

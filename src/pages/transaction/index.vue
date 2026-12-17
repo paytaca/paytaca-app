@@ -244,7 +244,7 @@
           <bch-price-chart-dialog ref="bch-price-chart"></bch-price-chart-dialog>
           <cash-in-methods-dialog
             ref="cash-in-methods"
-            :crypto-swap-enabled="!isChipnet"
+            :crypto-swap-enabled="cryptoSwapEnabled"
             @select="onSelectCashInMethod"
           ></cash-in-methods-dialog>
           <!-- Cards without drag scroll on mobile -->
@@ -349,6 +349,41 @@
             :tutorialStepId="homeTour.steps?.[homeTour.stepIndex]?.id"
           />
         </div>
+
+      <q-dialog v-model="showCardWithdrawalNotice" persistent @hide="releaseCardWithdrawalNotice">
+        <q-card class="pt-card br-15 text-bow" :class="getDarkModeClass(darkMode)" style="width: 400px; max-width: 90vw;">
+          <q-card-section>
+            <div class="text-h6">{{ $t('PaytacaCard', {}, 'Paytaca Card') }}</div>
+            <div class="q-mt-sm">{{ $t('CardMigrationWithdrawalNotice') }}</div>
+          </q-card-section>
+          <q-card-section class="q-pt-none">
+            <div v-for="card in cardsToWithdraw" :key="card.id" class="q-mb-sm">
+              <i18n-t keypath="CardWithdrawalBalanceNotice" scope="global">
+                <template #amount>
+                  <strong>{{ card.withdrawalBalanceBch }} BCH</strong>
+                </template>
+                <template #name>
+                  <strong>{{ card.alias || $t('PaytacaCard', {}, 'Paytaca Card') }}</strong>
+                </template>
+              </i18n-t>
+            </div>
+          </q-card-section>
+          <q-card-actions align="center" class="q-pb-md">
+            <q-btn flat dense color="primary" :label="$t('Later')" v-close-popup />
+            <q-btn
+              v-for="card in cardsToWithdraw"
+              :key="card.id"
+              unelevated
+              dense
+              color="primary"
+              class="q-px-lg"
+              :label="cardsToWithdraw.length === 1 ? $t('Withdraw') : $t('CardWithdrawNamedCard', { name: card.alias || $t('PaytacaCard', {}, 'Paytaca Card') })"
+              :to="{ name: 'card-details', params: { id: card.id }, query: { action: 'withdraw' } }"
+              @click="setCardWithdrawalIntent(card.id); showCardWithdrawalNotice = false"
+            />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
 
       <!-- Backup Reminder Dialog -->
       <q-dialog
@@ -492,7 +527,7 @@ import { withTimeout } from 'src/utils/async-utils'
 import { debounce } from 'quasar'
 import { refToHex } from 'src/utils/reference-id-utils'
 import { buildHomeTourSteps, HOME_TOUR_SEEN_KEY } from 'src/utils/home-tour'
-import { requestHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeDialogs } from 'src/utils/home-dialog-queue'
+import { requestHomeDialog, releaseHomeDialog, resetHomeDialogQueue, blockHomeDialogs, unblockHomeDialogs, setCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
 import AssetCards from '../../components/asset-cards'
 import AssetInfo from '../../pages/transaction/dialog/AssetInfo.vue'
@@ -516,6 +551,7 @@ import { cachedLoadWallet } from '../../wallet'
 import axios from 'axios'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
+import { Translation } from 'vue-i18n'
 
 const INITIAL_VISIBLE_TOKEN_COUNT = 3
 
@@ -535,6 +571,7 @@ function recoverWalletOnce (walletKey, task) {
 export default {
   name: 'Transaction-page',
   components: {
+    I18nT: Translation,
     AssetInfo,
     BchPriceChartDialog,
     AssetCards,
@@ -571,6 +608,10 @@ export default {
       balanceLoaded: false,
       refreshingTokenIds: [],
       wallet: null,
+      cardsToWithdraw: [],
+      cardNoticeRequest: 0,
+      showCardWithdrawalNotice: false,
+      cardWithdrawalDialogId: null,
       isLoadingAssets: true,
       manageAssets: false,
       assetInfoShown: false,
@@ -611,6 +652,12 @@ export default {
   },
 
   watch: {
+    cardNoticeWallet: {
+      immediate: true,
+      handler () {
+        this.loadCardWithdrawalNotices()
+      }
+    },
     online(newValue, oldValue) {
       this.onConnectivityChange(newValue)
     },
@@ -678,6 +725,10 @@ export default {
   },
 
   computed: {
+    cardNoticeWallet () {
+      if (this.isChipnet || this.isReadOnlyWallet) return null
+      return this.$store.getters['global/getWallet']('bch')?.walletHash || null
+    },
     ...mapState('global', ['online']),
     bchAddLabelStyle () {
       if (!this.bchAddLabelOverflowing || !this.bchAddLabelShift) return null
@@ -719,6 +770,9 @@ export default {
     },
     isChipnet () {
       return this.$store.getters['global/isChipnet']
+    },
+    cryptoSwapEnabled () {
+      return !this.isChipnet
     },
     enableSLP () {
       return this.$store.getters['global/enableSLP']
@@ -975,6 +1029,66 @@ export default {
     }
   },
   methods: {
+    setCardWithdrawalIntent,
+    releaseCardWithdrawalNotice () {
+      if (this.cardWithdrawalDialogId) releaseHomeDialog(this.cardWithdrawalDialogId)
+      this.cardWithdrawalDialogId = null
+    },
+
+    async loadCardWithdrawalNotices () {
+      const walletHash = this.cardNoticeWallet
+      const request = ++this.cardNoticeRequest
+      this.showCardWithdrawalNotice = false
+      this.releaseCardWithdrawalNotice()
+      this.cardsToWithdraw = []
+      if (!walletHash) return
+      const isCurrent = () => !this._unmounted && request === this.cardNoticeRequest && walletHash === this.cardNoticeWallet
+      try {
+        const { backend: cardBackend } = await import('src/services/card/backend')
+        if (!isCurrent()) return
+        let page = 1
+        let hasNext = true
+        while (hasNext && isCurrent()) {
+          const { data } = await cardBackend.get('/cards/', { params: { page, page_size: 50 } })
+          if (!isCurrent()) return
+          const candidates = (data.results || []).filter(card =>
+            card.contract?.revision === 'v1_mutate' && card.contract.cash_in_allowed !== true
+          )
+          for (let index = 0; index < candidates.length && isCurrent(); index += 5) {
+            const balances = await Promise.all(candidates.slice(index, index + 5).map(async card => {
+              try {
+                const { data } = await cardBackend.get(`/cards/${card.id}/bch-balance/`)
+                const balanceSats = Number(data.bch_balance)
+                if (!Number.isFinite(balanceSats) || balanceSats <= 0) return null
+                return { ...card, withdrawalBalanceBch: (balanceSats / 100000000).toFixed(8).replace(/\.?0+$/, '') }
+              } catch {
+                return null
+              }
+            }))
+            if (!isCurrent()) return
+            this.cardsToWithdraw.push(...balances.filter(Boolean))
+          }
+          const totalCards = Number(data.count)
+          hasNext = Boolean(data.next) && Number.isSafeInteger(totalCards) && totalCards > page
+          page++
+        }
+        if (isCurrent() && this.cardsToWithdraw.length) {
+          const noticeState = this.cardsToWithdraw.map(card => `${card.id}:${card.withdrawalBalanceBch}`).join('|')
+          const id = 'card-withdrawal-' + walletHash + '-' + noticeState
+          this.cardWithdrawalDialogId = id
+          requestHomeDialog(id, done => {
+            if (!isCurrent() || !this.cardsToWithdraw.length) {
+              done()
+              return
+            }
+            this.showCardWithdrawalNotice = true
+          })
+        }
+      } catch {
+        if (isCurrent()) this.cardsToWithdraw = []
+      }
+    },
+
     parseAssetDenomination,
     parseFiatCurrency,
     getDarkModeClass,
@@ -1389,6 +1503,7 @@ export default {
             const symbol = storeAsset?.symbol || result.symbol || ''
             const decimals = result.decimals ?? storeAsset?.decimals ?? 0
             const effectiveLogo = storeAsset?.logo || logo
+            this.$store.dispatch('assets/reconcileAssetDecimals', { id: result.id, decimals: result.decimals })
 
             return {
               id: result.id,
@@ -1627,6 +1742,7 @@ export default {
       }
     },
     async onRefresh (done, skipConnectivity) {
+      this.loadCardWithdrawalNotices()
       try {
         // Only the above-the-fold balance/token data gates the pull-to-refresh
         // spinner, so it is dismissed as soon as the visible cards are fresh.
@@ -1691,7 +1807,7 @@ export default {
     },
     onSelectCashInMethod (method) {
       if (method === 'swap') {
-        this.$router.push({ name: 'app-cash-in-swap' })
+        this.$router.push({ name: 'app-crypto-swap' })
       } else {
         this.$router.push({ name: 'p2p-store', query: { from: 'home' } })
       }
@@ -2723,6 +2839,7 @@ export default {
 
   unmounted () {
     this._unmounted = true
+    this.releaseCardWithdrawalNotice()
     this._unbindBchAddLabelMeasure()
     bus.off('handle-push-notification', this.handleOpenedNotification)
     if (this.backupAlertTimeout) {

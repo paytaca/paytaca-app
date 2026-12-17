@@ -44,6 +44,30 @@
           </q-card>
         </div>
 
+        <!-- In-App Browser Loader Card -->
+        <div class="col-12 col-md-6 q-pa-sm">
+          <q-card
+            class="debug-menu-card cursor-pointer"
+            :class="getDarkModeClass(darkMode)"
+            @click="$router.push('/apps/debug/in-app-browser')"
+          >
+            <q-card-section>
+              <div class="row items-center q-gutter-md">
+                <q-icon name="open_in_browser" size="48px" :color="toggleColor" />
+                <div class="col">
+                  <div class="text-h6 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                    {{ $t('InAppBrowser', {}, 'In-App Browser') }}
+                  </div>
+                  <div class="text-caption" :class="darkMode ? 'text-grey-6' : 'text-grey-7'">
+                    {{ $t('InAppBrowserDescription', {}, 'Load a URL in an in-app browser') }}
+                  </div>
+                </div>
+                <q-icon name="chevron_right" size="24px" />
+              </div>
+            </q-card-section>
+          </q-card>
+        </div>
+
         <!-- Console Card -->
         <div class="col-12 col-md-6 q-pa-sm">
           <q-card 

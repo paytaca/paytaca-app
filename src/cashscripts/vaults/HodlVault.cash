@@ -1,0 +1,13 @@
+pragma cashscript ^0.13.0;
+
+contract HodlVault(pubkey ownerPk, pubkey oraclePk, int minTimestamp, int priceTarget) {
+    function spend(sig ownerSig, datasig oracleSig, bytes16 oracleMessage) {
+        bytes4 timestampBin, bytes12 rest = oracleMessage.split(4);
+        bytes8 head, bytes4 priceBin = rest.split(8);
+        require(head.length == 8);
+        require(int(timestampBin) >= minTimestamp);
+        require(int(priceBin) >= priceTarget);
+        require(checkDataSig(oracleSig, oracleMessage, oraclePk));
+        require(checkSig(ownerSig, ownerPk));
+    }
+}

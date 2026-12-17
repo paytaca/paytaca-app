@@ -3,7 +3,6 @@ import { Dialog } from 'quasar'
 import { getMnemonic, isSecureStorageDecryptError } from '../wallet'
 import routes from './routes'
 import useStore from '../store'
-import { isNativeIOS } from '../utils/native-platform'
 import { requestManager } from '../utils/request-manager'
 
 /*
@@ -129,14 +128,6 @@ export default function () {
       }
     }
 
-    // Block routes that must not be accessible in native iOS builds
-    // NOTE: This must run AFTER lock checks so we don't bypass the lock screen.
-    if (isNativeIOS() && to.matched?.some(r => r?.meta?.disableOnNativeIOS)) {
-      // Use replace to avoid leaving the blocked URL in history (prevents back-button bounce).
-      next({ name: 'apps-dashboard', replace: true })
-      return
-    }
-
     // Block routes that must not be accessible on chipnet.
     // This prevents deep links from bypassing disabled app tiles (e.g., mainnet-only services).
     if (store.getters['global/isChipnet'] && to.matched?.some(r => r?.meta?.disableOnChipnet)) {
@@ -155,6 +146,23 @@ export default function () {
       if (isReadOnlyVaultEntry(currentEntry)) {
         next({ name: 'apps-dashboard', replace: true })
         return
+      }
+    }
+
+    const isRewardsRoute = to.path === '/apps/rewards'
+      || to.path.startsWith('/apps/rewards/')
+    const isSuspensionRoute = to.name === 'app-rewards-suspended'
+    if (isRewardsRoute && !isSuspensionRoute) {
+      const walletHash = store.getters['global/getWallet']('bch')?.walletHash
+      if (walletHash) {
+        const suspended = await store.dispatch(
+          'global/ensureRewardsSuspensionStatus',
+          { walletHash, force: true }
+        )
+        if (suspended === true) {
+          next({ name: 'app-rewards-suspended', replace: true })
+          return
+        }
       }
     }
 

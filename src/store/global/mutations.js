@@ -776,6 +776,12 @@ export function setWalletSwitchLoading (state, value) {
   state.walletSwitchLoading = Boolean(value)
 }
 
+export function setRewardsSuspended (state, { walletHash, suspended }) {
+  if (!walletHash) return
+  if (!state.rewardsSuspendedByWallet) state.rewardsSuspendedByWallet = {}
+  state.rewardsSuspendedByWallet[walletHash] = Boolean(suspended)
+}
+
 export function setBootHydrated (state, value) {
   state.bootHydrated = Boolean(value)
 }

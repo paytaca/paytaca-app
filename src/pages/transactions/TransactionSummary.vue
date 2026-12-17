@@ -320,9 +320,7 @@ async function fetchAllHistories () {
     const data = response?.data?.history || response?.data || []
     const enrichedHistories = await Promise.all(
       data.map(async (history) => {
-        let assetId = history?.token?.asset_id;
-        if (assetId === 'ct/1') assetId = 'bch';
-        history._assetId = assetId
+        history._assetId = resolveHistoryAssetId(history)
         await attachAssetToHistory(history);
         return history
       })
@@ -342,44 +340,41 @@ async function fetchAllHistories () {
   }
 }
 
-async function attachAssetToHistory (history) {
-  const assetId = history._assetId
-  if (!assetId) return
+function resolveHistoryAssetId (history) {
+  // Watchtower marks plain BCH records with token.id === 1 (or "1") and no token.asset_id
+  const tokenId = history?.token?.id
+  if (tokenId === 1 || tokenId === '1') return 'bch'
 
-  let asset = {
-    id: assetId,
-    symbol: 'UNKNOWN',
-    name: 'Unknown Asset',
-    logo: null
-  }
+  const assetId = history?.token?.asset_id
+  if (!assetId || assetId === 'ct/1') return 'bch'
+
+  return assetId
+}
+
+async function attachAssetToHistory (history) {
+  const assetId = history._assetId || 'bch'
 
   if (assetId === 'bch') {
-    asset.symbol = 'BCH'
-    asset.name = 'Bitcoin Cash'
-    asset.logo = 'bch-logo.png'
-  } else if (assetId.startsWith('ct/')) {
-    try {
-      const storeAsset = $store.getters['assets/getAsset'](assetId)?.[0];
-      if (storeAsset) {
-        asset = { ...storeAsset }
-      }
-    } catch (e) {
-      console.warn('[TransactionSummary] Could not get asset from store:', e)
-    }
+    const bchAsset = $store.getters['assets/getAsset']('bch')?.[0]
+    history.asset = bchAsset
+      ? { ...bchAsset }
+      : { id: 'bch', symbol: 'BCH', name: 'Bitcoin Cash', logo: 'bch-logo.png' }
+    return
   }
 
-  history.asset = asset
+  const storeAsset = $store.getters['assets/getAsset'](assetId)?.[0]
+  history.asset = storeAsset ? { ...storeAsset } : { id: assetId }
 }
 
 function getImageUrl (asset) {
-  if (!asset) return 'bch-logo.png'
-  if (asset.logo) {
-    if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-      return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-    }
-    return asset.logo
+  const logo = asset?.logo
+  if (!logo) {
+    return String(asset?.id || '').startsWith('slp/') ? 'slp-logo.png' : 'ct-logo.png'
   }
-  return 'bch-logo.png'
+  if (logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
+    return logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
+  }
+  return logo
 }
 
 function formatAmount (history) {

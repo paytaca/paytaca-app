@@ -467,3 +467,11 @@ export function anyWalletHasLockEnabled (state) {
 export function isUnlocked (state) {
   return Boolean(state.isUnlocked)
 }
+
+export function getRewardsSuspended (state) {
+  return function (walletHash) {
+    if (!walletHash) return null
+    const suspended = state.rewardsSuspendedByWallet?.[walletHash]
+    return typeof suspended === 'boolean' ? suspended : null
+  }
+}

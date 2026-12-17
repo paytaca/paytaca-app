@@ -107,6 +107,20 @@ export function updateConnectivityStatus (context, online) {
   context.commit('updateConnectivityStatus', online)
 }
 
+let rewardsSuspensionStatusEnsurerPromise = null
+
+export async function ensureRewardsSuspensionStatus (context, payload) {
+  if (!rewardsSuspensionStatusEnsurerPromise) {
+    rewardsSuspensionStatusEnsurerPromise = import(
+      'src/utils/engagementhub-utils/rewards'
+    ).then(({ createRewardsSuspensionStatusEnsurer }) => (
+      createRewardsSuspensionStatusEnsurer()
+    ))
+  }
+  const ensure = await rewardsSuspensionStatusEnsurerPromise
+  return await ensure(context, payload)
+}
+
 export async function refetchWalletPreferences (context) {
   const walletHash = context.getters.getWallet('bch')?.walletHash
   if (!walletHash) {

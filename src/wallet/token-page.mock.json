@@ -1,0 +1,53 @@
+{
+  "metadata": {
+    "name": "Example Reserve Token",
+    "description": "A token with a richer category-level page built only from supported markup.",
+    "token": {
+      "category": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "symbol": "XRT",
+      "decimals": 8
+    },
+    "extensions": {
+      "token-page": {
+        "version": "0.1.0",
+        "dataSource": "https://api.example.com/token/{category}/brief",
+        "dataTypes": "{\"type\":\"object\",\"properties\":{\"project\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1}},\"required\":[\"name\"],\"additionalProperties\":false},\"token\":{\"type\":\"object\",\"properties\":{\"symbol\":{\"type\":\"string\",\"pattern\":\"^[A-Z0-9]{1,8}$\"},\"category\":{\"type\":\"string\",\"pattern\":\"^[0-9a-f]{64}$\"}},\"required\":[\"symbol\",\"category\"],\"additionalProperties\":false},\"meta\":{\"type\":\"object\",\"properties\":{\"asOf\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"revision\":{\"type\":\"string\"}},\"required\":[\"asOf\",\"source\",\"revision\"],\"additionalProperties\":false},\"metrics\":{\"type\":\"object\",\"properties\":{\"price\":{\"type\":\"string\",\"pattern\":\"^[0-9]+(\\\\.[0-9]+)?$\"},\"currency\":{\"type\":\"string\",\"enum\":[\"USD\",\"BCH\"]},\"circulatingSupply\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"},\"holders\":{\"type\":\"integer\",\"minimum\":0},\"fdv\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"}},\"required\":[\"price\",\"currency\",\"circulatingSupply\",\"holders\",\"fdv\"],\"additionalProperties\":false},\"reserves\":{\"type\":\"object\",\"properties\":{\"bch\":{\"type\":\"string\",\"pattern\":\"^[0-9]+(\\\\.[0-9]+)?$\"},\"stablecoins\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"},\"other\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"}},\"required\":[\"bch\",\"stablecoins\",\"other\"],\"additionalProperties\":false},\"liquidity\":{\"type\":\"object\",\"properties\":{\"xrtBch\":{\"type\":\"string\",\"pattern\":\"^[0-9]+(\\\\.[0-9]+)?$\"},\"xrtUsd\":{\"type\":\"string\",\"pattern\":\"^[0-9]+$\"}},\"required\":[\"xrtBch\",\"xrtUsd\"],\"additionalProperties\":false},\"policy\":{\"type\":\"object\",\"properties\":{\"settlementDays\":{\"type\":\"integer\",\"minimum\":0},\"minimum\":{\"type\":\"string\",\"pattern\":\"^[0-9]+(\\\\.[0-9]+)?$\"}},\"required\":[\"settlementDays\",\"minimum\"],\"additionalProperties\":false}},\"required\":[\"project\",\"token\",\"meta\",\"metrics\",\"reserves\",\"liquidity\",\"policy\"],\"additionalProperties\":false}",
+        "markUp": "# {{project.name}} — Token Brief\n\n> **Snapshot:** {{meta.asOf}}\n>\n> **Source:** {{meta.source}}\n>\n> Figures are issuer-supplied and schema-validated. They are not wallet confirmations.\n\n## Market\n\n- **Price:** {{metrics.price}} {{metrics.currency}}\n- **Circulating supply:** {{metrics.circulatingSupply}} {{token.symbol}}\n- **Holders:** {{metrics.holders}}\n- **Fully diluted valuation:** {{metrics.fdv}} {{metrics.currency}}\n\n## Reserve composition\n\n1. **Bitcoin Cash:** {{reserves.bch}} BCH\n2. **Stablecoins:** {{reserves.stablecoins}} USD\n3. **Other assets:** {{reserves.other}} USD\n\n### Liquidity depth\n\n- **{{token.symbol}}/BCH:** {{liquidity.xrtBch}} BCH\n- **{{token.symbol}}/USD:** {{liquidity.xrtUsd}} USD\n\n---\n\n## Redemption policy\n\n> Redemptions settle within **{{policy.settlementDays}} days**.\n>\n> Minimum redemption: {{policy.minimum}} {{token.symbol}}.\n\n1. Submit a redemption request from the issuer dashboard.\n2. Wait for on-chain settlement.\n3. Verify the receipt in a wallet you control.\n\n## Contract details\n\n- **Token category:** {{token.category}}\n- **Registry revision:** {{meta.revision}}\n\n```text\nReserve address (example): bitcoincash:qqexampleexampleexampleexampleexample\n```\n\n[Issuer documentation](https://example.com/docs) · [Reserve attestation](https://example.com/attestation)"
+      }
+    }
+  },
+  "data": {
+    "project": {
+      "name": "Example Reserve Token"
+    },
+    "token": {
+      "symbol": "XRT",
+      "category": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "meta": {
+      "asOf": "2026-12-14T15:00:00Z",
+      "source": "https://api.example.com/token/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc/brief",
+      "revision": "2026-12-14T00:00:00.000Z"
+    },
+    "metrics": {
+      "price": "1.042",
+      "currency": "USD",
+      "circulatingSupply": "125000000",
+      "holders": 8421,
+      "fdv": "130250000"
+    },
+    "reserves": {
+      "bch": "1250.5",
+      "stablecoins": "75000000",
+      "other": "12000000"
+    },
+    "liquidity": {
+      "xrtBch": "320.75",
+      "xrtUsd": "4100000"
+    },
+    "policy": {
+      "settlementDays": 3,
+      "minimum": "100"
+    }
+  }
+}

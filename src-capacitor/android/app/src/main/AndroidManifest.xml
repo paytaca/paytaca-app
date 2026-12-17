@@ -71,6 +71,15 @@
                 <data android:host="paymenthub.paytaca.com" android:pathPrefix="/plans"/>
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="marketplace.paytaca.com" android:pathPrefix="/storefront"/>
+            </intent-filter>
+
             <!-- Non-verified fallback for http explorer links -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

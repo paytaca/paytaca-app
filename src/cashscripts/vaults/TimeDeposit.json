@@ -1,0 +1,36 @@
+{
+  "contractName": "TimeDeposit",
+  "constructorInputs": [
+    { "name": "ownerPk", "type": "pubkey" },
+    { "name": "unlockTime", "type": "int" }
+  ],
+  "abi": [
+    {
+      "name": "withdraw",
+      "inputs": [
+        { "name": "ownerSig", "type": "sig" }
+      ]
+    }
+  ],
+  "bytecode": "OP_SWAP OP_CHECKLOCKTIMEVERIFY OP_DROP OP_CHECKSIG",
+  "source": "pragma cashscript ^0.13.0;\n\ncontract TimeDeposit(pubkey ownerPk, int unlockTime) {\n    function withdraw(sig ownerSig) {\n        require(tx.time >= unlockTime);\n        require(checkSig(ownerSig, ownerPk));\n    }\n}\n",
+  "fingerprint": "742a8befbf003a67498e869f4c5d110c673b05a4c43defe8a4a72cc1ef0058d8",
+  "debug": {
+    "bytecode": "7cb175ac",
+    "sourceMap": "5:27:5:37;:8::39:1;;6::6:45",
+    "logs": [],
+    "requires": [
+      { "ip": 3, "line": 5 },
+      { "ip": 6, "line": 6 }
+    ]
+  },
+  "compiler": {
+    "name": "cashc",
+    "version": "0.13.3",
+    "options": {
+      "enforceFunctionParameterTypes": true,
+      "enforceLocktimeGuard": true
+    }
+  },
+  "updatedAt": "2026-12-15T13:00:40.715Z"
+}

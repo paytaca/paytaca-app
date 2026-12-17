@@ -16,6 +16,10 @@ export const authToken = {
   generate: async () => null,
 }
 
+export function parsePOSLabel (label) {
+  return label
+}
+
 export function resetPosMock () {
   backend.post = NOT_STUBBED('backend.post')
   backend.delete = NOT_STUBBED('backend.delete')

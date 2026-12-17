@@ -10,7 +10,7 @@
     <!-- Loading state with skeletons -->
     <template v-if="isLoading">
       <!-- Skeleton Tabs -->
-      <div class="tabs-wrapper q-mt-sm q-mb-sm">
+      <div class="tabs-wrapper q-mb-sm">
         <div
           class="lift-token-tabs q-pa-xs"
           :class="getDarkModeClass(darkMode)"
@@ -45,7 +45,7 @@
         <div class="text-center q-mb-md">
           <q-skeleton
             type="circle"
-            size="200px"
+            size="160px"
             style="margin: 0 auto;"
             :class="getDarkModeClass(darkMode)"
           />
@@ -73,27 +73,6 @@
           />
         </div>
 
-        <!-- Stats Card -->
-        <q-card
-          class="skeleton-card q-pa-md q-mb-lg"
-          :class="getDarkModeClass(darkMode)"
-        >
-          <div class="row q-col-gutter-md">
-            <div class="col-4 text-center">
-              <q-skeleton type="text" width="80%" height="14px" style="margin: 0 auto 8px;" :class="getDarkModeClass(darkMode)" />
-              <q-skeleton type="text" width="60%" height="24px" style="margin: 0 auto;" :class="getDarkModeClass(darkMode)" />
-            </div>
-            <div class="col-4 text-center">
-              <q-skeleton type="text" width="80%" height="14px" style="margin: 0 auto 8px;" :class="getDarkModeClass(darkMode)" />
-              <q-skeleton type="text" width="60%" height="24px" style="margin: 0 auto;" :class="getDarkModeClass(darkMode)" />
-            </div>
-            <div class="col-4 text-center">
-              <q-skeleton type="text" width="80%" height="14px" style="margin: 0 auto 8px;" :class="getDarkModeClass(darkMode)" />
-              <q-skeleton type="text" width="60%" height="24px" style="margin: 0 auto;" :class="getDarkModeClass(darkMode)" />
-            </div>
-          </div>
-        </q-card>
-
         <!-- CTA Buttons -->
         <div class="text-center q-mb-lg">
           <q-skeleton
@@ -114,32 +93,24 @@
           />
         </div>
 
-        <!-- Section Headers & Content -->
+        <!-- Expanded "What is LIFT" section -->
         <div class="q-mb-md">
-          <q-skeleton type="text" width="180px" height="24px" class="q-mb-sm" :class="getDarkModeClass(darkMode)" />
+          <q-skeleton type="rect" width="100%" height="56px" class="rounded-badge q-mb-sm" :class="getDarkModeClass(darkMode)" />
           <q-skeleton type="text" width="100%" height="16px" class="q-mb-xs" :class="getDarkModeClass(darkMode)" />
           <q-skeleton type="text" width="95%" height="16px" class="q-mb-xs" :class="getDarkModeClass(darkMode)" />
           <q-skeleton type="text" width="90%" height="16px" :class="getDarkModeClass(darkMode)" />
         </div>
 
-        <div class="q-mb-md">
-          <q-skeleton type="text" width="150px" height="24px" class="q-mb-sm" :class="getDarkModeClass(darkMode)" />
-          <div class="row q-col-gutter-sm q-mb-xs">
-            <div class="col-6">
-              <q-skeleton type="rect" width="100%" height="60px" class="rounded-badge" :class="getDarkModeClass(darkMode)" />
-            </div>
-            <div class="col-6">
-              <q-skeleton type="rect" width="100%" height="60px" class="rounded-badge" :class="getDarkModeClass(darkMode)" />
-            </div>
-          </div>
-          <div class="row q-col-gutter-sm">
-            <div class="col-6">
-              <q-skeleton type="rect" width="100%" height="60px" class="rounded-badge" :class="getDarkModeClass(darkMode)" />
-            </div>
-            <div class="col-6">
-              <q-skeleton type="rect" width="100%" height="60px" class="rounded-badge" :class="getDarkModeClass(darkMode)" />
-            </div>
-          </div>
+        <!-- Collapsed section headers -->
+        <div class="q-mb-md" v-for="n in 5" :key="`skeleton-section-${n}`">
+          <q-skeleton type="rect" width="100%" height="56px" class="rounded-badge" :class="getDarkModeClass(darkMode)" />
+        </div>
+
+        <!-- Bottom CTA card -->
+        <div class="q-mb-md text-center">
+          <q-skeleton type="text" width="200px" height="24px" class="q-mb-sm" style="margin: 0 auto;" :class="getDarkModeClass(darkMode)" />
+          <q-skeleton type="rect" width="240px" height="48px" class="skeleton-btn q-mb-sm" style="margin: 0 auto 12px;" :class="getDarkModeClass(darkMode)" />
+          <q-skeleton type="rect" width="280px" height="44px" class="skeleton-btn" style="margin: 0 auto;" :class="getDarkModeClass(darkMode)" />
         </div>
       </div>
     </template>
@@ -147,7 +118,7 @@
     <template v-else>
       <!-- Fixed Tabs -->
       <div
-        class="tabs-wrapper q-mt-sm q-mb-sm pt-header"
+        class="tabs-wrapper q-mb-sm"
         :class="getDarkModeClass(darkMode)"
         id="fixed-tabs-wrapper"
       >
@@ -205,7 +176,6 @@
             <about-tab-panel
               :dark-mode="darkMode"
               :theme="theme"
-              :user-lift-balance="userLiftBalance"
               :liftSwapContractAddress="liftSwapContractAddress"
               @navigate-to-buy="retrieveData().then(() => sectionTab = 'purchases')"
             />
@@ -240,7 +210,6 @@ import {
   getReservationsData,
   syncReservationPublicKeys,
 } from "src/utils/engagementhub-utils/lift-token";
-import { checkLiftTokenBalance } from "src/utils/subscription-utils";
 
 import HeaderNav from "src/components/header-nav.vue";
 import AboutTabPanel from "src/components/lift-token/AboutTabPanel.vue";
@@ -265,8 +234,6 @@ export default {
 
       reservationsList: [],
       purchasesList: [],
-      userLiftBalance: 0,
-      bchBalance: 0,
     };
   },
 
@@ -306,12 +273,10 @@ export default {
         getReservationsData(),
         getPurchasesData(),
         getContractAddressApi(),
-        checkLiftTokenBalance(),
       ]);
       this.reservationsList = results[0].value;
       this.purchasesList = results[1].value;
       this.liftSwapContractAddress = results[2].value;
-      this.userLiftBalance = results[3].value || 0;
 
       // work in background
       // update the public keys of reservations if they are empty
@@ -341,6 +306,7 @@ export default {
   display: flex;
   justify-content: center;
   padding: 0 clamp(20px, 5vw, 32px);
+  margin-top: 16px;
   flex-shrink: 0;
   width: 100%;
   box-sizing: border-box;
@@ -454,21 +420,6 @@ export default {
 // Skeleton loaders
 .skeleton-tab {
   border-radius: 20px;
-}
-
-.skeleton-card {
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  
-  &.dark {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  }
 }
 
 .rounded-badge {
