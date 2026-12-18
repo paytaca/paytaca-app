@@ -1,6 +1,6 @@
 
 import { cardLogger } from 'src/utils/debug-logger.js'
-import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256, hexToBin } from '@bitauth/libauth'
+import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256, hexToBin } from 'bitauth-libauth-v3'
 import { IncorrectWIFError } from '@generalprotocols/anyhedge'
 import { loadLibauthHdWallet, loadWallet as loadBchWallet } from 'src/wallet'
 import { Store } from 'src/store'
@@ -165,8 +165,9 @@ export class Wallet {
   signMessage (wif, message, timestamp = null) {
     message = timestamp ? [message, timestamp].join('::') : message
     const messageHash = sha256.hash(utf8ToBin(message))
-    const privateKeyBin = decodePrivateKeyWif(wif).privateKey
-    if (typeof privateKeyBin === 'string') throw (new IncorrectWIFError(wif))
+    const decodedWif = decodePrivateKeyWif(wif)
+    if (typeof decodedWif === 'string') throw (new IncorrectWIFError(wif))
+    const privateKeyBin = decodedWif.privateKey
     const signatureBin = secp256k1.signMessageHashDER(privateKeyBin, messageHash)
     if (typeof signatureBin === 'string') throw new Error(signatureBin)
     const signature = binToHex(signatureBin)

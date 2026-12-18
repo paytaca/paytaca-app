@@ -62,7 +62,7 @@
 <script>
 // import { createNFTs, fetchTerminals, fetchUnissuedTerminals } from 'src/services/card/backend/api';
 import AuthTokenManager, { decodeCommitment } from 'src/services/card/auth-nft';
-import { binToHex } from '@bitauth/libauth';
+import { binToHex } from 'bitauth-libauth-v3';
 import { ElectrumNetworkProvider, SignatureTemplate } from 'cashscript';
 import { pubkeyToAddress } from 'src/utils/crypto';
 import { cardLogger } from 'src/utils/debug-logger.js';

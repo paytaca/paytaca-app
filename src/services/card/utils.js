@@ -10,7 +10,7 @@ import {
   decodePrivateKeyWif,
   hash256,
   instantiateSecp256k1,
-} from "@bitauth/libauth"
+} from "bitauth-libauth-v3"
 import { BLOCK_TIME_SEC } from './constants.js'
 import { ElectrumNetworkProvider } from 'cashscript'
 import { cardLogger } from 'src/utils/debug-logger.js'
@@ -51,9 +51,9 @@ export function convertCashAddressToTokenAddress (address) {
     case (CashAddressType.p2shWithTokens):
       return address
     case (CashAddressType.p2pkh):
-      return encodeCashAddress(decodedAddress.prefix, CashAddressType.p2pkhWithTokens, payload)
+      return encodeCashAddress({ prefix: decodedAddress.prefix, type: CashAddressType.p2pkhWithTokens, payload }).address
     case (CashAddressType.p2sh):
-      return encodeCashAddress(decodedAddress.prefix, CashAddressType.p2shWithTokens, payload)
+      return encodeCashAddress({ prefix: decodedAddress.prefix, type: CashAddressType.p2shWithTokens, payload }).address
   }
 }
 
