@@ -1,5 +1,5 @@
 import axios from "axios";
-import { binToHex, hexToBin, hash256 } from '@bitauth/libauth'
+import { binToHex, hexToBin, hash256 } from 'bitauth-libauth-v3'
 import { LibauthHDWallet } from "src/wallet/bch-libauth";
 import { Store } from "src/store";
 import { toTokenAddress } from "src/utils/crypto";
