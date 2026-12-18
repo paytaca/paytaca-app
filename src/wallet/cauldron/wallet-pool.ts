@@ -4,7 +4,7 @@ import { buildPoolV0UnlockingBytecode, ExchangeLab } from "@cashlab/cauldron";
 import { Contract, ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder, type ContractUnlocker } from "cashscript";
 import { calculateDust, getOutputSize } from "cashscript/dist/utils";
 import { hexToBin } from "bitauth-libauth-v3";
-import { binToHex, lockingBytecodeToCashAddress } from "@bitauth/libauth";
+import { binToHex, lockingBytecodeToCashAddress } from "bitauth-libauth-v3";
 import { calculateInputSize } from "src/utils/cashscript-utils";
 import { apiPoolToMicroPool, cauldronManageArtifactWithPkh } from "./utils";
 import { verifyBuiltSwap } from './transact'
@@ -29,9 +29,9 @@ const exlab = new ExchangeLab()
 export function pkhashToPoolAddress(pkh: string, feeLevel?: number) {
   const poolV0Parameters = { withdraw_pubkey_hash: hexToBin(pkh) }
   const lockingBytecode = feeLevel === undefined ? exlab.generatePoolV0LockingBytecode(poolV0Parameters) : guanacoPoolLock(pkh, feeLevel)
-  const result = lockingBytecodeToCashAddress(lockingBytecode, 'bitcoincash', { tokenSupport: false })
-  if (typeof result !== 'string') throw result.error
-  return result
+  const result = lockingBytecodeToCashAddress({ bytecode: lockingBytecode, prefix: 'bitcoincash', tokenSupport: false })
+  if (typeof result === 'string') throw new Error(result)
+  return result.address
 }
 
 export async function fetchWalletPools(address: string, tokenId?: string, dex = 'cauldron') {

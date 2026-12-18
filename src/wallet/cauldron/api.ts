@@ -1,6 +1,6 @@
 import { buildPoolV0UnlockingBytecode } from '@cashlab/cauldron'
 import axios from 'axios'
-import { binToHex, hexToBin, sha256, encodeDataPush } from '@bitauth/libauth'
+import { binToHex, hexToBin, sha256, encodeDataPush } from 'bitauth-libauth-v3'
 import { requestManager } from 'src/utils/request-manager'
 import type { LiquidityPool } from './mixed-route'
 

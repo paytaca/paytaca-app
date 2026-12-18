@@ -1,7 +1,7 @@
 import { ExchangeLab } from '@cashlab/cauldron';
 import { SpendableCoinType, NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
 import { privateKeyToP2pkhLockingBytecode } from '@cashlab/common/libauth.js';
-import { decodePrivateKeyWif, hexToBin } from '@bitauth/libauth';
+import { decodePrivateKeyWif, hexToBin } from 'bitauth-libauth-v3';
 import { i18n } from 'src/boot/i18n';
 import cauldronManagePoolArtifact from './artifacts/manage_artifact.json'
 import type { PoolV0 } from '@cashlab/cauldron';

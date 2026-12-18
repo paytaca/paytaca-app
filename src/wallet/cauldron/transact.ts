@@ -1,7 +1,7 @@
 import { ExchangeLab } from "@cashlab/cauldron";
 import { NATIVE_BCH_TOKEN_ID, PayoutAmountRuleType, SpendableCoinType } from '@cashlab/common';
 import { cashAddressToLockingBytecode, generateRandomBytes, privateKeyToP2pkhLockingBytecode, bigIntToCompactUint } from "@cashlab/common/libauth.js";
-import { binToHex, createVirtualMachineBCH, encodeTransaction, type Transaction } from '@bitauth/libauth';
+import { binToHex, createVirtualMachineBCH, encodeTransaction, type Transaction } from 'bitauth-libauth-v3';
 import { build as buildPayouts } from '@cashlab/common/payout-builder.js';
 import { SignatureTemplate, TransactionBuilder, Network } from 'cashscript';
 import { generateLibauthSourceOutputs } from 'cashscript/dist/utils.js';

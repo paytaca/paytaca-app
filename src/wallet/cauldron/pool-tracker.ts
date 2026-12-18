@@ -1,7 +1,7 @@
 import { RpcWebSocketClient } from "rpc-websocket-client";
 import EventEmitter from "events";
 import { apiPoolToMicroPool, microPoolToPoolV0 } from "./utils";
-import { binToHex } from "@bitauth/libauth";
+import { binToHex } from "bitauth-libauth-v3";
 import { attemptTrade } from "./transact";
 import type { PoolV0 } from "@cashlab/cauldron";
 import type { Fraction } from "@cashlab/common";

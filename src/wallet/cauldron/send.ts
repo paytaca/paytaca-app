@@ -1,4 +1,4 @@
-import { binToHex, cashAddressToLockingBytecode, isHex } from "@bitauth/libauth";
+import { binToHex, cashAddressToLockingBytecode, isHex } from "bitauth-libauth-v3";
 import { NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
 import { ExchangeLab } from "@cashlab/cauldron";
 import { ElectrumNetworkProvider, type Recipient, SignatureTemplate, TransactionBuilder, type Output, type Unlocker, type Utxo } from "cashscript";
