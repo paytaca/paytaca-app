@@ -1,5 +1,5 @@
 <template>
-  <q-dialog v-model="showDialog" full-width>
+  <q-dialog v-if="cashInAddress" v-model="showDialog" full-width @hide="$emit('close')">
     <q-card class="cash-in-dialog q-mx-lg pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="border-radius: 24px;">
       <q-card-section class="q-pa-lg cash-in-section">
         <!-- Header -->
@@ -279,12 +279,11 @@
 <script>
 import CardMixin from 'src/mixins/card/card-mixin.js'
 import DragSlide from '../drag-slide.vue';
-import { loadCardUser } from 'src/services/card/user';
 import { getFiatCurrencyIcon } from 'src/services/card/utils';
 import { loadWallet } from 'src/services/wallet';
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils';
 import { parseFiatCurrency } from 'src/utils/denomination-utils';
-import { convertToFiatAmount, getChangeAddress } from 'src/utils/send-page-utils';
+import { convertToFiatAmount } from 'src/utils/send-page-utils';
 import axios from 'axios';
 import BigNumber from 'bignumber.js';
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet';
@@ -344,6 +343,9 @@ export default {
     }
   },
   computed: {
+    cashInAddress() {
+      return this.card?.cashInAddress
+    },
     // Dark mode computed properties for UI classes
     textColor() {
       return this.$q.dark.isActive ? 'text-white' : 'text-black'
@@ -433,10 +435,8 @@ export default {
       return this.isBchMode ? 'Slide to Cash In' : 'Slide to Fund Token'
     },
     depositAddress () {
-      const v2CashAddress = this.card?.v2Contract?.cash_address
-      if (this.card?.isV2Active && v2CashAddress) return v2CashAddress
-      if (!this.isBchMode) return this.card?.tokenAddress || this.card?.cashAddress
-      return this.card?.cashAddress
+      if (!this.cashInAddress) return undefined
+      return this.isBchMode ? this.cashInAddress : this.card?.tokenAddress
     },
     fungibleTokens () {
       return this.walletTokens.filter(asset => {
@@ -682,17 +682,13 @@ export default {
       const token = isToken ? { tokenId: this.selectedToken.id.slice(3) } : undefined
       const tokenAmount = isToken ? this.getTokenBaseUnits() : undefined
       const sendAmount = isToken ? Number(this.tokenCashInAmount) : this.getEnteredAmountInBch()
-      const address = isToken ? this.card?.tokenAddress || this.card?.cashAddress : this.card?.cashAddress
-      if (!address) return
+      if (!this.depositAddress) return
       this.funding = true
       this.$q.loading.show({
         message: this.$t('ProcessingCashIn', {}, 'Processing cash in...')
       })
       try {
-        const user = await loadCardUser()
-        const wallet = await user.wallet.getRawWallet()
-        const changeAddress = await getChangeAddress('bch', { isChipnet: wallet.isChipnet })
-        const result = await wallet.sendBch(sendAmount, address, changeAddress, token, tokenAmount)
+        const result = await this.card.cashIn(sendAmount, token, tokenAmount)
         if (!result?.success) throw new Error(result?.error || 'Please try again.')
         this.notifySuccess(this.$t('CardCashInSuccessful', {}, 'Funds added to your card successfully'), { timeout: 3000 })
         this.refreshCardHistory()
@@ -741,17 +737,22 @@ export default {
       this.$emit('close')
     },
 
-    copyContractAddress () {
-      const address = this.depositAddress || this.getContractAddress(this.card)
-      if (address) {
-        navigator.clipboard.writeText(address)
-        this.notifySuccess('Contract address copied!')
+    async copyContractAddress () {
+      const card = this.card
+      if (!this.cashInAddress) return
+      try {
+        const selectedAddress = this.depositAddress
+        const approvedAddress = await card.refreshCashInPolicy()
+        const address = approvedAddress && this.depositAddress
+        if (address && this.showDialog && card === this.card && address === selectedAddress) {
+          await navigator.clipboard.writeText(address)
+          this.notifySuccess('Contract address copied!')
+        }
+      } catch {
+        this.$q.notify({ type: 'error', message: 'Unable to copy the contract address.', timeout: 5000 })
       }
     },
 
-    getContractAddress (card) {
-      return card?.cashAddress
-    },
   }
 };
 </script>

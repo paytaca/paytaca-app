@@ -260,7 +260,7 @@ import { ChatIdentity, ChatMember, EscrowContract, Order } from "src/marketplace
 import { arbiterBackend, formatSettlementApealType } from "src/marketplace/arbiter";
 import { generateSettlementTransactions } from "src/marketplace/escrow/"
 import { formatOrderStatus, parseOrderStatusColor, round } from "src/marketplace/utils"
-import { setupCache } from "axios-cache-interceptor";
+import { setupCache } from "src/utils/axios-cache";
 import axios from "axios";
 import { useQuasar } from "quasar";
 import { useI18n } from "vue-i18n"
@@ -498,7 +498,6 @@ async function settleEscrowContract(escrowContract=EscrowContract.parse(), opts=
     progress: true,
     persistent: true,
     color: 'brandblue',
-    ok: false,
     ok: true,
     class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode.value)}`,
   })
@@ -529,7 +528,7 @@ async function settleEscrowContract(escrowContract=EscrowContract.parse(), opts=
 
 /**
  * @param {EscrowContract} escrowContract 
- * @param {import('cashscript').Transaction} transaction 
+ * @param {import('cashscript').TransactionBuilder} transaction 
  */
 async function sendSettlementTx(escrowContract, transaction) {
   const dialog = $q.dialog({

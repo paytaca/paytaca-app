@@ -263,6 +263,6 @@ export default {
 <style lang="scss" scoped>
 .filter-dialog-card {
   width: 400px;
-  max-width: 90vw;
+  max-width: min(90vw, 100%);
 }
 </style>

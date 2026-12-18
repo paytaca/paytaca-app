@@ -3,7 +3,6 @@ import { Dialog } from 'quasar'
 import { getMnemonic, isSecureStorageDecryptError } from '../wallet'
 import routes from './routes'
 import useStore from '../store'
-import { isNativeIOS } from '../utils/native-platform'
 import { requestManager } from '../utils/request-manager'
 
 /*
@@ -129,19 +128,62 @@ export default function () {
       }
     }
 
-    // Block routes that must not be accessible in native iOS builds
-    // NOTE: This must run AFTER lock checks so we don't bypass the lock screen.
-    if (isNativeIOS() && to.matched?.some(r => r?.meta?.disableOnNativeIOS)) {
-      // Use replace to avoid leaving the blocked URL in history (prevents back-button bounce).
-      next({ name: 'apps-dashboard', replace: true })
-      return
-    }
-
     // Block routes that must not be accessible on chipnet.
     // This prevents deep links from bypassing disabled app tiles (e.g., mainnet-only services).
     if (store.getters['global/isChipnet'] && to.matched?.some(r => r?.meta?.disableOnChipnet)) {
       next({ name: 'apps-dashboard', replace: true })
       return
+    }
+
+    // Read-only (xpub) wallets have no private keys, so most apps are unusable.
+    // Only Collectibles, Settings and Support remain accessible (mirrors the
+    // enabled app tiles).
+    if (to.path.startsWith('/apps') && to.name !== 'apps-dashboard' &&
+        to.name !== 'app-collectibles' &&
+        to.path !== '/apps/settings' && to.path !== '/apps/support') {
+      const { isReadOnlyVaultEntry } = await import('../lib/readonly-wallet')
+      const currentEntry = store.getters['global/getVault']?.[store.getters['global/getWalletIndex']]
+      if (isReadOnlyVaultEntry(currentEntry)) {
+        next({ name: 'apps-dashboard', replace: true })
+        return
+      }
+    }
+
+    const isRewardsRoute = to.path === '/apps/rewards'
+      || to.path.startsWith('/apps/rewards/')
+    const isSuspensionRoute = to.name === 'app-rewards-suspended'
+    if (isRewardsRoute && !isSuspensionRoute) {
+      const walletHash = store.getters['global/getWallet']('bch')?.walletHash
+      if (walletHash) {
+        const suspended = await store.dispatch(
+          'global/ensureRewardsSuspensionStatus',
+          { walletHash, force: true }
+        )
+        if (suspended === true) {
+          next({ name: 'app-rewards-suspended', replace: true })
+          return
+        }
+      }
+    }
+
+    // Read-only (xpub) wallets build unsigned transactions instead of sending.
+    // Mirror the regular send flow: BCH/fungible-token sends first show the
+    // asset-selection page; NFT sends (already specific) go straight to the
+    // build page. The private-key send flow is never reached.
+    if (to.name === 'transaction-send' || to.name === 'transaction-send-select-asset') {
+      const { isReadOnlyVaultEntry } = await import('../lib/readonly-wallet')
+      const currentEntry = store.getters['global/getVault']?.[store.getters['global/getWalletIndex']]
+      if (isReadOnlyVaultEntry(currentEntry)) {
+        if (to.name === 'transaction-send-select-asset') {
+          next()
+          return
+        }
+        const isNftSend = ['CT-NFT', '65'].includes(String(to.query?.tokenType)) || Boolean(to.query?.simpleNft)
+        next(isNftSend
+          ? { name: 'transaction-build', query: to.query, replace: true }
+          : { name: 'transaction-send-select-asset', query: to.query, replace: true })
+        return
+      }
     }
 
     if (to.path === '/') {
@@ -158,7 +200,6 @@ export default function () {
         const hasValidWallet = currentWallet &&
           currentWallet.deleted !== true &&
           Boolean(getWalletHash(currentWallet))
-        
         if (!hasValidWallet) {
           if (hasRecoverableVaultEntry(vault)) {
             // The vault still holds wallet data but no usable wallet hash.
@@ -186,6 +227,14 @@ export default function () {
           }
           // No wallet data at all - go to account creation
           next('/accounts')
+          return
+        }
+
+        // Read-only (xpub) wallets have no mnemonic yet are valid wallets.
+        // Allow them through without the mnemonic checks below.
+        const { isReadOnlyVaultEntry } = await import('../lib/readonly-wallet')
+        if (isReadOnlyVaultEntry(currentWallet)) {
+          next()
           return
         }
         

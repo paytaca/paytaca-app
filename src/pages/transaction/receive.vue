@@ -6,56 +6,6 @@
         class="header-nav"
       ></header-nav>
 
-      <!-- Mandatory receive-target selection gate (before any content renders) -->
-      <div v-if="showTargetSelection" class="target-selection-gate text-bow" :class="getDarkModeClass(darkMode)">
-        <div v-if="fetchingPosOptions" class="row flex-center q-mt-xl">
-          <q-spinner color="primary" size="2em" />
-        </div>
-        <template v-else>
-          <div class="text-h5 q-mt-lg q-mb-lg text-center">{{ $t('ReceiveFor', {}, 'Receive for') }}</div>
-
-          <q-card
-            class="pt-card br-15 q-mb-md q-pa-md target-option-card"
-            :class="getDarkModeClass(darkMode)"
-            clickable
-            v-ripple
-            @click="selectPosReceiveTarget(null, null)"
-          >
-            <div class="row items-center">
-              <q-icon name="person" size="2em" color="primary" class="q-mr-md" />
-              <div>
-                <div class="text-subtitle1 text-weight-medium">{{ $t('Personal', {}, 'Personal') }}</div>
-                <div class="text-caption text-grey">{{ $t('PersonalReceiveDesc', {}, 'Receive to your personal wallet address') }}</div>
-              </div>
-            </div>
-          </q-card>
-
-          <template v-for="option in merchantPosOptions" :key="option.merchant.id">
-            <div class="text-subtitle1 text-weight-bold q-mt-md q-mb-sm q-px-md">{{ option.merchant.name }}</div>
-            <q-card
-              v-for="device in option.devices"
-              :key="device.posid"
-              class="pt-card br-15 q-mb-sm q-pa-md target-option-card"
-              :class="getDarkModeClass(darkMode)"
-              clickable
-              v-ripple
-              @click="selectPosReceiveTarget(device, option.merchant)"
-            >
-              <div class="row items-center">
-                <q-icon name="storefront" size="2em" color="primary" class="q-mr-md" />
-                <div>
-                  <div class="text-subtitle2 text-weight-medium">
-                    {{ device.name || 'POSID' }} #{{ padPosId(device.posid) }}
-                  </div>
-                  <div class="text-caption text-grey">{{ $t('PosReceiveDesc', {}, 'Receive to this POS device address') }}</div>
-                </div>
-              </div>
-            </q-card>
-          </template>
-        </template>
-      </div>
-
-      <template v-else>
       <div v-if="!amountDialog" class="text-bow" :class="getDarkModeClass(darkMode)">
       <q-icon
         id="context-menu"
@@ -71,7 +21,7 @@
                 {{ $t('ShowPublicKey') }}
               </q-item-section>
             </q-item>
-            <q-item clickable v-close-popup>
+            <q-item clickable v-close-popup v-if="!isReadOnlyWallet">
               <q-item-section class="pt-label" :class="getDarkModeClass(darkMode)" @click="showPrivateKey">
                 {{ $t('ShowPrivateKey') }}
               </q-item-section>
@@ -143,6 +93,23 @@
             </q-menu>
           </q-btn>
         </div>
+        <q-banner
+          v-if="showPosPersonalNotice"
+          dense
+          rounded
+          class="pt-card-2 text-bow q-mx-md q-mt-sm"
+          :class="getDarkModeClass(darkMode)"
+        >
+          <template v-slot:avatar>
+            <q-icon name="storefront" color="primary" size="xs" />
+          </template>
+          <div class="text-caption">
+            {{ $t('PosPersonalReceiveNotice', {}, 'Receiving to your personal wallet. Pick a POS device in the Receive for menu so payments are counted for your store.') }}
+          </div>
+          <template v-slot:action>
+            <q-btn flat dense round icon="close" size="sm" @click="dismissPosPersonalNotice" />
+          </template>
+        </q-banner>
         <div v-if="asset && asset.id ==='bch'" class="row flex-center">
           <div class="row flex-center" style="margin-top: 20px;">
             <q-img @click="isCt = false" src="bitcoin-cash-circle.svg" height="35px" width="35px" />
@@ -312,12 +279,12 @@
         </div>
       </div>
     </div>
-    </template>
   </div>
 </template>
 
 <script>
 import { getMnemonic, Wallet, Address } from '../../wallet'
+import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 import {
   getWalletByNetwork,
   getWatchtowerWebsocketUrl,
@@ -331,7 +298,7 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType,
   findUnusedAddressIndex
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 import {
   backend as posBackend,
   parsePosDeviceData,
@@ -340,7 +307,7 @@ import {
   nextPosPaymentIndex,
   fetchLastPosPaymentIndex
 } from 'src/wallet/pos'
-import { toTokenAddress } from 'src/utils/crypto.js'
+import { toTokenAddress } from 'src/utils/crypto'
 
 import walletAssetsMixin from '../../mixins/wallet-assets-mixin.js'
 
@@ -379,8 +346,7 @@ export default {
       selectedPosDevice: null,
       posPaymentIndex: null,
       posAddressIndex: null,
-      receiveTargetChosen: false, // Whether the user has chosen a receive target (Personal or a POS device)
-      fetchingPosOptions: false // Loading state for merchant/device fetch
+      posPersonalNoticeDismissed: false
     }
   },
   props: {
@@ -401,6 +367,10 @@ export default {
   computed: {
     darkMode () {
       return this.$store.getters['darkmode/getStatus']
+    },
+    isReadOnlyWallet () {
+      const index = this.$store.getters['global/getWalletIndex']
+      return isReadOnlyVaultEntry(this.$store.getters['global/getVault']?.[index])
     },
     backNavPath () {
       if (this.backPath) {
@@ -472,18 +442,10 @@ export default {
     decimalObj () {
       return this.setAmountInFiat ? { min: 0, max: 4 } : { min: 0, max: 8 }
     },
-    showTargetSelection () {
-      return this.walletType === 'bch' &&
-        this.asset && this.asset.id === 'bch' &&
-        !this.isChipnet &&
-        !this.receiveTargetChosen &&
-        (this.merchantPosOptions.length > 0 || this.fetchingPosOptions)
-    },
     showPosSelector () {
       return this.walletType === 'bch' &&
         this.asset && this.asset.id === 'bch' &&
         !this.isChipnet &&
-        this.receiveTargetChosen &&
         this.merchantPosOptions.length > 0
     },
     selectedPosLabel () {
@@ -492,12 +454,22 @@ export default {
       const deviceName = this.selectedPosDevice?.name || 'POSID'
       const paddedId = padPosId(this.selectedPosDevice?.posid)
       return `${merchantName} · ${deviceName} #${paddedId}`
+    },
+    showPosPersonalNotice () {
+      return this.showPosSelector &&
+        !this.selectedPosDevice &&
+        !this.posPersonalNoticeDismissed
     }
   },
   methods: {
     getDarkModeClass,
     formatWithLocale,
     padPosId,
+
+    generateAddressErrorMessage (error) {
+      const base = this.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.'
+      return error?.message ? `${base}: ${error.message}` : base
+    },
 
     /**
      * Fetch merchants of this wallet together with their POS devices
@@ -506,7 +478,6 @@ export default {
     async fetchMerchantPosOptions () {
       const walletHash = this.getWallet('bch')?.walletHash
       if (!walletHash) return
-      this.fetchingPosOptions = true
       try {
         await this.$store.dispatch('paytacapos/fetchMerchants', { walletHash })
         const merchants = this.$store.getters['paytacapos/merchants']
@@ -523,11 +494,26 @@ export default {
             devices: devices.filter(device => device?.merchantId === merchant.id)
           }))
           .filter(option => option.devices.length > 0)
+
+        try {
+          this.posPersonalNoticeDismissed = localStorage.getItem(this.posPersonalNoticeDismissKey(walletHash)) === 'true'
+        } catch {}
       } catch (error) {
         console.error('Error fetching merchant POS options:', error)
-      } finally {
-        this.fetchingPosOptions = false
       }
+    },
+
+    posPersonalNoticeDismissKey (walletHash) {
+      return `posPersonalReceiveNoticeDismissed:${walletHash}`
+    },
+
+    dismissPosPersonalNotice () {
+      this.posPersonalNoticeDismissed = true
+      const walletHash = this.getWallet('bch')?.walletHash
+      if (!walletHash) return
+      try {
+        localStorage.setItem(this.posPersonalNoticeDismissKey(walletHash), 'true')
+      } catch {}
     },
 
     /**
@@ -535,11 +521,11 @@ export default {
      */
     async selectPosReceiveTarget (device, merchant) {
       if (this.generating) return
-      if (this.receiveTargetChosen &&
+      if (this.dynamicAddressRegular &&
           this.selectedPosDevice?.posid === device?.posid &&
           this.selectedPosMerchant?.id === merchant?.id) return
 
-      const wasTargetChosen = this.receiveTargetChosen
+      const hadActiveTarget = Boolean(this.dynamicAddressRegular)
 
       this.selectedPosDevice = device
       this.selectedPosMerchant = device ? merchant : null
@@ -548,11 +534,10 @@ export default {
       this.generating = true
       this.dynamicAddress = ''
       this.dynamicAddressRegular = ''
-      this.receiveTargetChosen = true
 
-      if (wasTargetChosen) {
-        try { this.$disconnect() } catch (error) { console.error(error) }
-        delete this?.$options?.sockets
+      if (hadActiveTarget) {
+        this.watchtowerSocket?.close?.()
+        this.watchtowerSocket = null
       }
 
       try {
@@ -604,7 +589,7 @@ export default {
       } catch (error) {
         console.error('Error generating POS address:', error)
         this.$q.notify({
-          message: this.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
+          message: this.generateAddressErrorMessage(error),
           color: 'negative',
           icon: 'warning'
         })
@@ -639,6 +624,30 @@ export default {
 
     getWallet (type) {
       return this.$store.getters['global/getWallet'](type)
+    },
+
+    /**
+     * Resolves the wallet serving the given asset type on the current network.
+     * Read-only (xpub) wallets have no mnemonic, so they are built from the
+     * stored xpub; mnemonic wallets are built from secure storage.
+     * @param {string} [type] - 'bch' or 'slp'
+     * @returns {Promise<Object|null>}
+     */
+    async loadWalletForType (type = this.walletType) {
+      const walletIndex = this.$store.getters['global/getWalletIndex']
+
+      if (this.isReadOnlyWallet) {
+        if (type !== 'bch') return null
+        const { loadReadOnlyWallet, buildReadOnlyWallet } = await import('src/lib/readonly-wallet')
+        const readonlyWallet = await loadReadOnlyWallet(walletIndex)
+        if (!readonlyWallet) return null
+        const wallets = buildReadOnlyWallet(readonlyWallet)
+        return wallets[this.isChipnet ? 'BCH_CHIP' : 'BCH'] || null
+      }
+
+      const mnemonic = await getMnemonic(walletIndex).catch(() => null)
+      const wallet = new Wallet(mnemonic, this.network)
+      return getWalletByNetwork(wallet, type)
     },
 
     async getMainchainTokens () {
@@ -720,7 +729,6 @@ export default {
       this.$q.dialog({
         title: this.$t('GenerateNewAddress'),
         message: this.$t('GenerateNewAddressConfirm'),
-        cancel: true,
         persistent: false,
         class: `pt-card text-bow ${this.getDarkModeClass(this.darkMode)}`,
         ok: {
@@ -740,7 +748,8 @@ export default {
       vm.generating = true
 
       if (vm.selectedPosDevice) {
-        delete this?.$options?.sockets
+        vm.watchtowerSocket?.close?.()
+        vm.watchtowerSocket = null
         try {
           await vm.generatePosAddress(vm.selectedPosDevice)
           try { await vm.setupListener() } catch {}
@@ -754,12 +763,13 @@ export default {
       const baseIndex = typeof lastAddressIndex === 'number' && Number.isFinite(lastAddressIndex) ? lastAddressIndex : 0
       const newAddressIndex = vm.ensureAddressIndexNotZero(baseIndex + 1)
 
-      delete this?.$options?.sockets
+      vm.watchtowerSocket?.close?.()
+      vm.watchtowerSocket = null
 
       try {
-        const mnemonic = await getMnemonic(vm.$store.getters['global/getWalletIndex']).catch(() => null)
-        const wallet = new Wallet(mnemonic, vm.network)
-        const result = await getWalletByNetwork(wallet, vm.walletType).getNewAddressSet(newAddressIndex)
+        const walletForType = await vm.loadWalletForType()
+        if (!walletForType) throw new Error('Wallet unavailable for this asset type')
+        const result = await walletForType.getNewAddressSet(newAddressIndex)
         if (!result) throw new Error('Failed to subscribe addresses to watchtower')
         // bch returns { addresses }, slp returns the address set directly
         const addresses = result.addresses || result
@@ -769,6 +779,16 @@ export default {
           lastChangeAddress: addresses.change,
           lastAddressIndex: newAddressIndex
         })
+        // Keep the read-only wallet's issued-deposit cursor in sync so the same
+        // xpub address is never handed out twice
+        if (vm.isReadOnlyWallet) {
+          vm.$store.commit('global/updateReadOnlyWalletAddressIndex', {
+            index: vm.$store.getters['global/getWalletIndex'],
+            network: vm.isChipnet ? 'chipnet' : 'mainnet',
+            kind: 'lastIssuedDepositAddressIndex',
+            value: newAddressIndex
+          })
+        }
         // Re-resolve through the verified scan: if the advanced index still
         // has history, findUnusedAddress walks forward until an unused
         // address is found and the store is updated to match
@@ -777,7 +797,7 @@ export default {
       } catch (error) {
         console.error('Error generating new address:', error)
         vm.$q.notify({
-          message: vm.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
+          message: vm.generateAddressErrorMessage(error),
           color: 'negative',
           icon: 'warning'
         })
@@ -786,6 +806,15 @@ export default {
       }
     },
     async showPrivateKey () {
+      // Read-only (xpub) wallets have no private key material
+      if (this.isReadOnlyWallet) {
+        this.$q.notify({
+          type: 'info',
+          message: this.$t('ReadOnlyWalletNoPrivateKey', {}, 'This is a read-only wallet'),
+          timeout: 3000
+        })
+        return
+      }
       try {
         const mnemonic = await getMnemonic(this.$store.getters['global/getWalletIndex']).catch(() => null)
         const wallet = new Wallet(mnemonic, this.network)
@@ -811,10 +840,9 @@ export default {
     },
     async showPublicKey () {
       try {
-        const mnemonic = await getMnemonic(this.$store.getters['global/getWalletIndex'])
-        const wallet = new Wallet(mnemonic, this.network)
+        const dynamicWallet = await this.loadWalletForType()
+        if (!dynamicWallet) throw new Error('Wallet unavailable for this asset type')
         const lastAddressIndex = this.getDisplayedAddressIndex()
-        const dynamicWallet = getWalletByNetwork(wallet, this.walletType)
         const publicKey = await dynamicWallet.getPublicKey('0/' + String(lastAddressIndex))
         
         // Show public key in a dialog
@@ -962,9 +990,8 @@ export default {
         // advanced past it, or the server sync may have regressed it)
         const trackedIndex = this.$store.getters['global/getLastAddressIndex'](this.walletType)
         if (foundAddressIndex !== trackedIndex) {
-          const mnemonic = await getMnemonic(this.$store.getters['global/getWalletIndex']).catch(() => null)
-          const wallet = new Wallet(mnemonic, this.network)
-          const result = await getWalletByNetwork(wallet, this.walletType).getNewAddressSet(foundAddressIndex)
+          const walletForType = await this.loadWalletForType()
+          const result = walletForType ? await walletForType.getNewAddressSet(foundAddressIndex) : null
           if (result) {
             // bch returns { addresses }, slp returns the address set directly
             const addresses = result.addresses || result
@@ -1000,7 +1027,7 @@ export default {
         console.error('Error refreshing dynamic address:', error)
         this.generating = false // Stop generating even on error
         this.$q.notify({
-          message: this.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
+          message: this.generateAddressErrorMessage(error),
           color: 'negative',
           icon: 'warning'
         })
@@ -1071,11 +1098,10 @@ export default {
         url = `${wsURL}/watch/bch/${address}/`
       }
 
-      vm.$connect(url)
-      if (!vm.$options.sockets) {
-        vm.$options.sockets = {}
-      }
-      vm.$options.sockets.onmessage = async function (message) {
+      vm.watchtowerSocket?.close?.()
+      const socket = new WebSocket(url)
+      vm.watchtowerSocket = socket
+      socket.onmessage = async function (message) {
         const data = JSON.parse(message.data)
         const tokenType = vm.assetId.split('/')[0]
         const tokenId = vm.assetId.split('/')[1]
@@ -1278,10 +1304,8 @@ export default {
   },
 
   async unmounted () {
-    if (!this.assetId.endsWith('unlisted')) {
-      this.$disconnect()
-      delete this?.$options?.sockets
-    }
+    this.watchtowerSocket?.close?.()
+    this.watchtowerSocket = null
 
     if (self.wakeLock) await self.wakeLock.release()
   },
@@ -1289,18 +1313,14 @@ export default {
   async mounted () {
     const vm = this
 
-    // Fetch merchant POS devices first — if merchants with POS exist,
-    // force the user to pick a receive target before anything else renders
+    // Personal wallet is the default receive target; a dropdown lets the user
+    // switch to a merchant POS device. Fetching POS options must not delay the
+    // personal address, so it runs without blocking.
     if (vm.walletType === 'bch' && !vm.isChipnet && vm.asset?.id === 'bch') {
-      await vm.fetchMerchantPosOptions()
-      if (vm.merchantPosOptions.length > 0) {
-        vm.isInitializing = false
-        vm.generating = false
-        return // Gate is shown; user picks target in selectPosReceiveTarget
-      }
+      vm.fetchMerchantPosOptions()
     }
 
-    // Generate the dynamic address first (this handles balance check and subscription)
+    // Generate the dynamic address (this handles balance check and subscription)
     await vm.refreshDynamicAddress()
     
     // Mark initialization as complete so watchers can trigger
@@ -1446,19 +1466,5 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.target-selection-gate {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100vh - 120px);
-  padding: 16px;
-  overflow-y: auto;
-}
-.target-option-card {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.target-option-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 </style>

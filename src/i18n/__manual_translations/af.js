@@ -180,4 +180,11 @@ export default {
   BitcoinCash: "Bitcoin Cash",
   TotalLIFT: "Totale LIFT",
   UnpaidLift: "Onbetaalde LIFT",
+  ViewOnCauldron: "Sien op Cauldron",
+  DropToUnpin: "Los hier om te ontspeld",
+  TopUps: "Aanvullings",
+  OverTheCounter: "Oor-die-toonbank",
+  OnHold: "Op ys",
+  SwapFromOtherCryptos: "Ruil van ander kripto's",
+  BuyFromP2PSellers: "Koop by P2P-verkopers",
 }

@@ -1,8 +1,10 @@
 import { useQuasar } from "quasar";
 import { useI18n } from "vue-i18n";
 import { useStore } from "vuex";
+import { useRoute, useRouter } from 'vue-router'
+import { feeTiers } from 'src/wallet/cauldron/api'
 import { computed } from "vue";
-import { convertIpfsUrl } from "src/wallet/cashtokens";
+import { getTokenImage, retryMarketTokenIcon } from "src/wallet/cashtokens";
 import { loadWallet } from "src/wallet";
 import { LibauthHDWallet } from "src/wallet/bch-libauth";
 import { getWalletByNetwork } from "src/wallet/chipnet";
@@ -14,9 +16,16 @@ export function useCauldronValueFormatters() {
   const $store = useStore()
 
   function formatAmount(amount, decimals) {
-    if (!amount) return '0';
-    const num = Number(amount) / (10 ** decimals);
-    return num.toFixed(decimals > 8 ? 8 : decimals);
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 18) return '—'
+    if (amount == null || amount === '' || amount === 0 || amount === 0n) return '0'
+    if (typeof amount === 'number' && !Number.isInteger(amount)) return Number.isFinite(amount) ? (amount / 10 ** decimals).toFixed(decimals) : '—'
+    if (typeof amount === 'number' && !Number.isSafeInteger(amount)) return '—'
+    const raw = String(amount)
+    if (!/^-?\d+$/.test(raw)) return '—'
+    if (!decimals) return raw
+    const digits = raw.replace('-', '').padStart(decimals + 1, '0')
+    return (raw.startsWith('-') ? '-' : '') + digits.slice(0, -decimals) + '.' + digits.slice(-decimals)
+
   }
 
   /**
@@ -25,8 +34,7 @@ export function useCauldronValueFormatters() {
    * @returns 
    */
   function formatTokenAmount(amount, tokenData) {
-    if (!amount || !tokenData) return '0';
-    const decimals = parseInt(tokenData?.bcmr?.token?.decimals || 0);
+    const decimals = tokenData?.bcmr?.token?.decimals;
     return formatAmount(amount, decimals);
   }
 
@@ -64,23 +72,12 @@ export function useCauldronValueFormatters() {
    */
   function formatTokenAmountChange(change, tokenData) {
     if (!change || !tokenData) return '0'
-    const decimals = parseInt(tokenData?.bcmr?.token?.decimals || 0)
-    const num = Number(change) / (10 ** decimals)
-    const sign = num >= 0 ? '+' : ''
-    return `${sign}${num.toFixed(decimals > 8 ? 8 : decimals)}`
+    const value = formatAmount(change, tokenData?.bcmr?.token?.decimals)
+    return value.startsWith('-') || value === '—' ? value : '+' + value
   }
 
-  function getTokenImage(url) {
-    const ipfsUrl = convertIpfsUrl(url);
-    if (ipfsUrl.startsWith('https://ipfs.paytaca.com/ipfs')) {
-      return ipfsUrl + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN;
-    } else {
-      return ipfsUrl;
-    }
-  }
-
-  function onImgError(event) {
-    event.target.style.display = 'none';
+  function onImgError(event, category) {
+    retryMarketTokenIcon(event, category)
   }
 
   function copyTxid(txid) {
@@ -95,7 +92,6 @@ export function useCauldronValueFormatters() {
     });
   }
 
-  const isChipnet = computed(() => $store.getters['global/isChipnet'])
   function getAddressExplorerLink(address) {
     if (!address) return
     return getExplorerAddressLink(address)
@@ -105,14 +101,16 @@ export function useCauldronValueFormatters() {
   async function loadWalletForTrade() {
     const walletIndex = $store.getters['global/getWalletIndex']
     const isChipnet = $store.getters['global/isChipnet']
-    const wallet = await loadWallet(isChipnet ? 'chipnet' : 'mainnet', walletIndex)
+    if (isChipnet) throw new Error('DEX liquidity is available on mainnet only')
+    const wallet = await loadWallet('mainnet', walletIndex)
+    if ($store.getters['global/isChipnet'] || $store.getters['global/getWalletIndex'] !== walletIndex) throw new Error('Active wallet changed')
     /** @type {import("src/wallet/bch").BchWallet} */
     const bchWallet = getWalletByNetwork(wallet, 'bch');
 
     const libuathWallet = new LibauthHDWallet(
       bchWallet.mnemonic,
       bchWallet.derivationPath,
-      isChipnet.value ? 'chipnet' : 'mainnet',
+      'mainnet',
     )
     return {bchWallet, libuathWallet}
   }
@@ -138,4 +136,19 @@ export function useCauldronValueFormatters() {
     // Wallet loader
     loadWalletForTrade,
   }
+}
+export function usePoolMarket (creating = false) {
+  const route = useRoute()
+  const router = useRouter()
+  const store = useStore()
+  const chipnet = computed(() => store.getters['global/isChipnet'])
+  const dex = computed({
+    get: () => chipnet.value || route.query.dex === 'cauldron' ? 'cauldron' : 'guanaco',
+    set: value => router.replace({ query: { ...route.query, dex: value, feeLevel: undefined } })
+  })
+  const feeLevel = computed({
+    get: () => feeTiers.find(t => String(t.value) === route.query.feeLevel)?.value ?? (creating ? 2 : null),
+    set: value => router.replace({ query: { ...route.query, feeLevel: value == null ? undefined : String(value) } })
+  })
+  return { dex, feeLevel, feeTiers, chipnet }
 }

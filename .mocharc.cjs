@@ -1,4 +1,4 @@
 module.exports = {
   spec: ['test/**/*.spec.mjs'],
-  loader: ['./test/order-live-activity-loader.mjs'],
+  require: ['./test/register-unit-loader.mjs'],
 }

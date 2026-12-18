@@ -1,6 +1,6 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '13.0'
+platform :ios, '15.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -75,6 +75,30 @@ post_install do |installer|
     file_ref = group.files.find { |f| f.path == 'PrivacyInfo.xcprivacy' } || group.new_reference('PrivacyInfo.xcprivacy')
     target.resources_build_phase.add_file_reference(file_ref)
     Pod::UI.puts "Added PrivacyInfo.xcprivacy to #{target.name}"
+  end
+
+  # Xcode 27's module verifier (the VerifyModule phase) reports the
+  # double-quoted includes that GoogleUtilities, GoogleToolboxForMac and the
+  # generated umbrella headers ship in their framework headers as hard errors,
+  # ignoring each pod's CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO.
+  # The verifier only diagnoses modules; skip it for the vendored pods.
+  project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['ENABLE_MODULE_VERIFIER'] = 'NO'
+    end
+  end
+
+  # Xcode 27's SDK no longer supports deployment targets below iOS 15, but
+  # several Google/ML Kit podspecs still declare 13.0, which fails the build
+  # ("range of supported deployment target versions is 15.0 to 27.2.x").
+  # Raise every pod to the App target's minimum.
+  project.targets.each do |target|
+    target.build_configurations.each do |config|
+      deployment_target = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f
+      if deployment_target > 0 && deployment_target < 15.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
+    end
   end
 
   project.save

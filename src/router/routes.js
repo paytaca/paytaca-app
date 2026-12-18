@@ -59,22 +59,16 @@ const routes = [
         // component: () => import('pages/sandbox/SendPage.vue'),
       },
       {
-        path: 'connect/',
-        name: 'connect',
+        path: 'build/',
+        name: 'transaction-build',
         props: route => route.query,
-        component: () => import('pages/connect/connect.vue')
+        component: () => import('pages/transaction/build.vue')
       },
       {
-        path: 'signMessage/',
-        name: 'sign-message',
+        path: 'psbt/',
+        name: 'psbt-view',
         props: route => route.query,
-        component: () => import('pages/sign/message.vue')
-      },
-      {
-        path: 'signTransaction/',
-        name: 'sign-transaction',
-        props: route => route.query,
-        component: () => import('pages/sign/transaction.vue')
+        component: () => import('pages/transaction/view.vue')
       },
       {
         path: 'push-notification-router',
@@ -130,15 +124,27 @@ const routes = [
     component: () => import('layouts/Apps.vue'),
     children: [
       { path: '', component: () => import('pages/apps/index.vue'), name: 'apps-dashboard' },
-      { path: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },
-      { path: 'cauldron/pools', component: () => import('src/pages/apps/cauldron/pools.vue'), name: 'app-cauldron-pools', props: route => route.query },
-      { path: 'cauldron/add-pool', component: () => import('src/pages/apps/cauldron/add-pool.vue'), name: 'app-cauldron-add-pool', props: route => route.query },
-      { path: 'cauldron/pool', component: () => import('src/pages/apps/cauldron/pool.vue'), name: 'app-cauldron-pool', props: route => route.query },
+      { path: 'vaults', component: () => import('src/pages/apps/vaults/index.vue'), name: 'app-vaults' },
+      { path: 'vaults/create', component: () => import('src/pages/apps/vaults/create.vue'), name: 'app-vault-create' },
+      { path: 'vaults/received/:address', component: () => import('src/pages/apps/vaults/received.vue'), name: 'app-vault-received' },
+      { path: 'vaults/:address', component: () => import('src/pages/apps/vaults/view.vue'), name: 'app-vault' },
+      { path: 'vaults/:address/funded', component: () => import('src/pages/apps/vaults/funded.vue'), name: 'app-vault-funded' },
+      { path: 'dex', alias: 'cauldron', component: () => import('src/pages/apps/cauldron/trade.vue'), name: 'app-cauldron', props: route => route.query },
+      { path: 'dex/pools', alias: 'cauldron/pools', component: () => import('src/pages/apps/cauldron/pools.vue'), name: 'app-cauldron-pools', props: route => route.query },
+      { path: 'dex/add-pool', alias: 'cauldron/add-pool', component: () => import('src/pages/apps/cauldron/add-pool.vue'), name: 'app-cauldron-add-pool', props: route => route.query },
+      { path: 'dex/pool', alias: 'cauldron/pool', component: () => import('src/pages/apps/cauldron/pool.vue'), name: 'app-cauldron-pool', props: route => route.query },
       { path: 'stablehedge', component: () => import('src/pages/apps/stablehedge/StablehedgePage.vue'), name: 'app-stablehedge', props: route => route.query },
       { path: 'stablehedge/wallet', component: () => import('src/pages/apps/stablehedge/StablehedgeWalletPage.vue'), name: 'app-stablehedge-wallet', props: route => route.query },
       { path: 'map', component: () => import('src/pages/apps/map.vue'), name: 'app-map', props: route => route.query },
       { path: 'spend-bch', component: () => import('src/pages/apps/spend-bch.vue'), name: 'spend-bch' },
-      { path: 'get-bch', component: () => import('src/pages/apps/get-bch.vue'), name: 'app-get-bch' },
+      {
+        path: 'crypto-swap',
+        component: () => import('src/pages/apps/crypto-swap.vue'),
+        name: 'app-crypto-swap',
+        meta: { disableOnChipnet: true }
+      },
+      { path: 'cash-in/swap', redirect: { name: 'app-crypto-swap' } },
+      { path: 'get-bch', redirect: { name: 'transaction-index' } },
       { path: 'accept-bch-payments', component: () => import('src/pages/apps/accept-bch-payments.vue'), name: 'app-accept-bch-payments' },
       { path: 'workhippo', component: () => import('src/pages/apps/workhippo.vue'), name: 'app-workhippo' },
       { path: 'purelypeer', component: () => import('src/pages/apps/purelypeer.vue'), name: 'app-purelypeer' },
@@ -149,6 +155,7 @@ const routes = [
       { path: 'merchant-admin/merchant/cashout/order', component: () => import('src/pages/apps/paytacapos-admin/merchant-cashout/order-form.vue'), name: 'app-pos-cashout-form', props: route => route.query },
       { path: 'wallet-connect', component: () => import('src/pages/apps/wallet-connect2.vue'), name: 'app-wallet-connect', props: route => route.query },
       { path: 'wizard-connect', component: () => import('src/pages/apps/wizard-connect.vue'), name: 'app-wizard-connect', props: route => route.query },
+      { path: 'connected-sites', component: () => import('src/pages/apps/connected-sites.vue'), name: 'app-connected-sites' },
       { path: 'support', component: () => import('src/pages/apps/wallet-info.vue'), name: 'app-support' },
       { path: 'asset-swap', component: () => import('src/pages/apps/asset-swap.vue'), name: 'app-asset-swap' },
       { path: 'sweep', component: () => import('src/pages/apps/sweep.vue'), name: 'app-sweep', props: route => Object.assign({}, route.params, route.query) },
@@ -160,6 +167,7 @@ const routes = [
       { path: 'debug/console', component: () => import('src/pages/apps/debug/console.vue'), name: 'app-debug-console' },
       { path: 'debug/push-notifications-reset', component: () => import('src/pages/apps/debug/push-notifications-reset.vue'), name: 'app-debug-push-notifications-reset' },
       { path: 'debug/secure-storage-migration', component: () => import('src/pages/apps/debug/secure-storage-migration.vue'), name: 'app-debug-secure-storage-migration' },
+      { path: 'debug/in-app-browser', component: () => import('src/pages/apps/debug/in-app-browser.vue'), name: 'app-debug-in-app-browser' },
       { path: 'connecta', component: () => import('src/pages/apps/connecta/index.vue'), name: 'connecta', props: route => route.query },
       { path: 'gifts', component: () => import('src/pages/apps/gifts/index.vue'), name: 'gifts' },
       { path: 'gifts/create', component: () => import('src/pages/apps/gifts/create-gift.vue'), name: 'create-gift' },
@@ -197,7 +205,7 @@ const routes = [
         component: () => import('src/layouts/MarketplaceLayout.vue'),
         children: [
           { path: '', component: () => import('src/pages/apps/marketplace/index.vue'), name: 'app-marketplace', meta: { hideCartBtn: true } },
-          { path: 'storefront/:storefrontId', component: () => import('src/pages/apps/marketplace/storefront.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-storefront' },
+          { path: 'storefront/:storefrontId([A-Za-z0-9_-]+)', component: () => import('src/pages/apps/marketplace/storefront.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-storefront' },
           { path: 'colleciton/:collectionId', component: () => import('src/pages/apps/marketplace/collection.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-collection' },
           { path: 'product/:productId', component: () => import('src/pages/apps/marketplace/product.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-product' },
           { path: 'colleciton/:collectionId/product/:productId', component: () => import('src/pages/apps/marketplace/product.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-collection-product' },
@@ -208,35 +216,6 @@ const routes = [
           { path: 'arbiter', component: () => import('src/pages/apps/marketplace/arbiter/index.vue'), props: route => Object.assign({}, route.params, route.query), name: 'app-marketplace-arbiter', meta: { hideCartBtn: true, skipInit: true } }
         ]
       },
-      {
-        path: 'crypto-swap/',
-        name: 'crypto-swap',
-        component: () => import('layouts/Transaction.vue'),
-        meta: { disableOnNativeIOS: true },
-        children: [
-          {
-            path: '', 
-            component: () => import('src/pages/apps/crypto-swap/ramp-crypto.vue'), 
-            name: 'crypto-swap-form'
-          },
-          {
-            path: 'history/tx/:id',
-            name: 'crypto-swap-history-details',
-            props: route => Object.assign({}, route.params, route.query),
-            component: () => import('src/pages/apps/crypto-swap/ramp-crypto-history-details.vue'),
-          }
-        ]
-      },
-      // { 
-      //   path: 'ramp/crypto', 
-      //   name: 'ramp-crypto',
-      //   component: () => import('src/pages/apps/crypto-swap/ramp-crypto.vue')      
-      // },
-      // {
-      //   path: 'ramp/crypto/history/',
-      //   name: 'crypto-swap-history',
-      //   component: () => import('src/pages/apps/crypto-swap/ramp-crypto-history.vue'),
-      // },
       {
         path: 'exchange/',
         name: 'exchange',
@@ -332,6 +311,11 @@ const routes = [
             component: () => import('src/pages/apps/rewards/index.vue'),
           },
           {
+            path: 'suspended',
+            name: 'app-rewards-suspended',
+            component: () => import('src/pages/apps/rewards/suspended.vue')
+          },
+          {
             path: 'user-rewards/:id',
             name: 'user-rewards',
             component: () => import('src/pages/apps/rewards/user-rewards.vue')
@@ -370,6 +354,16 @@ const routes = [
             name: 'app-rewards-referral-history',
             component: () => import('src/pages/apps/rewards/referral-history.vue'),
             props: true
+          },
+          {
+            path: 'elite-program/:id',
+            name: 'app-rewards-elite-program',
+            component: () => import('src/pages/apps/rewards/elite-program.vue')
+          },
+          {
+            path: 'elite-history/:id/:tab',
+            name: 'app-rewards-elite-history',
+            component: () => import('src/pages/apps/rewards/elite-history.vue')
           }
         ]
       },

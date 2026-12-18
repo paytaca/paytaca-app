@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict'
 
-const { migrateSecureStorageToNative } = await import('../src/wallet/secure-storage-migration.js')
+const { migrateSecureStorageToNative } = await import('../src/wallet/secure-storage-migration.ts')
 const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin')
 
 function makeLocalStorage (initial = {}) {

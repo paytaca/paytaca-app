@@ -1,5 +1,6 @@
 <template>
   <q-dialog ref="dialog" @hide="onDialogHide" persistent seamless class="no-click-outside">
+    <span class="asset-info-backdrop" aria-hidden="true" />
     <q-card
       class="q-dialog-plugin br-15 pt-card text-bow"
       style="padding: 5px 0;"
@@ -105,6 +106,18 @@
             <q-card flat bordered class="chart-card q-pa-sm" :class="getDarkModeClass(darkMode)">
               <div class="chart-wrapper">
                 <canvas ref="priceChart"></canvas>
+                <q-btn
+                  flat
+                  round
+                  dense
+                  size="sm"
+                  icon="open_in_full"
+                  class="chart-expand-btn"
+                  :color="darkMode ? 'blue-4' : 'blue-6'"
+                  @click="$emit('open-full-chart')"
+                >
+                  <q-tooltip>{{ $t('FullScreen', {}, 'Full screen') }}</q-tooltip>
+                </q-btn>
               </div>
             </q-card>
           </div>
@@ -237,23 +250,42 @@
               <span class="action-label">{{ $t('History', {}, 'History') }}</span>
             </q-btn>
           </div>
+
+          <q-btn
+            v-if="hasTokenPage"
+            outline
+            no-caps
+            color="primary"
+            class="token-page-btn full-width q-mt-sm"
+            @click="viewTokenPage"
+          >
+            <q-icon name="article" size="18px" class="q-mr-xs" />
+            <span class="action-label">{{ $t('ViewTokenPage', {}, 'View Token Page') }}</span>
+          </q-btn>
         </div>
       </q-card-section>
     </q-card>
   </q-dialog>
+
+  <TokenPageDialog ref="tokenPage" />
 </template>
 
 <script>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchTokensList } from 'src/wallet/cauldron/tokens'
+import { getBcmrBackend } from 'src/wallet/cashtokens'
+import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import Chart from 'chart.js/auto'
+import TokenPageDialog from './TokenPageDialog.vue'
 
 export default {
   name: 'AssetInfo',
+  components: { TokenPageDialog },
   emits: [
     // REQUIRED
-    'ok', 'hide'
+    'ok', 'hide',
+    'open-full-chart'
   ],
   props: {
     network: {
@@ -277,6 +309,8 @@ export default {
       loadingTokenPrice: false,
       // Cauldron market data (TVL, 24h change) for the token
       cauldronTokenData: null,
+      // BCMR metadata advertises a token page for this token
+      tokenPageAvailable: false,
       // Active slide of the token market-info carousel
       marketSlide: 'price'
     }
@@ -393,6 +427,9 @@ export default {
     isCauldronToken () {
       return !!this.asset?.id?.startsWith?.('ct/')
     },
+    hasTokenPage () {
+      return this.isCauldronToken && this.tokenPageAvailable === true
+    },
     cauldronTokenUrl () {
       // Only surface the link once Cauldron confirms the token is listed
       if (!this.isCauldronToken || !this.cauldronTokenData) return null
@@ -496,13 +533,16 @@ export default {
         // Reset loading state when showing new asset
         this.loadingTokenPrice = false
         this.cauldronTokenData = null
+        this.tokenPageAvailable = false
         this.marketSlide = 'price'
         this.asset = asset
         this.$refs.dialog.show()
 
         // Load Cauldron market data (TVL, 24h change, trading page link) for CashTokens
         if (asset.id?.startsWith?.('ct/')) {
-          this.loadCauldronTokenData(asset.id.replace('ct/', ''))
+          const category = asset.id.replace('ct/', '')
+          this.loadCauldronTokenData(category)
+          this.loadTokenPageAvailability(category)
         }
 
         // Fetch price using unified asset-prices API for both BCH and tokens
@@ -603,6 +643,9 @@ export default {
         }
       })
     },
+    viewTokenPage () {
+      this.$refs.tokenPage.show(this.asset)
+    },
     cauldronSwap() {
       this.$router.push({
         name: 'app-cauldron',
@@ -641,35 +684,39 @@ export default {
         console.debug('Cauldron market data not available for token:', tokenId, error)
       }
     },
+    async loadTokenPageAvailability (category) {
+      if (!/^[0-9a-f]{64}$/.test(category || '')) return
+      try {
+        const { data } = await getBcmrBackend().get(`tokens/${category}/`, { timeout: 10000 })
+        // Guard against stale responses if another asset was opened meanwhile
+        if (this.asset?.id !== `ct/${category}`) return
+        this.tokenPageAvailable = data?.hasTokenPage === true
+      } catch (error) {
+        console.debug('Token page metadata not available for token:', category, error)
+      }
+    },
 
     // Price chart methods
     async loadPriceData () {
       try {
         this.chartLoaded = false
         this.networkError = false
-        
-        const currency = this.selectedCurrency?.symbol?.toLowerCase() || 'usd'
-        const url = `https://api.coingecko.com/api/v3/coins/bitcoin-cash/market_chart?vs_currency=${currency}&days=1`
-        
-        const response = await this.$axios.get(url)
-        
-        if (response.status === 200 || response.status === 201) {
-          const prices = response.data.prices.reverse()
-          this.bchPriceData = prices.map(item => item[1]).reverse()
-          
-          if (this.bchPriceData.length > 0) {
-            this.currentPrice = this.bchPriceData[this.bchPriceData.length - 1]
-            const firstPrice = this.bchPriceData[0]
-            const priceDiff = this.currentPrice - firstPrice
-            this.priceChangePercent = ((priceDiff / firstPrice) * 100).toFixed(2)
-            this.priceIncreased = priceDiff >= 0
-          }
-          
-          this.chartLoaded = true
-        } else {
-          this.networkError = true
-          this.chartLoaded = true
+
+        const { points } = await fetchBchMarketChart(this.$axios, {
+          currency: this.selectedCurrency?.symbol || 'usd',
+          days: 1
+        })
+        this.bchPriceData = points.map(point => point.price)
+
+        if (this.bchPriceData.length > 0) {
+          this.currentPrice = this.bchPriceData[this.bchPriceData.length - 1]
+          const firstPrice = this.bchPriceData[0]
+          const priceDiff = this.currentPrice - firstPrice
+          this.priceChangePercent = ((priceDiff / firstPrice) * 100).toFixed(2)
+          this.priceIncreased = priceDiff >= 0
         }
+
+        this.chartLoaded = true
       } catch (error) {
         console.error('Error loading price data:', error)
         this.networkError = true
@@ -752,6 +799,25 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.asset-info-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100%;
+  border-radius: 0;
+  pointer-events: all;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.q-dialog-plugin {
+  position: relative;
+  z-index: 1;
+}
+
 .pp-text {
   color: #000 !important;
 }
@@ -849,6 +915,13 @@ export default {
   width: 100%;
   height: 120px;
   position: relative;
+}
+
+.chart-expand-btn {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 2;
 }
 
 .price-change-chip {
@@ -985,6 +1058,18 @@ export default {
   &:hover {
     background: color-mix(in srgb, var(--q-primary) 8%, transparent);
     border-color: color-mix(in srgb, var(--q-primary) 70%, transparent);
+  }
+}
+
+.token-page-btn {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+
+  .action-label {
+    line-height: 1.2;
   }
 }
 

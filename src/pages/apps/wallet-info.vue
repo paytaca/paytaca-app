@@ -187,6 +187,7 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { loadWallet, getMnemonic } from 'src/wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { buildReadOnlyCursorUpdate } from 'src/utils/readonly-wallet-cursors'
 
 export default {
   name: 'app-support',
@@ -454,6 +455,39 @@ export default {
           }
 
           if (discoveryResult?.success) {
+            const network = vm.$store.getters['global/isChipnet'] ? 'chipnet' : 'mainnet'
+            const entry = vm.$store.getters['global/getVault']?.[walletIndex]
+            const cursorUpdate = buildReadOnlyCursorUpdate({
+              entry,
+              network,
+              discoveryResult,
+              getAddressSetAt: (index) => bchWallet.getAddressSetAt(index),
+              networkState: bchWallet.getNetworkState?.()
+            })
+
+            if (cursorUpdate) {
+              cursorUpdate.indexValues.forEach(({ kind, value }) => {
+                if (!Number.isInteger(value)) return
+                vm.$store.commit('global/updateReadOnlyWalletAddressIndex', {
+                  index: walletIndex,
+                  network,
+                  kind,
+                  value
+                })
+              })
+
+              vm.$store.commit('global/updateWalletSnapshot', {
+                index: walletIndex,
+                walletSnapshot: cursorUpdate.walletSnapshot,
+                chipnetSnapshot: cursorUpdate.chipnetSnapshot,
+                name: cursorUpdate.name,
+                deleted: cursorUpdate.deleted
+              })
+              if (vm.$store.getters['global/getWalletIndex'] === walletIndex) {
+                vm.$store.commit('global/updateCurrentWallet', walletIndex)
+              }
+            }
+
             const total = (discoveryResult.discoveredReceiving?.length || 0) +
               (discoveryResult.discoveredChange?.length || 0)
 

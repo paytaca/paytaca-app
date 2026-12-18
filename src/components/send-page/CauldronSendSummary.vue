@@ -27,15 +27,25 @@
                 <div class="row items-center justify-between q-mb-xs">
                   <div class="text-caption text-grey">{{ $t('Trade', {}, 'Trade') }} {{ index + 1 }}</div>
                 </div>
+                <div v-if="trade.split" class="q-mb-sm text-caption">
+                  <div>{{ $t('SwapSplitByBch', {}, 'Swap split by BCH amount') }}</div>
+                  <div class="dex-share-track q-my-xs" aria-hidden="true">
+                    <span :style="{ width: trade.split.guanaco + '%' }" />
+                  </div>
+                  <div class="dex-share-legend">
+                    <span>Guanaco <strong>{{ trade.split.guanaco }}%</strong></span>
+                    <span>Cauldron <strong>{{ trade.split.cauldron }}%</strong></span>
+                  </div>
+                </div>
                 <div class="row items-center justify-between q-mb-sm">
                   <div class="col">
                     <div class="text-caption text-grey">{{ $t('YouSpend', {}, 'You spend') }}</div>
-                    <div class="text-weight-medium">{{ formatAmount(trade.supplyAmount, trade.supplyDecimals) }} {{ trade.supplySymbol }}</div>
+                    <div class="text-weight-medium">{{ trade.supplyAmount }} {{ trade.supplySymbol }}</div>
                   </div>
                   <q-icon name="arrow_forward" size="20px" class="q-mx-sm text-grey" />
                   <div class="col text-right">
                     <div class="text-caption text-grey">{{ $t('RecipientGets', {}, 'Recipient gets') }}</div>
-                    <div class="text-weight-medium">{{ formatAmount(trade.demandAmount, trade.demandDecimals) }} {{ trade.demandSymbol }}</div>
+                    <div class="text-weight-medium">{{ trade.demandAmount }} {{ trade.demandSymbol }}</div>
                   </div>
                 </div>
                 <div class="row items-center justify-between text-caption">
@@ -43,7 +53,7 @@
                   <div>1 {{ trade.demandSymbol }} ≈ {{ trade.exchangeRate }} {{ trade.supplySymbol }}</div>
                 </div>
                 <div class="row items-center justify-between text-caption q-mt-xs">
-                  <div class="text-grey">{{ $t('PlatformFee', {}, 'Platform fee') }}</div>
+                  <div class="text-grey">{{ $t('TradeFee') }}</div>
                   <div>{{ trade.platformFee }}</div>
                 </div>
               </q-item-section>
@@ -53,7 +63,7 @@
           <q-separator class="q-my-md" />
 
           <div class="row items-center justify-between q-mb-sm">
-            <div class="text-subtitle1 text-weight-medium">{{ $t('TotalPlatformFee', {}, 'Total Platform Fee') }}</div>
+            <div class="text-subtitle1 text-weight-medium">{{ $t('Total') + ' · ' + $t('TradeFee') }}</div>
             <div class="text-subtitle1 text-weight-medium">{{ totalPlatformFee }}</div>
           </div>
 
@@ -64,7 +74,11 @@
 
           <q-separator class="q-my-md" />
 
-          <div class="text-center">
+          <div class="row justify-center q-gutter-x-md">
+            <a v-if="!$store.getters['global/isChipnet']" href="https://guanaco.fi" target="_blank"
+              rel="noopener noreferrer" class="text-caption text-primary">
+              Guanaco <q-icon name="open_in_new" size="14px" />
+            </a>
             <a
               href="https://www.cauldron.quest/about"
               target="_blank"
@@ -72,7 +86,7 @@
               class="text-caption text-primary"
               style="text-decoration: none;"
             >
-              {{ $t('LearnMoreAboutCauldron', {}, 'Learn more about Cauldron') }}
+              Cauldron
               <q-icon name="open_in_new" size="14px" class="q-ml-xs" />
             </a>
           </div>
@@ -84,12 +98,15 @@
 <script setup>
 import { parseAssetDenomination } from 'src/utils/denomination-utils';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils';
+import { liquiditySplit, protocolTotal } from 'src/wallet/cauldron/transact';
 import { NATIVE_BCH_TOKEN_ID } from '@cashlab/common';
 import { useStore } from "vuex";
 import { computed, ref } from "vue";
-import { MultiCauldronPoolTracker } from 'src/wallet/cauldron/pool-tracker';
+import { formatUnits } from 'src/wallet/cauldron/send';
+import { parseRate } from 'src/wallet/cauldron/pool-tracker';
 
 const props = defineProps({
+  asset: Object,
   recipients: Array,
   inputExtras: Array,
   tradeResults: Array,
@@ -97,7 +114,7 @@ const props = defineProps({
   networkFee: Number,
 })
 
-const cauldronPoolTracker = new MultiCauldronPoolTracker();
+
 
 const $store = useStore();
 const darkMode = computed(() => $store.getters['darkmode/getStatus']);
@@ -111,7 +128,7 @@ const uniqueTradeResults = computed(() => {
 
 const totalPlatformFee = computed(() => {
   const sats = uniqueTradeResults.value
-    .map(tradeResult => tradeResult.summary.trade_fee)
+    .map(tradeResult => tradeResult.summary.trade_fee + protocolTotal(tradeResult.entries))
     .reduce((subtotal, fee) => subtotal + fee, 0n)
 
   const denomination = props.denomination || $store.getters['global/denomination'];
@@ -127,14 +144,14 @@ const tradeResultsData = computed(() => {
     const supplyDecimals = supplyAsset?.decimals ?? 8;
     const demandDecimals = demandAsset?.decimals ?? 8;
 
-    const supplyAmount = Number(tradeResult.summary.supply) / (10 ** supplyDecimals);
-    const demandAmount = Number(tradeResult.summary.demand) / (10 ** demandDecimals);
+    const supplyAmount = formatUnits(tradeResult.summary.supply, supplyDecimals);
+    const demandAmount = formatUnits(tradeResult.summary.demand, demandDecimals);
 
     const isBuyingToken = supplyAsset.id === 'bch';
     const tokenDecimals = isBuyingToken ? demandAsset.decimals : supplyAsset.decimals;
-    const exchangeRate = cauldronPoolTracker.parseRate(tradeResult.summary.rate, tokenDecimals, isBuyingToken);
+    const exchangeRate = parseRate(tradeResult.summary.rate, tokenDecimals, isBuyingToken);
 
-    const feeSats = Number(tradeResult.summary.trade_fee);
+    const feeSats = Number(tradeResult.summary.trade_fee + protocolTotal(tradeResult.entries));
     const feeDenomination = props.denomination || $store.getters['global/denomination'];
     const feeAssetData = resolveAssetData(NATIVE_BCH_TOKEN_ID);
     const platformFee = parseAssetDenomination(feeDenomination, { ...feeAssetData, balance: feeSats / 1e8 });
@@ -149,6 +166,7 @@ const tradeResultsData = computed(() => {
       supplySymbol: supplyAsset?.symbol || 'BCH',
       demandSymbol: demandAsset?.symbol || 'BCH',
       exchangeRate,
+      split: liquiditySplit(tradeResult.entries),
       platformFee,
     }
   })
@@ -165,12 +183,14 @@ function resolveAssetData(cauldronTokenId) {
   let assetId = cauldronTokenId === NATIVE_BCH_TOKEN_ID ? 'bch' : `ct/${cauldronTokenId}`;
   const asset = $store.getters['assets/getAsset'](assetId)[0];
   if (asset) return asset;
+  if (props.asset?.id === assetId) return props.asset;
+  if (assetId === 'bch') return { id: 'bch', symbol: 'BCH', decimals: 8 };
 
   const tokenData = props.inputExtras
     .map(inputExtra => inputExtra?.cauldron?.token)
     .find(tokenData => tokenData?.token_id === cauldronTokenId);
 
-  if (!tokenData) return;
+  if (!tokenData) return { id: assetId, symbol: cauldronTokenId.slice(0, 8), decimals: 0 };
 
   return {
     id: `ct/${tokenData.token_id}`,
@@ -180,8 +200,4 @@ function resolveAssetData(cauldronTokenId) {
   }
 }
 
-function formatAmount(amount, decimals) {
-  if (!amount && amount !== 0) return '0';
-  return amount.toFixed(decimals > 8 ? 8 : decimals);
-}
 </script>

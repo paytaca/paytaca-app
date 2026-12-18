@@ -89,7 +89,7 @@
 
         <!-- Contact Details Dialog -->
         <q-dialog v-model="showContactDetails" persistent>
-          <q-card class="contact-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px; border-radius: 16px;">
+          <q-card class="contact-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%); border-radius: 16px;">
             <q-card-section class="row items-center q-pb-none">
               <div class="text-h6">{{ $t('ContactDetails', {}, 'Contact Details') }}</div>
               <q-space />
@@ -217,10 +217,11 @@ export default {
         this.otherMemberAvatar = cachedUrl || walletState?.avatarCache?.[pubKey]?.avatar || null
         this.$store.dispatch('nostrChat/fetchPublishedAvatar', { pubKeyHex: pubKey })
           .then(avatar => {
-            if (avatar) {
-              setCachedAvatar(pubKey, avatar)
-              this.otherMemberAvatar = avatar
-            }
+            if (!avatar || this.otherMemberPubKey !== pubKey) return
+            this.otherMemberAvatar = avatar
+            setCachedAvatar(pubKey, avatar).then(src => {
+              if (src && this.otherMemberPubKey === pubKey) this.otherMemberAvatar = src
+            })
           })
           .catch(() => {})
       },

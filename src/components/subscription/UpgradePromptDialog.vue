@@ -100,7 +100,7 @@ const navigateToSubscriptionDetails = () => {
 <style scoped>
 .upgrade-prompt-dialog {
   width: min(420px, 90vw);
-  max-width: 90vw;
+  max-width: min(90vw, 100%);
   border-radius: 20px;
   overflow: hidden;
 }

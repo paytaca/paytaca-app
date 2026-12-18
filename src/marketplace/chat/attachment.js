@@ -1,4 +1,5 @@
-import crypto from 'crypto'
+import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { nativeFileAPI } from 'src/utils/native-file'
 
 /**
@@ -48,6 +49,26 @@ export async function resizeImage(opts) {
  * @returns {Promise<Image>}
  */
 export async function fileToImage(file) {
+  let objectUrl
+  try {
+    objectUrl = URL.createObjectURL(file)
+  } catch {
+    objectUrl = null
+  }
+  if (objectUrl) {
+    return new Promise((resolve, reject) => {
+      const image = new Image()
+      image.addEventListener('load', () => {
+        URL.revokeObjectURL(objectUrl)
+        resolve(image)
+      })
+      image.addEventListener('error', error => {
+        URL.revokeObjectURL(objectUrl)
+        reject(error)
+      })
+      image.src = objectUrl
+    })
+  }
   return new Promise((resolve, reject) => {
     const fileReader = new nativeFileAPI.FileReader()
     fileReader.addEventListener('load', () => {
@@ -70,7 +91,7 @@ export async function fileToImage(file) {
  */
 export function base64ImageToFile(base64) {
   const dataBin = Buffer.from(base64, 'base64')
-  const fileHash = crypto.createHash('sha256').update(dataBin).digest().toString('hex')
+  const fileHash = bytesToHex(sha256Hash(dataBin))
   return new nativeFileAPI.File([dataBin], fileHash)
 }
 
@@ -78,6 +99,6 @@ export function dataUrlToFile(dataUrl) {
   const arr = dataUrl.split(',')
   const mime = arr[0].match(/:(.*?);/)[1]
   const dataBin = Buffer.from(arr[arr.length - 1], 'base64')
-  const fileHash = crypto.createHash('sha256').update(dataBin).digest().toString('hex')
+  const fileHash = bytesToHex(sha256Hash(dataBin))
   return new nativeFileAPI.File([dataBin], fileHash, {type:mime});
 }

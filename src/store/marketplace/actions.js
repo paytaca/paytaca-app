@@ -1,5 +1,5 @@
 import { Geolocation } from '@capacitor/geolocation'
-import { publicKeyToLegacyAddress } from 'src/utils/bch-keys'
+import { publicKeyToLegacyAddress, signMessage } from 'src/utils/bch-keys'
 import { geolocationManager } from 'src/boot/geolocation'
 import { backend, setSignerData } from 'src/marketplace/backend'
 import { Cart } from 'src/marketplace/objects'
@@ -114,11 +114,22 @@ export async function updateCustomerVerifyingPubkey(context, opts={ index: 0 }) 
   const pubkey = await wallet.BCH.getPublicKey(`0/${index}`)
   const privkey = await wallet.BCH.getPrivateKey(`0/${index}`)
 
+  const customerRef = await context.dispatch('getCartRef')
+  const timestamp = Date.now();
+  const payload = [
+    'connecta:customer-wallet:v1', customerRef, walletHash, pubkey,
+    String(index), String(timestamp),
+  ].join(':');
+  const signData = Buffer.from(payload).toString('hex');
+  const signature = signMessage(privkey, signData);
+
   const data = {
     paytaca_wallet: {
       wallet_hash: walletHash,
       verifying_pubkey: pubkey,
       verifying_pubkey_index: index,
+      signature: signature,
+      timestamp: timestamp,
     }
   }
 
@@ -126,7 +137,7 @@ export async function updateCustomerVerifyingPubkey(context, opts={ index: 0 }) 
   if (customer?.id) {
     request = backend.patch(`connecta/customers/${customer?.id}/`, data)
   } else {
-    data.ref = await context.dispatch('getCartRef')
+    data.ref = customerRef;
     request = backend.post(`connecta/customers/`, data, { skipSigning: true })
   }
   return request.then(response => {
@@ -137,16 +148,56 @@ export async function updateCustomerVerifyingPubkey(context, opts={ index: 0 }) 
   })
 }
 
+export async function refetchCustomerRef(context) {
+  const customerRef = await context.dispatch('getCartRef')
+  const customer = context.getters['customer']
+
+  return backend.get(`connecta/customers/${encodeURIComponent(customerRef)}/lookup/`, { skipSigning: true })
+    .then(response => {
+      const data = response.data;
+      if (!data) return Promise.reject({ response });
+      // Also refresh when the same customer swapped its paytaca wallet, otherwise
+      // the cached verifying pubkey stays stale (e.g. wallet restored elsewhere).
+      const cached = customer?.raw?.paytaca_wallet || {}
+      const fetched = data?.paytaca_wallet || {}
+      const walletChanged = fetched.wallet_hash !== cached.wallet_hash ||
+        fetched.verifying_pubkey !== cached.verifying_pubkey ||
+        fetched.verifying_pubkey_index !== cached.verifying_pubkey_index
+      if (data?.id && (customer?.id !== data?.id || walletChanged)) {
+        context.commit('setCustomerData', null);
+        context.commit('clearCustomerLocations');
+        context.commit('setCustomerData', data);
+      }
+    })
+    .catch(error => {
+      if ([404, 403].includes(error?.response?.status)) {
+        context.commit('setCustomerData', null);
+        context.commit('clearCustomerLocations');
+        return;
+      }
+      return Promise.reject(error)
+    })
+
+}
+
 export async function refetchCustomerData(context) {
   const params = {
     ref: await context.dispatch('getCartRef')
   }
 
-  return backend.get(`connecta/customers`, { params })
+  return backend.get(`connecta/customers/`, { params })
     .then(response => {
       const customerData = response?.data?.results?.[0]
       context.commit('setCustomerData', customerData)
       return customerData
+    })
+    .catch(error => {
+      if (error?.response?.status === 403) {
+        context.commit('setCustomerData', null);
+        context.commit('clearCustomerLocations');
+        return
+      }
+      return Promise.reject(error)
     })
 }
 
@@ -160,6 +211,10 @@ export async function refetchCustomerLocations(context) {
         context.commit('addCustomerLocation', locationData)
       })
       return response
+    })
+    .catch(error => {
+      if (error?.response?.status === 403) context.commit('clearCustomerLocations')
+      return Promise.reject(error);
     })
 }
 
@@ -231,7 +286,7 @@ export function refreshCart(context, opts={ cartId: 0, existsInCache: false }) {
       return response
     })
   } else if (!opts?.existsInCache) {
-    return backend.get(`connecta/carts/${cartId}/`).then(response => {
+    return backend.get(`connecta/carts/${opts?.cartId}/`).then(response => {
       if (!response?.data?.id) return Promise.reject({ response })
       context.commit('cacheCart', response?.data)
       return response

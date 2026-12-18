@@ -42,11 +42,11 @@ Paytaca is a non-custodial Bitcoin Cash (BCH) wallet that gives users exclusive 
 - **AnyHedge** - Decentralized derivatives and hedge contracts
 - **Stablehedge** - BCH-backed stablecoins (Beta)
 - **Cauldron DEX** - Token swaps & liquidity pools
-- **Crypto Swap** - Cross-chain swaps (BTC, ETH, SOL to BCH)
 - **LIFT Token** - governance and utility token support
 
 ### P2P Exchange & Ramps
 
+- **Cash In** - Get BCH by converting other cryptocurrencies (BTC, ETH, SOL) or buying from peers
 - **P2P Exchange** - Buy and sell BCH peer-to-peer
 - **E-load Service** - Mobile/data loads, cable, game pins (Philippines)
 - **Merchant Map** - Find BCH-accepting merchants nearby
@@ -55,6 +55,7 @@ Paytaca is a non-custodial Bitcoin Cash (BCH) wallet that gives users exclusive 
 
 - **WalletConnect v1 & v2** - Connect to Web3 dApps
 - **WizardConnect** - Custom relay protocol for dApp connections
+- **Browser Extension Provider** - Sites connect through `window.paytaca` / `window.bitcoincash` (WC2-BCH JSON-RPC, `bitcoincash:requestProvider` discovery)
 - **Deep Links** - paytaca://, bitcoincash://, ethereum:// support
 
 ### Merchant Tools
@@ -106,8 +107,8 @@ Paytaca is a non-custodial Bitcoin Cash (BCH) wallet that gives users exclusive 
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
-- npm or yarn
+- Node.js (v22.18 or higher)
+- npm 10.9 or higher
 
 ### Setup
 
@@ -129,9 +130,15 @@ npm run dev
 |---------|-------------|
 | `npm run dev` | Start development server (SPA) |
 | `npm run build` | Build for production (SPA) |
+| `npm run dev:bex` | Start the Chrome extension in development mode |
+| `npm run build:bex` | Build the Chrome extension (`dist/bex-chrome`) |
 | `npm run lint` | Run ESLint |
 | `npm test` | Run Cypress tests |
 | `npm run test:unit` | Run unit tests |
+
+### Documentation
+
+- [JSON Payment Protocol](docs/json-payment-protocol.md) — invoice fees, change addresses, signing lifecycle, and CashToken/NFT handling.
 
 ### Mobile Development
 

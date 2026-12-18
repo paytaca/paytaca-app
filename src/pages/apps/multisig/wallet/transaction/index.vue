@@ -12,7 +12,7 @@
               v-if="multisigTransactions?.length > 0"
               no-caps
               icon="delete"
-              :label="$t('Clear All')"
+              :label="$t('ClearAll', {}, 'Clear All')"
               @click="deleteAllTransactions"
               flat
               dense

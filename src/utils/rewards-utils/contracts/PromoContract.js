@@ -18,6 +18,7 @@ import axios from "axios"
 
 import PromoContractArtifactv1 from 'src/cashscripts/rewards/PromoContractv1.json'
 import PromoContractArtifactv2 from 'src/cashscripts/rewards/PromoContractv2.json'
+import { assertPromoContractVersion } from 'src/utils/rewards-utils/contracts/version'
 
 
 const ADMIN_PUBKEY = process.env.ADMIN_PUBKEY
@@ -40,7 +41,7 @@ export default class PromoContract {
    * @param {String} promo 1-byte hex string representing the target promo
    * @param {String} contractVersion the PromoContract artifact version to use
    */
-  constructor (userPubKey, promo, contractVersion='v1') {
+  constructor (userPubKey, promo, contractVersion) {
     this.promo = promo
     this.provider = null
 
@@ -53,7 +54,8 @@ export default class PromoContract {
    * @param {String} userPubKey the public key derived from the user's wallet mnemonic
    * @param {String} contractVersion the PromoContract artifact version to use
    */
-  initializeContract (userPubKey, contractVersion='v1') {
+  initializeContract (userPubKey, contractVersion) {
+    assertPromoContractVersion(contractVersion)
     this.provider = new ElectrumNetworkProvider(Network.MAINNET)
     const contractParams = [
       ADMIN_PUBKEY,
@@ -120,13 +122,13 @@ export default class PromoContract {
       }
 
       // compute fee
-      const tx = this.contract.functions.send(
+      const unlocker = this.contract.unlock.send(
         new SignatureTemplate(userWif),
         this.promo,
         convertToBytes32(rewardsSwapContractBytecode, false)
       )
       // +1 in outputs length for bch change output
-      payload.fee = computeContractFee(tx, outputs, inputs.length, outputs.length + 1, 1.5) + 1000n
+      payload.fee = computeContractFee(unlocker, outputs, inputs.length, outputs.length + 1, 1.5) + 1000n
 
       // insert bch change outputs to outputs[1]
       // (token change output is now in outputs[2] if existing)
@@ -137,14 +139,7 @@ export default class PromoContract {
 
       // build and broadcast transaction
       const txHex = new TransactionBuilder({ provider: this.provider })
-        .addInputs(
-          inputs,
-          this.contract.unlock.send(
-            new SignatureTemplate(userWif),
-            this.promo,
-            convertToBytes32(rewardsSwapContractBytecode, false)
-          )
-        )
+        .addInputs(inputs, unlocker)
         .addOutputs(outputs)
         .build()
   

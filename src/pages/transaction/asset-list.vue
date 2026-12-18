@@ -219,7 +219,7 @@ import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
 import * as assetSettings from 'src/utils/asset-settings'
 import { convertToTokenAmountWithDecimals, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { cachedLoadWallet } from '../../wallet'
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import draggable from 'vuedraggable'
 import axios from 'axios'
 import { convertIpfsUrl } from 'src/wallet/cashtokens'
@@ -663,12 +663,13 @@ export default {
 
 	    				const storeAssets = this.$store.getters['assets/getAsset'](result.id)
 	    				const storeAsset = Array.isArray(storeAssets) && storeAssets.length > 0 ? storeAssets[0] : null
+	    				this.$store.dispatch('assets/reconcileAssetDecimals', { id: result.id, decimals: result.decimals })
 
 	    				return {
 	    					id: result.id,
 	    					name: storeAsset?.name || result.name || 'Unknown Token',
 	    					symbol: storeAsset?.symbol || result.symbol || '',
-	    					decimals: storeAsset?.decimals !== undefined ? storeAsset.decimals : (result.decimals || 0),
+	    					decimals: result.decimals ?? storeAsset?.decimals ?? 0,
 	    					logo: storeAsset?.logo || logo,
 	    					balance: result.balance !== undefined ? result.balance : 0,
 	    					favorite: result.favorite === true || result.favorite === 1 ? 1 : 0,

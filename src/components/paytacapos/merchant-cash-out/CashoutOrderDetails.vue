@@ -68,6 +68,7 @@ export default {
         case "COMPLETED":
           return "Completed At"
       }
+      return ''
     },
     statusTimestamp () {
       let timestamp = null

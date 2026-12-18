@@ -28,12 +28,13 @@
           class="category-chip"
           :class="[
             getDarkModeClass(darkMode),
-            { 'chip-active': activeCategory === cat.id, 'chip-beta': cat.isBeta, 'chip-pinned': cat.isPinned }
+            { 'chip-active': activeCategory === cat.id, 'chip-beta': cat.isBeta, 'chip-deprecated': cat.isDeprecated, 'chip-pinned': cat.isPinned }
           ]"
           @click="scrollToCategory(cat.id)"
         >
           <q-icon v-if="cat.isPinned" name="mdi-pin" size="14px" />
           <span v-if="cat.isBeta" class="chip-beta-dot"></span>
+          <span v-if="cat.isDeprecated" class="chip-deprecated-dot"></span>
           {{ cat.label }}
         </button>
       </div>
@@ -68,7 +69,7 @@
         :key="cat.id"
         :ref="`section-${cat.id}`"
         class="app-section"
-        :class="[getDarkModeClass(darkMode), { 'beta-section': cat.isBeta, 'pinned-section': cat.isPinned }]"
+        :class="[getDarkModeClass(darkMode), { 'beta-section': cat.isBeta, 'deprecated-section': cat.isDeprecated, 'pinned-section': cat.isPinned }]"
         :data-category="cat.id"
       >
         <div class="section-header">
@@ -280,12 +281,12 @@
 import { Platform } from 'quasar';
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import draggable from 'vuedraggable'
-import { isNativeIOS } from 'src/utils/native-platform'
 
 import BetaAppDialog from 'src/components/apps/BetaAppDialog.vue'
 import HeaderNav from '../../components/header-nav'
 import { webSocketManager } from 'src/exchange/websocket/manager'
 import { DISPLAY_SUBS_APP } from 'src/wallet/payment-hub';
+import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 
 export default {
   name: 'apps',
@@ -532,11 +533,21 @@ export default {
           category: 'beta'
         },
         {
+          id: 'vaults',
+          name: this.$t('Vaults', {}, 'Vaults'),
+          description: this.$t('Apps.Vaults.Description', {}, 'Lock BCH into smart contract vaults with customizable templates and unlock conditions.'),
+          iconName: 'mdi-safe-square-outline',
+          path: '/apps/vaults',
+          active: true,
+          iconStyle: 'font-size: 4em',
+          category: 'trade-defi'
+        },
+        {
           id: 'cauldron',
-          name: 'Cauldron DEX',
-          description: this.$t('Apps.CauldronDEX.Description', {}, 'Swap or provide CashTokens liquidity on Cauldron DEX'),
-          iconName: 'img:cauldron-logo.svg',
-          path: '/apps/cauldron',
+          name: 'DEX',
+          description: this.$t('DexMarketsDescription'),
+          iconName: 'swap_horiz',
+          path: '/apps/dex',
           iconStyle: 'width:45%; height: 45%;',
           active: !this.$store.getters['global/isChipnet'],
           category: 'trade-defi'
@@ -544,8 +555,8 @@ export default {
         {
           id: 'cryptoswap',
           name: this.$t('CryptoSwap'),
-          description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies (BTC, ETH, SOL, and others) into BCH.'),
-          iconName: 'mdi-swap-horizontal-bold',
+          description: this.$t('Apps.CryptoSwap.Description', {}, 'Swap your other cryptocurrencies to BCH or vice versa'),
+          iconName: 'mdi-sync',
           path: '/apps/crypto-swap',
           active: !this.$store.getters['global/isChipnet'],
           iconStyle: 'font-size: 4.7em',
@@ -570,9 +581,7 @@ export default {
           path: '/apps/stablehedge/wallet',
           iconStyle: 'width:55%; height: 55%;',
           active: !this.$store.getters['global/isChipnet'],
-          beta: true,
-          betaMessage: this.$t('StablehedgeBetaMessage', {}, 'Stablehedge is currently in beta. This feature allows you to create stablecoin positions backed by Bitcoin Cash. Please note that this is an experimental feature and may have limitations or risks.'),
-          category: 'beta'
+          category: 'deprecated'
         },
         {
           id: 'walletconnect',
@@ -592,6 +601,17 @@ export default {
           iconName: 'mdi-wizard-hat',
           path: '/apps/wizard-connect',
           iconStyle: 'font-size: 4.2em',
+          active: true,
+          smartBCHOnly: false,
+          category: 'wallet-connections'
+        },
+        {
+          id: 'connected-sites',
+          name: this.$t('ConnectedSites', {}, 'Connected Sites'),
+          description: this.$t('Apps.ConnectedSites.Description', {}, 'Manage the sites connected to Paytaca through the browser extension.'),
+          iconName: 'language',
+          path: '/apps/connected-sites',
+          iconStyle: 'font-size: 4em',
           active: true,
           smartBCHOnly: false,
           category: 'wallet-connections'
@@ -696,8 +716,9 @@ export default {
     darkMode () {
       return this.$store.getters['darkmode/getStatus']
     },
-    isNativeIOS () {
-      return isNativeIOS()
+    isReadOnlyWallet () {
+      const index = this.$store.getters['global/getWalletIndex']
+      return isReadOnlyVaultEntry(this.$store.getters['global/getVault']?.[index])
     },
     dragSupported () {
       return true
@@ -737,6 +758,7 @@ export default {
         { id: 'payment-hub', label: this.$t('PaymentHub', {}, 'Payment Hub') },
         { id: 'utilities', label: this.$t('Utilities', {}, 'Utilities') },
         { id: 'beta', label: this.$t('Experimental', {}, 'Experimental'), isBeta: true },
+        { id: 'deprecated', label: this.$t('Deprecated', {}, 'Deprecated'), isDeprecated: true },
       ]
     },
     categorizedApps () {
@@ -761,7 +783,12 @@ export default {
       return result
     },
     categories () {
-      return this.categorizedApps.map(cat => ({ id: cat.id, label: cat.label, isBeta: cat.isBeta, isPinned: cat.isPinned }))
+      return this.categorizedApps.map(cat => ({ id: cat.id, label: cat.label, isBeta: cat.isBeta, isDeprecated: cat.isDeprecated, isPinned: cat.isPinned }))
+    }
+  },
+  watch: {
+    isReadOnlyWallet () {
+      this.updateFilteredApps()
     }
   },
   methods: {
@@ -889,7 +916,7 @@ export default {
       const pinned = this.isPinned(app.id)
       const actions = [
         {
-          label: pinned ? this.$t('Unpin', {}, 'Unpin') : this.$t('Pin', {}, 'Pin'),
+          label: pinned ? this.$t('Unpin', {}, 'Unpin') : this.$t('PinAction', {}, 'Pin'),
           icon: pinned ? 'mdi-pin-off' : 'mdi-pin',
           id: 'pin',
           color: this.themeColor,
@@ -922,9 +949,7 @@ export default {
       })
     },
     closeExchangeWebsocket() {
-      if (webSocketManager?.isOpen()) {
-        webSocketManager.closeConnection()
-      }
+      webSocketManager?.closeConnection()
     },
     onLongPressAppsTitle () {
       if (!this.showDebugApp) {
@@ -952,17 +977,28 @@ export default {
     updateFilteredApps () {
       this.filteredApps = [...this.apps]
 
-      // Hide Crypto Swap on native iOS (App Store policy / SideShift licensing)
-      if (this.isNativeIOS) {
-        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'cryptoswap')
-      }
-
       // Hide AI Admin app for now
       this.filteredApps = this.filteredApps.filter(app => app?.id !== 'ai-admin')
-      
+
+      if (!this.$q.platform.is.bex) {
+        this.filteredApps = this.filteredApps.filter(app => app?.id !== 'connected-sites')
+      }
+
       // Add debug app if visible
       if (this.showDebugApp) {
         this.filteredApps.push(this.debugApp)
+      }
+
+      // Read-only (xpub) wallets have no private keys, so most apps are unusable.
+      // Keep Collectibles, Settings and Support functional.
+      if (this.isReadOnlyWallet) {
+        const readonlyEnabledApps = ['collectibles', 'settings', 'support']
+        this.filteredApps = this.filteredApps.map(app => {
+          if (!readonlyEnabledApps.includes(app.id)) {
+            return { ...app, active: false }
+          }
+          return app
+        })
       }
       
       // Deprecated network filtering removed - no longer needed
@@ -1100,12 +1136,23 @@ export default {
       &.dark { border: 1px solid rgba(225, 137, 8, 0.4); }
       &.light { border: 1px solid rgba(225, 137, 8, 0.3); }
     }
+    &.chip-deprecated {
+      &.dark { border: 1px solid rgba(244, 67, 54, 0.4); }
+      &.light { border: 1px solid rgba(244, 67, 54, 0.3); }
+    }
   }
   .chip-beta-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: #e18908;
+    flex-shrink: 0;
+  }
+  .chip-deprecated-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f44336;
     flex-shrink: 0;
   }
 
@@ -1234,6 +1281,23 @@ export default {
     &.light {
       background: linear-gradient(180deg, rgba(225, 137, 8, 0.04) 0%, rgba(225, 137, 8, 0.01) 100%);
       border: 1px solid rgba(225, 137, 8, 0.10);
+    }
+    .section-header { padding: 14px 14px 8px; }
+    .section-divider { margin: 0 14px; }
+    .app-rows { padding: 0 4px 8px; }
+  }
+
+  /* ---- Deprecated section ---- */
+  .deprecated-section {
+    padding: 0 0 4px;
+    border-radius: 16px;
+    &.dark {
+      background: linear-gradient(180deg, rgba(244, 67, 54, 0.06) 0%, rgba(244, 67, 54, 0.01) 100%);
+      border: 1px solid rgba(244, 67, 54, 0.12);
+    }
+    &.light {
+      background: linear-gradient(180deg, rgba(244, 67, 54, 0.04) 0%, rgba(244, 67, 54, 0.01) 100%);
+      border: 1px solid rgba(244, 67, 54, 0.10);
     }
     .section-header { padding: 14px 14px 8px; }
     .section-divider { margin: 0 14px; }

@@ -159,7 +159,7 @@ function resetForm(opts={ clear: false }) {
 const defaultBranch = computed(() => {
   const mainBranch = props.branchOptions?.filter?.(branch => branch?.isMain)
   if(mainBranch?.length === 1) return mainBranch[0]
-  return
+  return undefined
 })
 
 async function savePosDevice() {

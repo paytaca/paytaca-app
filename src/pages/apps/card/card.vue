@@ -205,7 +205,19 @@
             </q-card>
           </q-dialog>
 
-          <div class="row justify-center full-width q-mt-sm q-mb-sm">
+          <q-banner
+            v-if="!cashInAddress && (showCardWithdrawalNotice || activeCard.cashAddress)"
+            dense
+            rounded
+            class="pt-card-2 card-cash-in-notice text-center q-mb-md q-px-md"
+            :class="[$q.dark.isActive ? 'dark' : 'light', textColor]"
+          >
+            {{ $t(showCardWithdrawalNotice ? 'CardCashInPaused' : 'CardCashInUnavailable') }}
+            <div v-if="showCardWithdrawalNotice" class="q-mt-xs">
+              <q-btn flat color="primary" :label="$t('Withdraw')" @click="openCardWithdrawal" />
+            </div>
+          </q-banner>
+          <div v-else-if="cashInAddress" class="row justify-center full-width q-mt-sm q-mb-sm">
             <q-btn label="Fund" class="cash-in-btn bg-grad text-white q-px-lg" @click="openCashInDialog" />
           </div>
         </div>
@@ -250,9 +262,11 @@
             @fund-tokens="openTokenFundDialog"
           />
           <CardSettings v-if="activeTab === 'Card Security'"
+            ref="cardSettings"
             :key="cardSettingsKey"
             :active-card="activeCard"
             @lock-status-changed="onLockStatusChanged"
+            @replacement-status-changed="onReplacementStatusChanged"
             @sweep-funds="onSweepFunds"
             @version-changed="onVersionChanged"
             @view-v1-history="goToV1History"
@@ -354,7 +368,7 @@
       </q-dialog>
 
       <q-dialog v-model="showDeleteCardDialog" persistent>
-        <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+        <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
           <q-card-section class="q-pa-lg">
             <div class="row items-center justify-between q-mb-sm">
               <div class="text-h6 text-weight-bold text-negative">Delete Card</div>
@@ -376,7 +390,7 @@
         </q-card>
       </q-dialog>
 
-      <CashInDialog v-model="showCashInDialog" :card="activeCard" :default-fund-type="cashInFundType" @close="onCloseCashInDialog"/>
+      <CashInDialog v-if="showCashInDialog && cashInAddress" v-model="showCashInDialog" :card="activeCard" :default-fund-type="cashInFundType" @close="onCloseCashInDialog"/>
       <ActivateCardForm
         v-if="showActivateCardForm"
         @close="showActivateCardForm = false"
@@ -397,11 +411,9 @@ import CardSettings from 'src/components/card/CardSettings.vue'
 import OrderCard from 'src/components/card/OrderCard.vue'
 import ActivateCardForm from 'src/components/card/ActivateCardForm.vue'
 import JourneyStepper from 'src/components/card/JourneyStepper.vue'
-import { satoshiToBch } from 'src/exchange'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
-import { loadCardUser } from 'src/services/card/user'
-import { Card } from 'src/services/card/card'
 import { cardLogger } from 'src/utils/debug-logger.js'
+import { consumeCardWithdrawalIntent } from 'src/utils/home-dialog-queue'
 
 export default {
   mixins: [createCardLogic, CardMixin],
@@ -456,6 +468,10 @@ export default {
   },
 
   watch: {
+    cashInAddress (address) {
+      if (!address) this.showCashInDialog = false
+    },
+
     activeTab (newTab) {
       // Save active tab to card storage
       if (this.activeCard?.id) {
@@ -483,6 +499,14 @@ export default {
   },
 
   computed: {
+    cashInAddress () {
+      return this.activeCard?.cashInAddress
+    },
+
+    showCardWithdrawalNotice () {
+      return this.activeCard?.contractRevision === 'v1_mutate' && !this.cashInAddress && Number(this.bchBalance) > 0
+    },
+
     tabs () {
       return [
         { label: 'Transactions', icon: 'receipt_long', disabled: false },
@@ -497,10 +521,6 @@ export default {
 
     selectedCurrency () {
       return this.$store.getters['market/selectedCurrency']
-    },
-
-    selectedMarketCurrency () {
-      return this.selectedCurrency?.symbol
     },
 
     bchPriceInFiat () {
@@ -580,6 +600,9 @@ export default {
         this.activeTab = tabMap[requestedTab]
       }
     }
+    if (this.$route.query.action === 'withdraw' && consumeCardWithdrawalIntent(this.$route.params.id)) {
+      await this.openCardWithdrawal(true)
+    }
   },
 
   methods: {
@@ -650,6 +673,10 @@ export default {
       this.activeCard.raw.is_locked = isLocked
       this.activeCard.raw.isLocked = isLocked
       this.CardStorage.setCardProperty(this.activeCard.id, 'isLocked', isLocked)
+    },
+
+    onReplacementStatusChanged(status) {
+      this.activeCard.cardReplacementStatus = status
     },
 
     onCardActivated() {
@@ -822,17 +849,26 @@ export default {
       this.activeTab = label
     },
 
-    openCashInDialog () {
-      // Set default currency to the currently selected currency
-      this.cashInCurrency = this.selectedCurrency?.symbol || 'USD'
-      this.cashInAmount = ''
-      this.cashInFundType = 'BCH'
-      this.showCashInDialog = true
+    async openCashInDialog (fundType = 'BCH') {
+      const card = this.activeCard
+      if (!card?.cashInAddress) return
+      const address = await card.refreshCashInPolicy()
+      if (address && card === this.activeCard && address === card.cashInAddress) {
+        this.cashInCurrency = this.selectedCurrency?.symbol || 'USD'
+        this.cashInAmount = ''
+        this.cashInFundType = fundType === 'TOKEN' ? 'TOKEN' : 'BCH'
+        this.showCashInDialog = true
+      }
+    },
+
+    async openCardWithdrawal (confirmSweep = false) {
+      this.activeTab = 'Card Security'
+      await this.$nextTick()
+      await this.$refs.cardSettings?.openSweepFunds(confirmSweep)
     },
 
     openTokenFundDialog () {
-      this.cashInFundType = 'TOKEN'
-      this.showCashInDialog = true
+      return this.openCashInDialog('TOKEN')
     },
 
     openMigrationDialog () {
@@ -951,6 +987,11 @@ export default {
 </style>
 
 <style lang="scss" scoped>
+  .card-cash-in-notice {
+    width: fit-content;
+    max-width: min(100%, 320px);
+  }
+
   .pt-card.light {
     background: color-mix(in srgb, var(--q-primary) 12%, rgba(255, 255, 255, 0.75)) !important;
   }

@@ -23,6 +23,8 @@ export default [
       '/src-cordova',
       '/.quasar',
       '/node_modules',
+      // the only <script lang="ts"> component; linting it needs a TypeScript parser
+      'src/pages/sign/transaction.vue',
     ]
   },
 
@@ -64,13 +66,68 @@ export default [
     rules: {
       'prefer-promise-reject-errors': 'off',
 
+      'no-unused-vars': 'warn',
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-useless-escape': 'warn',
+      'no-control-regex': 'off',
+      'getter-return': ['error', { allowImplicit: true }],
+      'no-self-compare': 'error',
+      'no-unreachable-loop': 'error',
+      'no-template-curly-in-string': 'error',
+      'no-throw-literal': 'error',
+      'array-callback-return': ['error', { allowImplicit: true }],
+      'no-useless-catch': 'warn',
+      'vue/multi-word-component-names': 'off',
+      'vue/no-unused-components': 'warn',
+      'vue/no-unused-vars': 'warn',
+      'vue/no-reserved-keys': 'warn',
+      'vue/no-undef-components': ['error', {
+        ignorePatterns: [
+          '^q-',
+          '^router-',
+          '^qr-code$',
+          '^footer-menu$',
+          '^qrcode-(stream|capture|drop-zone)$',
+          '^i18n-[tnd]$',
+        ]
+      }],
+
       // allow debugger during development only
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
     }
   },
 
   {
-    files: [ 'test/**/*.spec.{js,mjs}' ],
+    files: [ 'src/boot/leaflet.js' ],
+    languageOptions: {
+      globals: {
+        L: 'readonly'
+      }
+    }
+  },
+
+  {
+    files: [
+      'src/components/card/TerminalList.vue',
+      'src/pages/apps/card/auth-nfts.vue',
+    ],
+    rules: {
+      'no-undef': 'warn'
+    }
+  },
+
+  {
+    files: [
+      'src/components/anyhedge/CreateMutualRedemptionFormDialog.vue',
+      'src/components/anyhedge/HedgeContractDetailDialog.vue',
+    ],
+    rules: {
+      'vue/no-mutating-props': 'warn'
+    }
+  },
+
+  {
+    files: [ 'test/**/*.spec.{js,mjs}', 'test/*.smoke.mjs' ],
     languageOptions: {
       globals: {
         ...globals.mocha

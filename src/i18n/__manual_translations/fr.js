@@ -183,4 +183,12 @@ export default {
   WebsiteDescription: "Visitez le {website}",
   PayForLIFT: "Payer pour LIFT",
   PaytacaWebsiteDescription: "Visitez le {paytacaWebsite}",
+  ViewOnCauldron: "Voir sur Cauldron",
+  PinAction: "Épingler",
+  TopUps: "Recharges",
+  OverTheCounter: "Achat en magasin",
+  OnHold: "En attente",
+  ReadOnlyAddressSubscriptionFailed: "Échec de l'abonnement aux adresses {network}. Certains soldes ou historiques peuvent être manquants.",
+  SwapFromOtherCryptos: "Échanger avec d'autres crypto-monnaies",
+  BuyFromP2PSellers: "Acheter à des vendeurs P2P",
 }

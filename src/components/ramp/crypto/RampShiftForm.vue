@@ -4,205 +4,228 @@
     @decode="onScannerDecode"
   />
   <div
-    class="q-mx-sm q-mb-lg text-bow"
+    class="q-mb-lg text-bow"
     :class="getDarkModeClass(darkMode)"
-    v-if="isloaded && state === 'form' && !error"
+    v-if="isloaded && state === 'form' && !error && isAllowed"
   >
-    <div class="q-mx-md">
-      <!-- Swap Setting Card -->
-      <div class="pt-card q-pa-md q-my-sm br-15" :class="darkMode ? 'dark' : 'light'">
-        
-        <div class="q-mt-sm text-h5 text-center text-weight-bold lg-font-size text-grad">
-          {{ $t('SwapFrom') }}:
-        </div>
+    <q-card class="br-15 pt-card-2" :class="getDarkModeClass(darkMode)">
+      <q-card-section>
+        <div class="swap-stack">
+          <div class="swap-panel" :class="getDarkModeClass(darkMode)">
+            <div class="swap-panel-header">
+              <span class="swap-panel-title">{{ $t('YouSend', {}, 'You send') }}</span>
+              <span v-if="deposit.coin === 'BCH'" class="swap-panel-balance">
+                {{ $t('Balance') }}: {{ bchBalance }}
+              </span>
+            </div>
 
-        <q-item clickable>
-          <q-item-section avatar class="items-center" @click="selectSourceToken">
-            <img class="q-mb-sm currency-icon" :src="iconSrc(deposit.icon)" alt="">
-            <q-item-label>
-              {{deposit.coin }}<q-icon v-show="!isFromBCH" name="expand_more"/>
-            </q-item-label>
-            <!-- <q-item-label class="text-center sm-font-size" :class="darkMode ? 'text-grey-5' : 'text-grey-6'">
-              {{getNetwork(deposit)}}
-            </q-item-label> -->
-          </q-item-section>
-          <q-item-section style="position: relative;">
-            <q-input
-              dense
-              filled
-              :dark="darkMode"
-              inputmode="none"
-              v-model="shiftAmount"
-              :readonly="readonlyState"
-              @focus="openCustomKeyboard(true)"
-              @keydown="onKeyboardInput"
-              @update:modelValue="function(){
-                  updateConvertionRate()
-                }"              
-            />
+            <div class="swap-panel-body">
+              <button
+                type="button"
+                class="asset-chip token-chip"
+                :class="{ 'asset-chip--static': isFromBCH && mode !== 'swap' }"
+                :disabled="isFromBCH && mode !== 'swap'"
+                @click="selectSourceToken"
+              >
+                <span class="token-avatar" :class="darkMode ? 'is-dark' : 'is-light'">
+                  <img v-if="deposit.icon" class="token-icon" :src="iconSrc(deposit.icon)" alt="">
+                  <q-skeleton v-else type="circle" class="token-icon" />
+                </span>
+                <span class="token-text">
+                  <span class="token-name">{{ tokenName(deposit) }}</span>
+                  <span class="token-meta">{{ tokenSubtitle(deposit) }}</span>
+                </span>
+                <q-icon v-if="!isFromBCH || mode === 'swap'" name="expand_more" class="token-chevron" />
+              </button>
+
+              <div class="swap-amount">
+                <q-input
+                  dense
+                  borderless
+                  input-class="swap-amount-field"
+                  :dark="darkMode"
+                  inputmode="none"
+                  :model-value="shiftAmountDisplay"
+                  :readonly="readonlyState"
+                  @focus="openCustomKeyboard(true)"
+                  @keydown="onKeyboardInput"
+                >
+                  <template v-slot:append>
+                    <span class="swap-amount-ticker">{{ deposit.coin }}</span>
+                  </template>
+                </q-input>
+              </div>
+            </div>
+
             <KeyboardTooltip v-if="showTooltip" :dark-mode="darkMode" :key="'tip-' + tipCounter" />
-            <q-item-label
-              class="text-right q-mt-sm"
-              caption
-              :class="darkMode ? 'text-grey-6' : ''"
-              v-if="deposit.coin==='BCH'"
-            >
-              {{ $t('Balance') }}: {{ bchBalance }}
-            </q-item-label>
-              <q-item-label
-                class="text-right q-mt-sm"
-                caption
-                style="color:red"
-                v-if="errorMsg"
+            <div v-if="errorMsg" class="swap-error">{{ errorMsg }}</div>
+          </div>
+
+          <div class="swap-arrow-wrapper">
+            <q-btn
+              v-if="canSwitchDirection"
+              icon="swap_vert"
+              round
+              unelevated
+              color="primary"
+              class="swap-arrow-btn"
+              @click="swapCoin"
+            />
+            <div v-else class="swap-arrow-placeholder" :class="getDarkModeClass(darkMode)">
+              <q-icon name="mdi-arrow-down" size="20px" />
+            </div>
+          </div>
+
+          <div class="swap-panel" :class="getDarkModeClass(darkMode)">
+            <div class="swap-panel-header">
+              <span class="swap-panel-title">{{ $t('YouReceive', {}, 'You receive') }}</span>
+            </div>
+
+            <div class="swap-panel-body">
+              <button
+                type="button"
+                class="asset-chip token-chip"
+                :class="{ 'asset-chip--static': !canSelectSettle }"
+                :disabled="!canSelectSettle"
+                @click="selectSettleToken"
               >
-                {{ errorMsg }}
-              </q-item-label>
-          </q-item-section>
-        </q-item>
+                <span class="token-avatar" :class="darkMode ? 'is-dark' : 'is-light'">
+                  <img v-if="settle.icon" class="token-icon" :src="iconSrc(settle.icon)" alt="">
+                  <q-skeleton v-else type="circle" class="token-icon" />
+                </span>
+                <span class="token-text">
+                  <span class="token-name">{{ tokenName(settle) }}</span>
+                  <span class="token-meta">{{ tokenSubtitle(settle) }}</span>
+                </span>
+                <q-icon v-if="canSelectSettle" name="expand_more" class="token-chevron" />
+              </button>
 
-        <div class="q-px-md q-my-xs row items-center justify-center">
-          <q-btn
-            icon="mdi-swap-vertical"
-            round          
-            class="button bg-grad"          
-            @click="swapCoin"
-            unelevated
-          />
+              <div class="swap-received">
+                <q-skeleton v-if="!amountLoaded && shiftAmount" type="text" width="60%" class="swap-received-skeleton" />
+                <template v-else>
+                  <span class="swap-received-value">{{ formattedSettleAmount }}</span>
+                  <span class="swap-amount-ticker">{{ settle.coin }}</span>
+                </template>
+              </div>
+            </div>
+
+            <div v-if="settleAmount && shiftAmount && convertionRate" class="swap-received-rate">
+              1 {{ deposit.coin }} = {{ formattedRate }} {{ settle.coin }}
+            </div>
+          </div>
         </div>
 
-        <div class="q-mt-md text-h5 text-center text-weight-bold lg-font-size text-grad">
-          {{ $t('SwapTo') }}:
-        </div>
-
-        <q-item class="q-mb-lg">
-          <q-item-section avatar class="item-center" @click="selectSettleToken">
-            <img class="q-mb-sm currency-icon" :src="iconSrc(settle.icon)" alt="">
-            <q-item-label class="">
-              {{ settle.coin }} <q-icon  v-show="!isToBCH" name="expand_more"/>
-            </q-item-label>
-            <!-- <q-item-label class="text-center sm-font-size" :class="darkMode ? 'text-grey-5' : 'text-grey-6'">
-              {{ getNetwork(settle) }}
-            </q-item-label> -->
-          </q-item-section>
-
-          <q-item-section>
-            <q-skeleton v-if="!amountLoaded && shiftAmount" type="rect"/>
-            <q-input
-                v-else
-                disable
-                dense
-                filled
-                :dark="darkMode"
-                :modelValue="settleAmount"
+        <div
+          v-if="canSelectSettle && !isToBCH"
+          class="swap-panel address-panel q-mt-md"
+          :class="getDarkModeClass(darkMode)"
+        >
+          <div class="swap-panel-title q-mb-sm">
+            {{ $t('ReceivingAddress', {}, 'Receiving address') }}
+          </div>
+          <q-input
+            dense
+            outlined
+            :dark="darkMode"
+            v-model="settleAddress"
+            @update:model-value="onSettleAddressChange"
+            @blur="settleAddress = normalizeAddress(settleAddress)"
+          >
+            <template v-slot:append>
+              <q-icon name="close" class="close-button" @click="settleAddress = ''; checkErrorMsg()"/>&nbsp;
+              <q-icon
+                name="mdi-qrcode-scan"
+                class="button button-text-primary"
+                :class="getDarkModeClass(darkMode)"
+                @click="openScanner('settle')"
               />
-              <q-item-label
-                class="text-right q-mt-sm"
-                caption
-                :class="darkMode ? 'text-grey-6' : ''"
-                v-if="settleAmount && shiftAmount && convertionRate"
-              >
-                <i>1 {{ deposit.coin }} = {{ parseFloat(convertionRate).toFixed(8) }} {{ settle.coin }}</i>
-              </q-item-label>
-          </q-item-section>
-        </q-item>
-      </div>    
+            </template>
+          </q-input>
+        </div>
 
-      <div class="pt-card q-pa-md q-mt-md q-mb-md br-15" :class="darkMode ? 'dark' : 'light'">
-        <q-item class="q-pt-sm" v-show="!isToBCH">
-          <q-item-section class="justify-center">
-            <div class="q-pb-sm q-pl-sm text-weight-bold">
-              {{ $t('ReceivingAddress') }}
-            </div>
-            <q-input
-              dense
-              filled
-              :dark="darkMode"
-              v-model="settleAddress"
-            >
-              <template v-slot:append>
-                <q-icon name="close" class="close-button" @click="settleAddress = ''"/>&nbsp;
-                <q-icon
-                  name="mdi-qrcode-scan"
-                  class="button button-text-primary"
-                  :class="getDarkModeClass(darkMode)"
-                  @click="displayScanner('receive')"
-                />
-              </template>
-           </q-input>
-          </q-item-section>
-        </q-item>
-        <q-item class="q-pt-sm" v-show="!isFromBCH">
-          <q-item-section class="justify-center">
-            <div class="q-pb-sm q-pl-sm text-weight-bold">
-              {{ $t('RefundAddress') }}
-            </div>
-            <q-input
-              dense
-              filled
-              :dark="darkMode"
-              v-model="refundAddress"
-            >
-              <template v-slot:append>
-                <q-icon name="close" class="close-button" @click="refundAddress = ''; checkErrorMsg()"/>&nbsp;
-                <q-icon
-                  name="mdi-qrcode-scan"
-                  class="button button-text-primary"
-                  :class="getDarkModeClass(darkMode)"
-                  @click="displayScanner('refund')"
-                />
-              </template>
-           </q-input>
-          </q-item-section>
-        </q-item>  
+        <div
+          v-if="!isFromBCH"
+          class="swap-panel address-panel q-mt-md"
+          :class="getDarkModeClass(darkMode)"
+        >
+          <div class="swap-panel-title q-mb-sm">
+            {{ $t('RefundAddress') }}
+          </div>
+          <q-input
+            dense
+            outlined
+            :dark="darkMode"
+            v-model="refundAddress"
+          >
+            <template v-slot:append>
+              <q-icon name="close" class="close-button" @click="refundAddress = ''; checkErrorMsg()"/>&nbsp;
+              <q-icon
+                name="mdi-qrcode-scan"
+                class="button button-text-primary"
+                :class="getDarkModeClass(darkMode)"
+                @click="openScanner('refund')"
+              />
+            </template>
+          </q-input>
+        </div>
+      </q-card-section>
+
+      <div class="row justify-center q-mb-md text-grey-6">
+        <span>{{ $t('PoweredBy') }} SideShift.ai</span>
       </div>
-    </div>
-    
-    
-    <div class="row justify-center q-mt-md text-grey-6">
-      <span>{{ $t('PoweredBy') }} SideShift.ai</span>
-    </div>
-    <div class="row q-mx-md q-py-md">
-      <q-btn
-        :disable="hasError || !shiftAmount || !settleAddress || !amountLoaded || !refundAddress"
-        rounded        
-        :label="$t('Submit')"
-        class="full-width q-py-sm text-weight-bold bg-grad button"
-        @click="checkData()"
-      />
-    </div>
+      <div class="q-px-md q-pb-md">
+        <q-btn
+          :disable="hasError || !shiftAmount || !settleAddress || !amountLoaded || (!isFromBCH && !refundAddress)"
+          rounded
+          :label="$t('Submit')"
+          class="full-width q-py-sm text-weight-bold bg-grad button"
+          @click="checkData()"
+        />
+      </div>
+    </q-card>
   </div>
-  <div class="q-mx-sm" v-if="!isloaded && !error">
-
-    <!-- Swap Info -->
-    <div class="q-mx-md q-mb-sm">
-      <q-skeleton type="rect" height="300px" style="border-radius: 15px;" />
-    </div>
-
-    <!-- Address Input -->
-    <div class="q-mx-md q-mt-md">
-      <q-skeleton type="rect" height="140px" style="border-radius: 15px;" />
-    </div>
-
-    <div class="row q-mx-md q-py-md text-center justify-center">
-      <q-skeleton type="text" width="50%" />
-    </div>    
-
-    <!-- Action Button Skeleton -->
-    <div class="q-mx-md">
-      <q-skeleton type="rect" height="50px" style="border-radius: 25px;" />
-    </div>    
+  <div class="text-center col q-mt-sm pt-internet-required" v-if="!isAllowed">
+    {{ $t('FeatureBlockedInYourCountry') }} &#128533;
   </div>
+  <q-card
+    v-if="!isloaded && !error && isAllowed"
+    class="br-15 pt-card-2"
+    :class="getDarkModeClass(darkMode)"
+  >
+    <q-card-section>
+      <!-- Swap Info -->
+      <div class="q-mb-sm">
+        <q-skeleton type="rect" height="300px" style="border-radius: 15px;" />
+      </div>
+
+      <!-- Address Input -->
+      <div class="q-mt-md">
+        <q-skeleton type="rect" height="140px" style="border-radius: 15px;" />
+      </div>
+
+      <div class="row q-py-md text-center justify-center">
+        <q-skeleton type="text" width="50%" />
+      </div>
+
+      <!-- Action Button Skeleton -->
+      <div>
+        <q-skeleton type="rect" height="50px" style="border-radius: 25px;" />
+      </div>
+    </q-card-section>
+  </q-card>
   <div v-if="state === 'confirmation'">
     <RampDisplayConfirmation
       :info="settleInfo"
       type="confirmation"
       v-on:close="updateState('form')"
       v-on:confirmed="shiftCreated"
-      v-on:retry="updateState('form')"
     />
   </div>
   <div class="text-center col q-mt-sm pt-internet-required" v-if="error">
-    {{ $t('BackendDown') }} &#128533;
+    <div class="q-px-lg">{{ pageErrorMsg }} &#128533;</div>
+    <div class="q-pt-lg text-center">
+      <q-btn color="blue-9" :label="$t('TryAgain')" @click="retryTokenList"></q-btn>
+    </div>
   </div>
 
   <div v-if="state === 'deposit'">
@@ -228,26 +251,46 @@
 import RampShiftTokenSelectDialog from './RampShiftTokenSelectDialog.vue'
 import RampDisplayConfirmation from './RampDisplayConfirmation.vue'
 import RampDepositInfo from './RampDepositInfo.vue'
-import ProgressLoader from 'src/components/ProgressLoader.vue'
 import CustomKeyboard from 'src/components/CustomKeyboard.vue'
 import QrScanner from 'src/components/qr-scanner.vue'
 import { debounce } from 'quasar'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { iconSrc } from 'src/utils/encoding'
+import { formatWithLocale } from 'src/utils/denomination-utils'
 import KeyboardTooltip from 'src/components/KeyboardTooltip.vue'
 import { useKeyboardTooltip } from 'src/composables/useKeyboardTooltip'
-import { bus } from 'src/wallet/event-bus.js'
-import { isConformingNamespaces } from '@walletconnect/utils'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 // import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
 // import { ConsensusCommon, vmNumberToBigInt } from '@bitauth/libauth'
 
+// SideShift network ids, the chain they belong to, and the token standard for non-native coins
+const CHAIN_LABELS = {
+  bitcoin: 'Bitcoin',
+  bitcoincash: 'Bitcoin Cash',
+  ethereum: 'Ethereum',
+  tron: 'Tron',
+  bsc: 'BNB Smart Chain',
+  solana: 'Solana',
+  polygon: 'Polygon',
+  base: 'Base',
+  arbitrum: 'Arbitrum',
+  optimism: 'Optimism',
+  avax: 'Avalanche',
+  aptos: 'Aptos',
+  ton: 'TON',
+  liquid: 'Liquid',
+  robinhood: 'Robinhood Chain',
+  zksyncera: 'zkSync Era',
+  internal: 'Internal'
+}
+const TOKEN_STANDARDS = { ethereum: 'ERC-20', tron: 'TRC-20', bsc: 'BEP-20' }
+const NATIVE_COINS = { ethereum: 'eth', tron: 'trx', bsc: 'bnb' }
+
 export default {
   components: {
-    ProgressLoader,
     RampDisplayConfirmation,
     RampDepositInfo,
     CustomKeyboard,
@@ -258,11 +301,36 @@ export default {
     const { showTooltip, tipCounter, showKeyboardTooltip, hideKeyboardTooltip } = useKeyboardTooltip()
     return { showTooltip, tipCounter, showKeyboardTooltip, hideKeyboardTooltip }
   },
+  props: {
+    mode: {
+      type: String,
+      default: 'app' // 'app' | 'cashin' | 'swap'
+    },
+    lockSettle: {
+      type: Boolean,
+      default: false
+    },
+    isAllowed: {
+      type: Boolean,
+      default: true
+    },
+    allowedDepositCoins: {
+      type: Array,
+      default: null
+    },
+    settleAddressOverride: {
+      type: String,
+      default: ''
+    }
+  },
   data () {
     return {
       error: false,
+      pageErrorMsg: '',
+      pairUnavailable: false,
       hasError: false,
       errorMsg: '',
+      rateErrorMessage: '',
       invalidAmount: false,
       isloaded: false,
       state: 'form', // confirmation, deposit,
@@ -290,32 +358,58 @@ export default {
       settleInfo: {},
       shiftData: {},
       convertionRate: '',
-      addrType: '',
       depositInfoState: 'created',
-      prefix: ['ethereum'],
       readonlyState: false,
-      customKeyboardState: 'dismiss'      
+      customKeyboardState: 'dismiss',
+      scanTarget: 'refund'
     }
   },
   watch: {
     state (val) {
-      bus.emit('update-state', val)
+      this.$emit('update:state', val)
     }
   },
-  emits: ['deposit'],
+  emits: ['update:state'],
   methods: {
     iconSrc,
     getDarkModeClass,
+    tokenName (token) {
+      return token ? (token.name || token.coin || '') : ''
+    },
+    tokenNetworkLabel (token) {
+      if (!token) return ''
+      return token.networkLabel || String(token.network || '').toUpperCase()
+    },
+    tokenSubtitle (token) {
+      if (!token) return ''
+      const chain = this.tokenNetworkLabel(token)
+      const name = this.tokenName(token)
+      const redundant = chain && chain.toLowerCase() === name.toLowerCase()
+      return redundant || !chain ? token.coin : token.coin + ' · ' + chain
+    },
+    describeNetwork (coin, network) {
+      const key = String(network || '').toLowerCase()
+      const chain = CHAIN_LABELS[key] || (key ? key.charAt(0).toUpperCase() + key.slice(1) : '')
+      const standard = TOKEN_STANDARDS[key]
+
+      if (standard && String(coin || '').toLowerCase() !== NATIVE_COINS[key]) {
+        return standard + ' on ' + chain
+      }
+      return chain
+    },
+    refreshSelectedTokenInfo () {
+      const enrich = token => {
+        const match = this.tokenList.find(item => item.coin === token.coin && item.network === token.network)
+        if (!match) return token
+        return { ...token, name: token.name || match.name, networkLabel: match.networkLabel, subtitle: match.subtitle }
+      }
+      this.deposit = enrich(this.deposit)
+      this.settle = enrich(this.settle)
+    },
     shiftCreated (data) {
       const vm = this
       vm.updateState('deposit')
       vm.shiftData = data
-      // const jsonString = JSON.stringify(data)
-      // vm.$router.push({
-      //   name: 'crypto-swap-history-details',
-      //   params: { id: data.shift_id },
-      //   state: { details: jsonString}
-      // })
     },
     onKeyboardInput (e) {
       e.preventDefault()
@@ -331,8 +425,7 @@ export default {
       }
     },
     setAmount (key) {      
-      let receiveAmount, finalAmount, tempAmountFormatted = ''
-      let proceed = false
+      let receiveAmount, finalAmount
       receiveAmount = this.shiftAmount
 
       receiveAmount = receiveAmount === null ? '' : receiveAmount
@@ -376,17 +469,17 @@ export default {
       }
     },
     selectSourceToken () {
-      if (!this.isFromBCH) {
+      if (this.mode === 'swap' || !this.isFromBCH) {
         this.$q.dialog({
           component: RampShiftTokenSelectDialog,
           componentProps: {
-            tokenList: this.tokenList,
+            tokenList: this.selectableDepositTokens,
             title: this.$t('SelectSource'),
             type: 'source'
           }
         })
           .onOk(coin => {
-            if (coin.coin === this.settle.coin && coin.network === this.settle.network) {
+            if (!this.isSettleLocked && coin.coin === this.settle.coin && coin.network === this.settle.network) {
               this.swapCoin()
             } else {
               this.deposit = coin
@@ -398,33 +491,27 @@ export default {
       this.setBCHAddress()
     },
     selectSettleToken () {
-      if (!this.isToBCH) {
-        this.$q.dialog({
-          component: RampShiftTokenSelectDialog,
-          componentProps: {
-            tokenList: this.tokenList,
-            title: 'Select Destination',
-            type: 'settle'
-          }
-        })
-          .onOk(coin => {
-            //check token
+      if (this.isSettleLocked) return
+      this.$q.dialog({
+        component: RampShiftTokenSelectDialog,
+        componentProps: {
+          tokenList: this.tokenList,
+          title: this.$t('SelectDestination', {}, 'Select Destination'),
+          type: 'settle'
+        }
+      })
+        .onOk(coin => {
+          //check token
 
-            if (coin.coin === this.deposit.coin && coin.network === this.deposit.network) {
-              this.swapCoin()
-            } else {
-              this.settle = coin
-            }
-            this.settleAddress = ''
-            this.updateConvertionRate()
-          })
-      }
+          if (coin.coin === this.deposit.coin && coin.network === this.deposit.network) {
+            this.swapCoin()
+          } else {
+            this.settle = coin
+          }
+          this.settleAddress = ''
+          this.updateConvertionRate()
+        })
       this.setBCHAddress()
-    },
-    displayScanner (type = '') {
-      const vm = this
-      vm.showQrScanner = !vm.showQrScanner
-      vm.addrType = type
     },
     reset () {
       const vm = this
@@ -436,22 +523,9 @@ export default {
       vm.settleAddress = ''
       vm.refundAddress = ''
     },
-    isActive (type) {
-      const vm = this
-      if (type === 'receive') {
-        if (!vm.deposit.coin === 'BCH') {
-          return true
-        }
-      }
-      if (type === 'refund') {
-        if (!vm.settle.coin === 'BCH') {
-          return true
-        }
-      }
-      return false
-    },
     swapCoin () {
       const vm = this
+      if (vm.isSettleLocked) return
 
       const temp = vm.deposit
 
@@ -462,20 +536,6 @@ export default {
       vm.refundAddress = ''
       vm.setBCHAddress()
       vm.updateConvertionRate()
-    },
-    getNetwork (token) {
-      const network = token.network.toLowerCase()
-      const coin = token.coin.toLowerCase()
-      //check ethereum
-      if (network === 'ethereum' && coin !== 'eth') {
-        return 'ERC-20'
-      } else if (network === 'tron' && coin !== 'trx') {
-        return 'TRC-20'
-      } else if (network === 'bsc' && coin !== 'bnb') {
-        return 'BEP-20'
-      } else {
-        return token.network.toUpperCase()
-      }
     },
     checkData () {
       const vm = this
@@ -503,33 +563,38 @@ export default {
     },
     updateState (state) {
       this.state = state
-
-      if (this.state === 'deposit') {
-        // this.$emit('deposit')
-      }
     },
     openDepositInfo (info) {
       this.updateState('deposit')
       this.shiftData = info
     },
+    openScanner (target) {
+      this.scanTarget = target
+      this.showQrScanner = true
+    },
+    normalizeAddress (value) {
+      let address = String(value || '').trim()
+      address = address.replace(/^[a-z][a-z0-9+.-]*:/i, '')
+      address = address.replace(/^\/\//, '')
+      address = address.split(/[?#]/)[0]
+      address = address.split('@')[0]
+      return address.trim()
+    },
     onScannerDecode (content) {
       const vm = this
       vm.showQrScanner = false
+      const address = vm.normalizeAddress(content)
 
-      // Remove prefix on address
-      for (const index in this.prefix) {
-        if (content.startsWith(`${this.prefix[index]}:`)) {
-          content = content.replace(`${this.prefix[index]}:`, '')
-        }
-      }
-
-      if (vm.addrType === 'receive') {
-        vm.settleAddress = content
-      }
-      if (vm.addrType === 'refund') {
-        vm.refundAddress = content
+      if (vm.scanTarget === 'settle') {
+        vm.settleAddress = address
+        if (vm.amountLoaded) vm.checkErrorMsg()
+      } else {
+        vm.refundAddress = address
       }
     },
+    onSettleAddressChange: debounce(function () {
+      if (this.amountLoaded) this.checkErrorMsg()
+    }, 300),
     async getBchAddress () {
       try {
         const addressIndex = this.$store.getters['global/getLastAddressIndex']('bch')
@@ -548,44 +613,68 @@ export default {
     },
     async setBCHAddress () {
       const vm = this
-      const bchAddress = await vm.getBchAddress()
-      if (!bchAddress) {
-        vm.$q.notify({
-          message: vm.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
-          color: 'negative',
-          icon: 'warning'
-        })
+      let bchAddress = null
+      const loadAddress = async () => {
+        if (bchAddress) return bchAddress
+        bchAddress = await vm.getBchAddress()
+        if (!bchAddress) {
+          vm.$q.notify({
+            message: vm.$t('FailedToGenerateAddress') || 'Failed to generate address. Please try again.',
+            color: 'negative',
+            icon: 'warning'
+          })
+        }
+        return bchAddress
+      }
+
+      if (vm.deposit.coin === 'BCH' && !vm.refundAddress) {
+        const address = await loadAddress()
+        if (address) vm.refundAddress = address
+      }
+      if (vm.settleAddressOverride && vm.settle.coin === 'BCH' && vm.deposit.coin !== 'BCH') {
+        vm.settleAddress = vm.settleAddressOverride
         return
       }
-      if (vm.deposit.coin === 'BCH') {
-        vm.refundAddress = bchAddress
-      }
-      if (vm.settle.coin === 'BCH') {
-        vm.settleAddress = bchAddress
-      }
+      // A non-BCH destination is user-supplied (typed or scanned); never overwrite it.
+      if (vm.settle.coin !== 'BCH') return
+      const address = await loadAddress()
+      if (address) vm.settleAddress = address
     },
     async checkErrorMsg () {
       const vm = this
       const min = parseFloat(vm.minimum)
       const max = parseFloat(vm.maximum)
-      vm.errorMsg = ''
-
-      if (vm.invalidAmount) {
-        vm.errorMsg = 'Not a valid amount, please try again.'
-      }
       const amount = parseFloat(vm.shiftAmount)
-      if (min > amount) {
-        vm.errorMsg = 'Minimum ' + vm.minimum + ' ' + vm.deposit.coin
+      vm.errorMsg = ''
+      vm.hasError = false
+
+      if (vm.pairUnavailable) {
+        vm.errorMsg = vm.$t('PairNotAvailable', {}, 'This pair is not available right now. Choose another coin.')
+        vm.hasError = true
+        vm.amountLoaded = true
+        return
       }
-      if (max < amount) {
-        vm.errorMsg = 'Maximum ' + vm.maximum + ' ' + vm.deposit.coin
+
+      if (vm.rateErrorMessage) {
+        vm.errorMsg = vm.rateErrorMessage
+      } else if (vm.invalidAmount) {
+        vm.errorMsg = vm.$t('InvalidAmount', {}, 'Invalid amount')
+      } else if (!isNaN(min) && !isNaN(amount) && min > amount) {
+        vm.errorMsg = vm.$t('RampMinimumAmount', { amount: formatWithLocale(vm.minimum, { max: 8 }), coin: vm.deposit.coin }, 'Minimum {amount} {coin}')
+      } else if (!isNaN(max) && !isNaN(amount) && max < amount) {
+        vm.errorMsg = vm.$t('RampMaximumAmount', { amount: formatWithLocale(vm.maximum, { max: 8 }), coin: vm.deposit.coin }, 'Maximum {amount} {coin}')
       }
+
       // balance checking - compare with dynamically generated address
-      if (vm.deposit.coin === 'BCH') {
+      if (!vm.errorMsg && vm.deposit.coin === 'BCH') {
         const bchAddress = await vm.getBchAddress()
         if (bchAddress && amount > vm.bchBalance && vm.refundAddress === bchAddress) {
-          vm.errorMsg = 'Wallet Balance not enough'
+          vm.errorMsg = vm.$t('RampBalanceInsufficient', {}, 'Wallet balance is not enough')
         }
+      }
+
+      if (!vm.errorMsg && !vm.isToBCH && !vm.settleAddress) {
+        vm.errorMsg = vm.$t('ReceivingAddressRequired', {}, 'Enter the receiving address for the destination currency')
       }
 
       if (vm.errorMsg) {
@@ -596,50 +685,59 @@ export default {
     updateConvertionRate: debounce(async function () {
       const vm = this
       vm.invalidAmount = false
+      vm.pairUnavailable = false
+      vm.rateErrorMessage = ''
       vm.amountLoaded = false
       vm.hasError = false
-      vm.error = false
-      // vm.errorMsg = ''
+      vm.minimum = '~'
+      vm.maximum = '~'
 
       //check if valid amount
       if (vm.shiftAmount) {        
         if (vm.isAmountValid(vm.shiftAmount)) {
-          vm.invalidAmount = false
           vm.convertionRate = 0.0
 
           // check exchange rate
-          const url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network
-          const resp = await vm.$axios.get(url).catch(function () { 
-            vm.error = true
-            vm.amountLoaded = true // Set to true even on error to stop skeleton loader
+          const amount = String(vm.shiftAmount).replace(/,/g, '')
+          const url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network + '?amount=' + amount
+          const resp = await vm.$axios.get(url).catch(function (err) {
+            const response = err && err.response
+            if (!response) {
+              vm.rateErrorMessage = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
+            } else {
+              const body = response.data || {}
+              const sideShiftError = body.error || {}
+              if (response.status === 400 && sideShiftError.code === 'QUOTE_UNAVAILABLE') {
+                if (sideShiftError.depositRangeMin) vm.minimum = sideShiftError.depositRangeMin
+                if (sideShiftError.depositRangeMax) vm.maximum = sideShiftError.depositRangeMax
+                if (!sideShiftError.depositRangeMin && !sideShiftError.depositRangeMax) {
+                  vm.rateErrorMessage = sideShiftError.message || vm.$t('RampQuoteUnavailable', {}, 'This amount is outside the allowed range for this pair.')
+                }
+              } else if (response.status === 400) {
+                vm.pairUnavailable = true
+              } else if (response.status === 429) {
+                vm.rateErrorMessage = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
+              } else {
+                vm.rateErrorMessage = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
+              }
+            }
+            vm.convertionRate = ''
+            vm.settleAmount = ''
+            vm.amountLoaded = true
             return null
           })
 
-          if (resp && !vm.error) {
-            if (resp.status === 200 || resp.status === 201) {
-              vm.convertionRate = parseFloat(resp.data.rate)
-              const shift = parseFloat(vm.shiftAmount)
+          if (resp) {
+            vm.convertionRate = parseFloat(resp.data.rate)
+            const shift = parseFloat(vm.shiftAmount)
 
-              vm.settleAmount = shift * vm.convertionRate
-              vm.settleAmount = vm.settleAmount.toFixed(8)
-              vm.minimum = resp.data.min
-              vm.maximum = resp.data.max
+            vm.settleAmount = shift * vm.convertionRate
+            vm.settleAmount = vm.settleAmount.toFixed(8)
+            vm.minimum = resp.data.min
+            vm.maximum = resp.data.max
 
-              vm.amountLoaded = true
-            } else {
-              // Non-200/201 status - set amountLoaded to true to stop skeleton loader
-              vm.amountLoaded = true
-              // Clear conversion rate and settle amount to prevent displaying misleading 0.00000000 rate
-              vm.convertionRate = ''
-              vm.settleAmount = ''
-            }
-          } else if (vm.error) {
-            // Error case - ensure amountLoaded is true to stop skeleton loader
             vm.amountLoaded = true
-            // Clear conversion rate and settle amount to prevent displaying misleading 0.00000000 rate
-            vm.convertionRate = ''
-            vm.settleAmount = ''
-          }          
+          }
         } else {
           vm.invalidAmount = true
           vm.settleAmount = ''
@@ -695,6 +793,12 @@ export default {
         }
       }
     },
+    networkRequiresMemo (coinData, network) {
+      if (!coinData) return false
+      const memoNetworks = Array.isArray(coinData.networksWithMemo) ? coinData.networksWithMemo : []
+      if (memoNetworks.length) return memoNetworks.includes(network)
+      return coinData.hasMemo === true
+    },
     checkCoinOffline (network, coinData) {
       let depositOffline, settleOffline
       if (typeof coinData.depositOffline === 'boolean') {
@@ -710,16 +814,34 @@ export default {
       }
       return depositOffline || settleOffline
     },
+    retryTokenList () {
+      this.error = false
+      this.pageErrorMsg = ''
+      this.isloaded = false
+      this.getTokenList()
+    },
     async getTokenList () {
       const vm = this
       const url = 'https://sideshift.ai/api/v2/coins'
 
-      const resp = await vm.$axios.get(url).catch(function () { 
+      vm.tokenList = []
+      vm.error = false
+
+      const resp = await vm.$axios.get(url).catch(function (err) {
+        const response = err && err.response
+        if (!response) {
+          vm.pageErrorMsg = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
+        } else if (response.status === 429) {
+          vm.pageErrorMsg = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
+        } else {
+          vm.pageErrorMsg = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
+        }
         vm.error = true
+        vm.isloaded = true
         return null
       })
 
-      if (resp && (resp.status === 200 || resp.status === 201)) {
+      if (resp) {
         for (const item in resp.data) {
           const coinData = resp.data[item]
 
@@ -738,18 +860,22 @@ export default {
               }
             }
 
-            if (cont) {
+            if (cont && !this.networkRequiresMemo(coinData, coinData.networks[item2])) {
               const network = coinData.networks[item2]
               const temp = {
                 coin: coinData.coin,
+                name: coinData.name,
                 network: network,
+                networkLabel: this.describeNetwork(coinData.coin, network),
                 icon: '',
                 offline: this.checkCoinOffline(network, coinData)
               }
+              temp.subtitle = this.tokenSubtitle(temp)
               vm.tokenList.push(temp)
             }
           }
         }
+        vm.refreshSelectedTokenInfo()
         vm.isloaded = true
         // vm.tokenList.sort()
 
@@ -823,6 +949,34 @@ export default {
         return true
       }
       return false
+    },
+    isSettleLocked () {
+      return this.mode === 'cashin' || (this.lockSettle && this.isToBCH)
+    },
+    canSelectSettle () {
+      return !this.isSettleLocked
+    },
+    formattedSettleAmount () {
+      return formatWithLocale(this.settleAmount || 0, { max: 8 })
+    },
+    formattedRate () {
+      if (!this.convertionRate) return ''
+      return formatWithLocale(parseFloat(this.convertionRate).toFixed(8), { max: 8 })
+    },
+    shiftAmountDisplay () {
+      const amount = this.shiftAmount
+      if (amount === '' || amount === null || amount === undefined) return ''
+      return formatWithLocale(amount, { preserveTrailingDecimals: true })
+    },
+    canSwitchDirection () {
+      return !this.isSettleLocked
+    },
+    selectableDepositTokens () {
+      return (this.tokenList || []).filter(token => {
+        if (this.mode !== 'swap' && token.coin === 'BCH') return false
+        if (this.allowedDepositCoins && !this.allowedDepositCoins.includes(token.coin)) return false
+        return true
+      })
     }
   },
   async mounted () {
@@ -833,10 +987,7 @@ export default {
     vm.deposit.icon = await vm.getCoinImage(vm.deposit.coin, vm.deposit.network)
     vm.settle.icon = await vm.getCoinImage(vm.settle.coin, vm.settle.network)
 
-    const bchAddress = await vm.getBchAddress()
-    if (bchAddress) {
-      vm.settleAddress = bchAddress
-    }
+    await vm.setBCHAddress()
 
     vm.getTokenList()
   }
@@ -850,14 +1001,270 @@ export default {
     padding: 30px;
     color: gray;
   }
-  .currency-icon {
-    height: 30px;
-    width: 30px;
-    border-radius: 50%;
+
+  /* ==================== SWAP CARD ==================== */
+  .swap-stack {
+    display: flex;
+    flex-direction: column;
   }
-  .currency-name {
+
+  .swap-panel {
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 16px;
+    padding: 12px 14px;
+    background: rgba(0, 0, 0, 0.02);
+    transition: border-color 0.2s ease, background 0.2s ease;
+
+    &.dark {
+      border-color: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+    }
+  }
+
+  .swap-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .swap-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #6b7280;
+
+    .dark & {
+      color: rgba(255, 255, 255, 0.7);
+    }
+  }
+
+  .swap-panel-balance {
+    font-size: 12px;
+    color: #9ca3af;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    .dark & {
+      color: rgba(255, 255, 255, 0.5);
+    }
+  }
+
+  .swap-panel-body {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .asset-chip {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    max-width: 55%;
+    min-height: 40px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 20px;
+    background: rgba(0, 0, 0, 0.04);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &:not(.asset-chip--static) {
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.07);
+      }
+
+      &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+    }
+
+    &.asset-chip--static {
+      cursor: default;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.75;
+    }
+  }
+
+  .dark .asset-chip {
+    background: rgba(255, 255, 255, 0.08);
+
+    &:not(.asset-chip--static):hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  .token-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-color: rgba(0, 0, 0, 0.05);
+
+    &.is-dark {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .token-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: contain;
+  }
+
+  .token-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .token-name {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .token-meta {
     font-size: 10px;
-    color: gray;
+    line-height: 1.2;
+    opacity: 0.6;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .token-chevron {
+    margin-left: 4px;
+    font-size: 18px;
+    opacity: 0.45;
+  }
+
+  .swap-amount {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+
+    :deep(.q-field) {
+      width: 100%;
+    }
+
+    :deep(.q-field__control) {
+      min-height: 40px;
+      padding: 0;
+    }
+
+    :deep(.q-field__native) {
+      padding: 0;
+    }
+
+    :deep(input.swap-amount-field) {
+      padding: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      text-align: right;
+    }
+  }
+
+  .swap-amount-ticker {
+    margin-left: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0.55;
+    white-space: nowrap;
+  }
+
+  .swap-error {
+    margin-top: 6px;
+    font-size: 12px;
+    text-align: right;
+    color: #f54270;
+  }
+
+  .swap-arrow-wrapper {
+    display: flex;
+    justify-content: center;
+    margin: -14px 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  .swap-arrow-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .swap-arrow-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background-color: rgba(0, 0, 0, 0.05);
+    opacity: 0.55;
+
+    &.dark {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .swap-received {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .swap-received-value {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .swap-received-skeleton {
+    margin-left: auto;
+  }
+
+  .swap-received-rate {
+    margin-top: 6px;
+    font-size: 12px;
+    text-align: right;
+    opacity: 0.6;
+  }
+
+  .address-panel {
+    padding: 12px 14px;
+
+    :deep(.q-field--outlined .q-field__control) {
+      border-radius: 10px;
+    }
   }
   /* ==================== FONT SIZES ==================== */
   .sm-font-size {
@@ -865,9 +1272,6 @@ export default {
   }
   .md-font-size {
     font-size: medium;
-  }
-  .lg-font-size {
-    font-size: large;
   }
 
   /* ==================== UTILITIES ==================== */
@@ -880,15 +1284,6 @@ export default {
   }
 
   /* ==================== GLASSMORPHIC ENHANCEMENTS ==================== */
-  .pt-card {
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    animation: slideInUp 0.4s ease-out;
-    
-    &:hover {
-      transform: translateY(-2px);
-    }
-  }
-
   .bg-grad.button {
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     
@@ -903,17 +1298,6 @@ export default {
 
 
   /* ==================== ANIMATIONS ==================== */
-  @keyframes slideInUp {
-    from {
-      opacity: 0;
-      transform: translateY(20px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
   @keyframes pulse-warning {
     0% {
       transform: scale(1);
@@ -945,14 +1329,6 @@ export default {
   }
 
   /* ==================== RESPONSIVE ADJUSTMENTS ==================== */
-  @media (max-width: 599px) {
-    .pt-card {
-      &:hover {
-        transform: none;
-      }
-    }
-  }
-
   /* ==================== SKELETON LOADER STYLES ==================== */
   .skeleton-form-container {
     animation: fadeIn 0.3s ease-out;

@@ -41,9 +41,7 @@ export function getAsset (state) {
     }
 
     return assets.filter(function (asset) {
-      if (asset && asset.id === id) {
-        return asset
-      }
+      return asset && asset.id === id
     })
   }
 }

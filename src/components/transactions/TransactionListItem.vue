@@ -38,7 +38,7 @@
         </div>
         <div class="transaction-amount" :class="getDarkModeClass(darkMode)">
           <!-- For NFT transactions, show type name instead of quantity and symbol -->
-          <div v-if="isNftTransaction" class="amount-primary">
+          <div v-if="isNftTransaction" class="amount-primary nft-name">
             {{ asset?.name || 'NFT' }}
           </div>
           <template v-else>
@@ -98,6 +98,8 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
+import { fetchFungibleDecimals } from 'src/wallet/cashtokens'
+import { convertToTokenAmountWithDecimals } from 'src/wallet/chipnet'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAttributeToBadge } from 'src/utils/tx-attributes'
 import * as memoService from 'src/utils/memo-service'
@@ -139,7 +141,7 @@ const props = defineProps({
   }
 })
 
-const asset = computed(() => {
+const transactionAsset = computed(() => {
   // When "All" is selected, always use the transaction's specific asset
   // Never fall back to "All" asset - if transaction asset is missing, use BCH as fallback
   if (props?.selectedAsset?.id === 'all') {
@@ -172,6 +174,19 @@ const asset = computed(() => {
   // For specific asset selection, use transaction asset if available, otherwise selected asset
   return props?.transaction?.asset || props?.selectedAsset
 })
+
+const registryDecimals = ref(null)
+watch([() => transactionAsset.value?.id, () => $store.getters['global/isChipnet']], async ([id], _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  registryDecimals.value = null
+  if (!id?.startsWith('ct/')) return
+  const decimals = await fetchFungibleDecimals(id).catch(() => null)
+  if (active) registryDecimals.value = decimals
+}, { immediate: true })
+
+const asset = computed(() => registryDecimals.value == null ? transactionAsset.value
+  : { ...transactionAsset.value, decimals: registryDecimals.value })
 
 const showAssetInfo = computed(() => {
   // Hide asset info if explicitly requested
@@ -246,13 +261,8 @@ const marketValueData = computed(() => {
   }
 
   if (data.marketAssetPrice) {
-    data.marketValue = (Number(props.transaction?.amount) * Number(data.marketAssetPrice)).toFixed(5)
-    if (asset.value?.id !== 'bch') {
-      const decimals = parseInt(asset.value?.decimals) || 0; 
-      if (decimals > 0) {
-        data.marketValue = (Number(data.marketValue) / (10 ** decimals)).toFixed(5)
-      }
-    }
+    const quantity = convertToTokenAmountWithDecimals(props.transaction?.amount, asset.value?.decimals, asset.value?.id === 'bch')
+    data.marketValue = (Number(quantity) * Number(data.marketAssetPrice)).toFixed(5)
   }
   return data
 })
@@ -445,7 +455,8 @@ watch(
 }
 
 .transaction-type {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -459,12 +470,20 @@ watch(
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+
+  .q-avatar {
+    flex-shrink: 0;
+  }
 }
 
 .asset-symbol {
   font-size: 13px;
   font-weight: 500;
   opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   
   &.dark {
     color: #b8bfc4;
@@ -479,6 +498,9 @@ watch(
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   
   &.dark {
     color: #e0e2e5;
@@ -490,6 +512,9 @@ watch(
 }
 
 .transaction-amount {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 58%;
   text-align: right;
   display: flex;
   flex-direction: column;
@@ -521,6 +546,16 @@ watch(
   font-size: 16px;
   font-weight: 600;
   line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.amount-primary.nft-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .amount-secondary {
@@ -540,7 +575,9 @@ watch(
 .transaction-date {
   font-size: 14px;
   opacity: 0.6;
-  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   
   &.dark {
     color: #a6acaf;

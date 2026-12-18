@@ -27,3 +27,29 @@
 // Fullscreen dialogs must cover safe areas on notched phones
 .q-dialog__inner--maximized > div
   max-height: 100dvh !important
+
+.dex-share-track
+  height: 8px
+  border-radius: 8px
+  overflow: hidden
+  background: #8873ff
+  > span
+    display: block
+    height: 100%
+    background: #ff2bbd
+
+.dex-share-legend
+  display: flex
+  flex-wrap: wrap
+  justify-content: space-between
+  gap: 2px 12px
+  > span::before
+    content: ''
+    display: inline-block
+    width: 8px
+    height: 8px
+    margin-inline-end: 5px
+    border-radius: 50%
+    background: #ff2bbd
+  > span:last-child::before
+    background: #8873ff

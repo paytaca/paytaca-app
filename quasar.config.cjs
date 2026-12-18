@@ -41,13 +41,15 @@ module.exports = defineConfig((ctx) => {
       'qrcodecomponent',
       'qrcodereader',
       'clipboard',
+      'rewards-suspension',
       'footer',
-      'websocket',
       'walletconnect',
       'keyboard',
       'deep-link',
       'nostr-chat',
       'directives',
+      ...(ctx.mode.bex ? ['bex'] : []),
+      'sanitize-html',
     ],
 
     // https://quasar.dev/quasar-cli/quasar-conf-js#Property%3A-css
@@ -85,7 +87,12 @@ module.exports = defineConfig((ctx) => {
       devtool: 'eval-cheap-source-map',
 
       // Read environment variables from .env file
-      env: require('dotenv').config().parsed,
+      env: {
+        ...require('dotenv').config().parsed,
+        // Always define the signing kill switch, so `process.env.WALLET_REQUEST_SIGNING`
+        // resolves in the bundle even when a build's .env omits it.
+        WALLET_REQUEST_SIGNING: process.env.WALLET_REQUEST_SIGNING ?? 'true'
+      },
 
       // transpile: false,
 
@@ -103,6 +110,10 @@ module.exports = defineConfig((ctx) => {
 
       // Options below are automatically set depending on the env, set them if you want to override
       // extractCSS: false,
+
+      esbuildTarget: {
+        browser: ['es2022', 'firefox115', 'chrome115', 'safari14.1']
+      },
 
       // Manually added
       // https://quasar.dev/quasar-cli-webpack/upgrade-guide
@@ -154,7 +165,7 @@ module.exports = defineConfig((ctx) => {
         //       dev server in capacitor will not apply this plugin
         if (cfg?.output?.path?.endsWith('src-capacitor/www')) {
           cfg?.module?.rules?.push?.({
-            test: /\.(?:js|mjs|cjs|vue)$/,
+            test: /\.(?:js|mjs|cjs|ts|vue)$/,
             enforce: 'post',
             exclude: /node_modules/,
             use: {
@@ -219,11 +230,13 @@ module.exports = defineConfig((ctx) => {
       },
 
       chainWebpack (chain) {
-        const nodePolyfillWebpackPlugin = require('node-polyfill-webpack-plugin')
-        chain.plugin('node-polyfill').use(nodePolyfillWebpackPlugin)
+        const webpack = require('webpack')
+        chain.plugin('provide-node-globals').use(webpack.ProvidePlugin, [{
+          Buffer: ['buffer', 'Buffer'],
+          process: 'process/browser.js',
+        }])
 
-        chain.resolve.alias.set('stream', require.resolve('stream-browserify')) // bip39
-        chain.resolve.alias.set('crypto', require.resolve('crypto-browserify')) // bip39
+        chain.resolve.alias.set('crypto', ctx.appPaths.resolve.app('src/utils/crypto-shim.js')) // shamirs-secret-sharing randomBytes; walletconnect, hpke, bitcoincash-oauth-client import it without needing more
         chain.resolve.alias.set('net', false) // electrum-cash tcp connections
         chain.resolve.alias.set('tls', false) // electrum-cash tcp connections
         chain.resolve.alias.set('fs', false)  // qrcode-svg.save
@@ -231,12 +244,6 @@ module.exports = defineConfig((ctx) => {
         chain.resolve.alias.set('url', false)   // cashscript/bitcoind-rpc
         chain.resolve.alias.set('https', false) // cashscript/bitcoind-rpc
         chain.resolve.alias.set('http', false)  // cashscript/bitcoind-rpc
-
-        // @mainnet-cash/smartbch
-        chain.resolve.alias.set('require-from-string', false)
-        chain.resolve.alias.set('module', false)
-        chain.resolve.alias.set('path', false)
-        chain.resolve.alias.set('child_process', false)
 
         chain.optimization.splitChunks({
           chunks: 'all',

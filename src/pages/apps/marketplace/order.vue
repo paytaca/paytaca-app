@@ -85,13 +85,13 @@
           <template v-slot:bottom>
             <div v-if="order?.isStorePickup && order?.isReadyForPickup">
               <q-btn
-                v-if="storefront?.location?.gmapsDirectionUrl"
+                v-if="directionsUrl"
                 padding="xs sm"
                 no-caps
                 target="_blank"
                 color="pt-primary1"
                 class="float-right q-mt-sm q-mx-sm"
-                :href="storefront?.location?.gmapsDirectionUrl"
+                :href="directionsUrl"
               >
                 <q-icon name="directions" size="1.1em" class="q-mr-xs"/>
                 <span>Directions</span>
@@ -282,7 +282,7 @@
                 <q-menu class="pt-card-2 text-bow" :class="getDarkModeClass(darkMode)">
                   <q-item
                     clickable v-close-popup
-                    :href="`tel:${order?.assignedStaff?.phoneNumber}`"
+                    :href="staffPhoneHref"
                   >
                     <q-item-section>
                       <q-item-label caption>Staff</q-item-label>
@@ -291,7 +291,7 @@
                   </q-item>
                   <q-item
                     clickable v-close-popup
-                    :href="`tel:${order?.assignedStaff?.phoneNumber}`"
+                    :href="storePhoneHref"
                   >
                     <q-item-section>
                       <q-item-label caption>Shop</q-item-label>
@@ -301,12 +301,12 @@
                 </q-menu>
               </q-btn>
               <q-btn
-                v-else-if="order?.assignedStaff?.phoneNumber || storefront?.phoneNumber"
+                v-else-if="staffPhoneHref || storePhoneHref"
                 flat
                 padding="sm"
                 icon="phone"
                 class="float-right"
-                :href="`tel:${order?.assignedStaff?.phoneNumber || storefront?.phoneNumber}`"
+                :href="staffPhoneHref || storePhoneHref"
               >
               </q-btn>
               <div class="row items-start no-wrap">
@@ -350,13 +350,13 @@
                 <div>{{ storefront?.location?.formatted }}</div>
               </div>
               <q-btn
-                v-if="storefront?.location?.gmapsDirectionUrl"
+                v-if="directionsUrl"
                 flat
                 padding="sm"
                 icon="directions"
                 target="_blank"
                 @click.stop
-                :href="storefront?.location?.gmapsDirectionUrl"
+                :href="directionsUrl"
               />
             </div>
           </q-card>
@@ -413,12 +413,12 @@
                 <img :src="riderLocationPin" style="height:1.9rem;" class="q-mb-xs q-mr-xs"/>
                 <div class="q-space">
                   <q-btn
-                    v-if="delivery?.rider?.id && delivery?.rider?.phoneNumber"
+                    v-if="delivery?.rider?.id && riderPhoneHref"
                     flat
                     padding="sm"
                     icon="phone"
                     class="float-right"
-                    :href="`tel:${delivery?.rider?.phoneNumber}`"
+                    :href="riderPhoneHref"
                   />
                   <div class="text-subtitle2 text-weight-medium">
                     Rider
@@ -555,7 +555,7 @@
 
       <div class="q-px-xs q-pt-sm q-pb-md" @click="toggleAmountsDisplay">
         <q-banner v-if="aggregatedCashback?.parsedMessage" rounded class="bg-grad q-mb-md">
-          <span v-html="aggregatedCashback?.parsedMessage"></span>
+          <span v-html="$sanitizeHtml(aggregatedCashback?.parsedMessage)"></span>
         </q-banner>
 
         <div class="row items-start text-subtitle2">
@@ -665,12 +665,14 @@
               no-caps label="Copy link"
               class="button button-text-primary"
               :class="getDarkModeClass(darkMode)"
+              :disable="!bchPaymentData?.url"
               @click.stop="() => copyToClipboard(bchPaymentData?.url)"
             />
           </div>
           <div class="row items-center justify-center">
             <div class="col-qr-code">
               <q-skeleton v-if="creatingPayment" height="200px" width="200px"/>
+              <div v-else-if="bchPaymentData?.fundingError" class="text-negative text-center">{{ bchPaymentData?.fundingError }}</div>
               <qr-code v-else :text="bchPaymentData?.url" :size="200"/>
             </div>
           </div>
@@ -731,7 +733,7 @@ import { marketplaceRpc } from 'src/marketplace/rpc'
 import { Delivery, Order, OrderDispute, Payment, Review, Storefront } from 'src/marketplace/objects'
 import { parseCashbackMessage } from 'src/utils/engagementhub-utils/engagementhub-utils'
 import { errorParser, formatDateRelative, formatTimestampToText, parsePaymentStatusColor, round } from 'src/marketplace/utils'
-import { fetchOrderPaymentsForSettlements, generateSettlementTransactions } from 'src/marketplace/escrow'
+import { escrowFundingError, fetchOrderPaymentsForSettlements, generateSettlementTransactions } from 'src/marketplace/escrow'
 import { parseFiatCurrency } from 'src/utils/denomination-utils'
 import { Device } from '@capacitor/device';
 import { debounce, useQuasar } from 'quasar'
@@ -749,6 +751,7 @@ import OrderDisputeFormDialog from 'src/components/marketplace/order/OrderDisput
 import { loadWallet, Wallet } from 'src/wallet'
 import { TransactionListener, asyncSleep } from 'src/wallet/transaction-listener'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
+import { safeHref } from 'src/utils/encoding'
 import { getChangeAddress as getFreshChangeAddress } from 'src/utils/send-page-utils'
 
 import customerLocationPin from 'src/assets/marketplace/customer_map_marker.png'
@@ -926,6 +929,11 @@ function fetchStorefront() {
       return response
     })
 }
+
+const directionsUrl = computed(() => safeHref(storefront.value?.location?.gmapsDirectionUrl))
+const staffPhoneHref = computed(() => safeHref(`tel:${order.value?.assignedStaff?.phoneNumber || ''}`))
+const storePhoneHref = computed(() => safeHref(`tel:${storefront.value?.phoneNumber || ''}`))
+const riderPhoneHref = computed(() => safeHref(`tel:${delivery.value?.rider?.phoneNumber || ''}`))
 
 const trackRiderInterval = ref(null)
 function stopTrackRider () {
@@ -1113,9 +1121,10 @@ const bchPaymentData = computed(() => {
     fiatAmount: 0,
     currency: payment.value?.bchPrice?.currency?.symbol,
     url: '',
+    fundingError: payment.value?.escrowContract ? escrowFundingError(payment.value.escrowContract) : '',
   }
 
-  if (!data.address || !data.bchAmount) return data
+  if (!data.address || !data.bchAmount || data.fundingError) return data
 
   const fiatPrice = parseFloat(payment.value?.bchPrice?.price)
   if (fiatPrice) data.fiatAmount = Math.round(data.bchAmount * fiatPrice * 10 ** 3) / 10 ** 3
@@ -1251,8 +1260,18 @@ async function getChangeAddress(opts={chipnet: false}) {
 }
 
 async function sendBchPayment() {
-  const amount = bchPaymentData.value.bchAmount
-  const address = bchPaymentData.value.address
+  if (!payment.value?.escrowContract) await payment.value?.fetchEscrowContract?.().catch(() => {})
+  const { escrowContract, address, bchAmount: amount } = bchPaymentData.value
+  const fundingError = bchPaymentData.value.fundingError ||
+    (!escrowContract || !address || !(amount > 0) ? 'Unable to load the payment details. Please try again.' : '')
+  if (fundingError) {
+    $q.dialog({
+      title: 'Unable to send payment',
+      message: fundingError,
+      class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode.value)}`
+    })
+    return
+  }
   if (!wallet.value) await initWallet()
   const bchWallet = address.indexOf('bchtest:') >= 0 ? wallet.value.BCH_CHIP : wallet.value.BCH
   // Change must be spendable by the wallet that funds the transaction, so take
@@ -1534,10 +1553,8 @@ const hasOngoingDispute = computed(() => {
 })
 const disputeButtonOpts = computed(() => {
   if (!orderDispute.value?.id) return { color: 'grey', icon: undefined }
-  if (orderDispute.value.id) {
-    if (orderDispute.value.resolvedAt) return { color: 'green', icon: 'done' }
-    else return { color: 'red', icon: undefined }
-  }
+  if (orderDispute.value.resolvedAt) return { color: 'green', icon: 'done' }
+  return { color: 'red', icon: undefined }
 })
 function fetchOrderDispute() {
   return backend.get(`connecta/orders/${props.orderId}/dispute/`)
@@ -1783,7 +1800,11 @@ watch(() => [props.orderId], () => {
 onActivated(() => subscribeUpdatesToRpc())
 onDeactivated(() => unsubscribeUpdatesToRpc())
 async function subscribeUpdatesToRpc() {
-  if (!marketplaceRpc.isConnected()) await marketplaceRpc.connect()
+  if (!marketplaceRpc.isConnected()) {
+    await marketplaceRpc.connect()
+      .catch(error => console.error('Failed to connect marketplace notifications websocket', error))
+  }
+  if (!marketplaceRpc.isConnected()) return
   marketplaceRpc.client.call('subscribe', [rpcEventNames.orderUpdate, { id: parseInt(props.orderId) }])
   marketplaceRpc.client.call('subscribe', [rpcEventNames.paymentUpdate, { order_id: parseInt(props.orderId) }])
 

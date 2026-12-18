@@ -15,32 +15,6 @@
         <div class="text-subtitle1 q-mb-md" :class="darkMode ? 'text-grey-4' : 'text-grey-7'">
           {{ $t('LiftTagline', {}, 'Leveraging Incentives for Financial Transformation') }}
         </div>
-        
-        <!-- Key Stats Card -->
-        <q-card
-          bordered
-          class="stats-card q-pa-md q-mb-md"
-          :class="getDarkModeClass(darkMode)"
-        >
-          <div class="row q-col-gutter-md">
-            <div class="col-6">
-              <div class="text-caption text-grey-6">{{ $t('TotalSupply') }}</div>
-              <div class="text-h6 text-weight-bold">1B LIFT</div>
-            </div>
-            <div class="col-6">
-              <div class="text-caption text-grey-6">{{ $t('YourHoldings') }}</div>
-              <div class="text-h6 text-weight-bold">{{ formattedUserLiftBalance }} LIFT</div>
-            </div>
-            <div class="col-12" v-if="seedRoundPrice">
-              <q-separator class="q-my-sm" />
-              <div class="text-caption text-grey-6">{{ $t('PriceStartsAt') }}</div>
-              <div class="text-h6 text-weight-bold" :style="`color: ${getThemeColor()}`">
-                ${{ seedRoundPrice }} USD
-              </div>
-            </div>
-          </div>
-        </q-card>
-        
         <!-- Primary CTAs -->
         <div class="cta-buttons-container">
           <q-btn
@@ -355,7 +329,7 @@
 
 <script>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { formatWithLocale } from 'src/utils/denomination-utils'
+
 import LiftInfoSection from './LiftInfoSection.vue'
 import SaleRoundCard from './SaleRoundCard.vue'
 import LiftFAQItem from './LiftFAQItem.vue'
@@ -372,10 +346,6 @@ export default {
   props: {
     darkMode: Boolean,
     theme: String,
-    userLiftBalance: {
-      type: Number,
-      default: 0
-    },
     liftSwapContractAddress: {
       type: String,
       default: ''
@@ -386,7 +356,6 @@ export default {
     return {
       showBuyDialog: false,
       tokenCategoryId: '5932b2fd4915d6a75d3ec53282cd49118149a2176ee67ed68b1111ff0786f7fc',
-      seedRoundPrice: 0.015,
       tokenomicsData: [
         { category: this.$t('TokenSale'), percentage: 20, tokens: 200000000, description: this.$t('VariesByRound') },
         { category: this.$t('LiquidityPool'), percentage: 5, tokens: 50000000, description: this.$t('ImmediateAvailabilityNoLockup') },
@@ -427,12 +396,6 @@ export default {
           ctaAction: ''
         }
       ]
-    }
-  },
-  computed: {
-    formattedUserLiftBalance() {
-      const hasFraction = this.userLiftBalance % 1 !== 0
-      return formatWithLocale(this.userLiftBalance, { min: hasFraction ? 2 : 0, max: 2 })
     }
   },
   methods: {
@@ -500,16 +463,7 @@ export default {
       }
     },
     handleNavigateToBuy() {
-      if (this.liftSwapContractAddress) {
-        this.showBuyDialog = true
-      } else {
-        this.$q.notify({
-          message: this.$t('LIFTPurchaseUnavailable'),
-          color: 'negative',
-          icon: 'error',
-          timeout: 4000
-        })
-      }
+      this.showBuyDialog = true
     },
 
     openTokenPage() {
@@ -553,18 +507,6 @@ export default {
       object-fit: contain;
     }
     padding-top: 20px;
-    
-    .stats-card {
-      background: rgba(255, 255, 255, 0.8);
-      border-radius: 16px;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-      
-      &.dark {
-        background: rgba(255, 255, 255, 0.05);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-      }
-    }
     
     .cta-buttons-container {
       display: flex;

@@ -115,10 +115,9 @@ function validate() {
   const hasPromise = ruleResponses.some(ruleResponse => ruleResponse?.constructor === Promise)
 
   if (hasPromise) {
-    return new Promise(async (resolve) => {
-      const asyncRuleResponses = await Promise.all(ruleResponses)
+    return Promise.all(ruleResponses).then(asyncRuleResponses => {
       errors.value = asyncRuleResponses.filter(resp => resp !== true)
-      return resolve(!hasErrors.value)
+      return !hasErrors.value
     })
   }
 

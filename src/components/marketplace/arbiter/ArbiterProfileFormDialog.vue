@@ -191,9 +191,6 @@ export default defineComponent({
       return props.customBackend.patch(`users/${props?.user?.id}/`, data)
         .finally(() => clearFormErrors())
         .then(response => {
-          if (props?.user?.id && response?.data?.id == props?.user?.id) {
-            props.user.raw = response?.data
-          }
           onDialogOK(User.parse(response?.data))
           return response
         })

@@ -6,7 +6,7 @@
     @refresh="refreshPage"
   >
     <HeaderNav
-      title="Cauldron DEX"
+      title="DEX"
       :backnavpath="backNavPath"
       class="apps-header"
     />
@@ -140,7 +140,7 @@
                 <template v-else>
                   1 BCH ≈ {{ formattedPrice }} {{ tokenSymbol }}
                 </template>
-                <template v-if="useFilteredPools" class="q-mt-xs">
+                <template v-if="useFilteredPools">
                   <q-icon 
                     name="info" 
                     size="1.5em"
@@ -158,6 +158,10 @@
                 <q-spinner size="1.5em" color="primary" /> 
               </div>
   
+              <div v-if="guanacoReserves > 0n" class="q-mb-md text-center text-caption">
+                {{ $t('GuanacoPoolReserves', { amount: formatAmount(guanacoReserves, 8) }) }}
+              </div>
+
               <!-- Familiar swap layout: BCH ⇄ token panels with flip arrow -->
               <div class="swap-stack">
                 <!-- BCH panel (fixed asset). You pay it when buying, receive it when selling -->
@@ -220,11 +224,13 @@
                   <div class="swap-panel-body">
                     <q-btn flat dense no-caps class="asset-chip" @click="showTokenDialog = true">
                       <img
-                        v-if="tokenData?.bcmr?.uris?.icon"
-                        :src="getTokenImage(tokenData.bcmr.uris.icon)"
+                        :key="tokenData?.token_id"
+                v-if="tokenData?.token_id"
+                        :src="getTokenImage(tokenData.bcmr?.uris?.icon, tokenData.token_id)"
                         height="26"
                         class="asset-chip-icon q-mr-sm"
-                        @error="onImgError"
+                        @error="onImgError($event, tokenData.token_id)"
+                @load="$event.currentTarget.style.display = ''"
                       />
                       <span class="asset-chip-symbol">{{ tokenSymbol || $t('Unknown') }}</span>
                       <q-icon name="expand_more" size="18px" class="q-ml-xs" />
@@ -275,10 +281,21 @@
                 <span class="insufficient-balance-text">{{ tradeResultError }}</span>
               </div>
   
+              <div v-if="split" class="q-mt-md text-caption">
+                <div>{{ $t('SwapSplitByBch', {}, 'Swap split by BCH amount') }}</div>
+                <div class="dex-share-track q-my-xs" aria-hidden="true">
+                  <span :style="{ width: split.guanaco + '%' }" />
+                </div>
+                <div class="dex-share-legend">
+                  <span>Guanaco <strong>{{ split.guanaco }}%</strong></span>
+                  <span>Cauldron <strong>{{ split.cauldron }}%</strong></span>
+                </div>
+              </div>
+
               <!-- Fees -->
               <div v-if="activeAmountUnits > 0n && selectedToken" class="q-mt-md">
                 <div class="row items-center justify-between text-caption text-grey">
-                  <div>{{ $t('TradeFee') }} (0.3%)</div>
+                  <div>{{ $t('TradeFee') }}</div>
                   <q-skeleton
                     v-if="updatingPool || isRecomputingTrade || !tradeResult || !tradeResult.summary"
                     type="text"
@@ -352,13 +369,14 @@
             </template>
           </q-card-section>
           <div class="row justify-center q-mb-md text-grey-6">
-            <span>{{ $t('PoweredBy') }} cauldron.quest</span>
+            <span>{{ $t('PoweredBy') }} {{ $store.getters['global/isChipnet'] ? 'Cauldron' : 'Guanaco · Cauldron' }}</span>
           </div>
         </q-card>
 
         <!-- Token Selection Dialog -->
         <TokenSelectDialog
           ref="tokenSelectDialog"
+          swap-markets
           v-model="showTokenDialog"
           @select-token="selectToken"
         />
@@ -377,7 +395,7 @@
         <DragSlide
           disable-absolute-bottom
           :text="$t('Swap')"
-          :disable="!hasSufficientBalance"
+          :disable="!slideReady || !hasSufficientBalance || isSwapping"
           @swiped="securityCheck"
         />
       </template>
@@ -386,10 +404,11 @@
 </template>
 <script>
 // import { getMockPoolTracker, mockFetchTokensList } from 'src/wallet/cauldron/mock';
+import { broadcastDexTransaction } from 'src/utils/crypto'
 import { MultiCauldronPoolTracker } from 'src/wallet/cauldron/pool-tracker';
-import { fetchTokensList } from 'src/wallet/cauldron/tokens';
-import { attemptTrade, createInputAndOutput, getEntriesSize, adjustSupply, adjustDemand, testTradeResult } from 'src/wallet/cauldron/transact';
-import { watchtowerUtxosToSpendableCoins } from 'src/wallet/cauldron/utils';
+import { fetchSwapMarkets, resolveSwapMarket } from 'src/wallet/cauldron/tokens';
+import { decimalToSwapUnits, attemptTrade, createInputAndOutput, getEntriesSize, adjustSupply, adjustDemand, testTradeResult, buildSwapTransaction, protocolTotal, liquiditySplit } from 'src/wallet/cauldron/transact';
+import { selectFundingUtxos, watchtowerUtxosToSpendableCoins } from 'src/wallet/cauldron/utils';
 
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink } from 'src/utils/send-page-utils'
@@ -459,7 +478,7 @@ export default defineComponent({
     const walletIndex = computed(() => $store.getters['global/getWalletIndex']);
 
     // const poolTracker = reactive(getMockPoolTracker());
-    const poolTracker = reactive(new MultiCauldronPoolTracker());
+    const poolTracker = reactive(new MultiCauldronPoolTracker({ enableGuanaco: () => !$store.getters['global/isChipnet'] }));
     const useFilteredPools = ref(false);
     const updatingPool = ref(false);
     poolTracker.on('pool-updated', ({ tokenId }) => {
@@ -470,19 +489,30 @@ export default defineComponent({
     poolTracker.on('error', (error) => console.error('Error from pool tracker:', error))
     
     async function onSelectedTokenUpdate() {
-      if (!selectedToken.value?.token_id) return;
-      if (poolTracker.isSubscribed(selectedToken.value.token_id)) return
-      updatingPool.value = true;
-      return poolTracker.subscribeToken(selectedToken.value.token_id)
-        .finally(() => {
-          updatingPool.value = false;
-        })
+      const id = selectedToken.value?.token_id
+      if (!id || closed || $store.getters['global/isChipnet']) return
+      updatingPool.value = true
+      try {
+        await poolTracker.subscribeToken(id)
+      } catch {
+        if (closed || selectedToken.value?.token_id !== id) return
+        try {
+          await poolTracker.updatePoolsViaAPI(id)
+        } catch {
+          if (selectedToken.value?.token_id === id && !poolTracker.getPoolsForToken(id).length) tradeResultError.value = $t('NetworkError')
+        }
+      } finally {
+        if (selectedToken.value?.token_id === id) updatingPool.value = false
+      }
     }
     const debouncedTokenUpdate = debounce(onSelectedTokenUpdate, 500);
 
 
     /** @type {import("vue").Ref<CauldronTokenData>} */
     const selectedToken = ref()
+    const guanacoReserves = computed(() => poolTracker.getPoolsForToken(selectedToken.value?.token_id)
+      .filter(pool => pool.version === 'guanaco-v1')
+      .reduce((total, pool) => total + pool.output.amount, 0n))
     // True while the initial/default token is being resolved on mount.
     // Prevents the "Select token" prompt from flashing before the swap form appears.
     const loadingSelectedToken = ref(true)
@@ -491,7 +521,9 @@ export default defineComponent({
     //     selectToken(response[0]);
     //   })
     // })
-    watch(() => selectedToken.value?.token_id, (tokenId) => {
+    watch(() => selectedToken.value?.token_id, (tokenId, previousId) => {
+      tradeResult.value = null;
+      if (previousId) poolTracker.stopWatchingGuanaco(previousId);
       if (tokenId) {
         debouncedTokenUpdate()
       }
@@ -592,7 +624,7 @@ export default defineComponent({
       return activeAmountField.value === 'bch' ? isBuyingToken.value : isSupplyMode.value;
     })
 
-    const slideReady = computed(() => tradeResult.value?.summary && activeAmountUnits.value > 0n && selectedToken.value);
+    const slideReady = computed(() => !$store.getters['global/isChipnet'] && !isRecomputingTrade.value && tradeResult.value?.summary && activeAmountUnits.value > 0n && selectedToken.value);
     const panelVisible = computed(() => keyboardState.value === 'show' || slideReady.value);
     const bottomPadding = computed(() => panelVisible.value ? '320px' : '0px');
 
@@ -628,7 +660,7 @@ export default defineComponent({
     const amountInUnits = computed(() => {
       if (!amountInput.value || !selectedToken.value) return 0n;
       const decimals = amountInputDecimals.value;
-      return BigInt(Math.floor(amountInput.value * 10 ** decimals))
+      return decimalToSwapUnits(amountInputString.value, decimals)
     })
 
     // BCH side is always denominated in satoshis (8 decimals)
@@ -636,7 +668,7 @@ export default defineComponent({
     const bchAsset = { id: 'bch', decimals: 8 }
     const bchAmountInUnits = computed(() => {
       if (!bchInput.value || !selectedToken.value) return 0n;
-      return BigInt(Math.floor(bchInput.value * 10 ** 8))
+      return decimalToSwapUnits(bchInputString.value, 8)
     })
 
     watch(activeAmountUnits, () => {
@@ -717,6 +749,7 @@ export default defineComponent({
               updateTradeResult();
               return;
             }
+            if (result.entries.some(entry => entry.pool.version === 'guanaco-v1')) throw error;
           }
         }
 
@@ -741,7 +774,7 @@ export default defineComponent({
     
     // Computed properties
     const tokenData = computed(() => selectedToken.value);
-    const tokenSymbol = computed(() => selectedToken.value?.bcmr?.token?.symbol || '');
+    const tokenSymbol = computed(() => selectedToken.value?.bcmr?.token?.symbol || selectedToken.value?.display_symbol || selectedToken.value?.token_id?.slice(0, 10) || '');
     
     const isLiquidityAvailable = computed(() => {
       if (!selectedToken.value) return false;
@@ -834,7 +867,7 @@ export default defineComponent({
 
     const tradeFee = computed(() => {
       if (!tradeResult.value || !selectedToken.value || !tradeResult.value.summary) return '0';
-      const tradeFeeBch = Number(tradeResult.value.summary.trade_fee) / 10 ** 8;
+      const tradeFeeBch = Number(tradeResult.value.summary.trade_fee + protocolTotal(tradeResult.value.entries)) / 10 ** 8;
       return tradeFeeBch.toFixed(8);
     });
 
@@ -900,7 +933,7 @@ export default defineComponent({
       if (!tradeResult.value || !selectedToken.value) return 0n;
       const platformFeeSats = platformFee.value ? platformFee.value.amount : 0n;
       const txFeeSats = BigInt(Math.floor(Number(estimateTransactionFee.value) * 10 ** 8));
-      return platformFeeSats + txFeeSats;
+      return platformFeeSats + txFeeSats + protocolTotal(tradeResult.value.entries);
     })
 
     // Calculate required supply amount in units
@@ -942,14 +975,14 @@ export default defineComponent({
         if (isBuyingToken.value) {
           // Need BCH: supply amount + all fees
           const requiredBchSats = requiredSupplyAmount.value + unaccountedFees.value;
-          return bchBalanceSats.value >= requiredBchSats;
+          return bchBalanceSats.value >= requiredBchSats + 1000n;
         } else {
           // Check token balance
           if (selectedTokenBalance.value < requiredSupplyAmount.value) {
             return false;
           }
 
-          return bchBalanceSats.value >= unaccountedFees.value;
+          return tradeResult.value.summary.demand > unaccountedFees.value;
         }
       } catch (error) {
         console.error('Error checking balance:', error);
@@ -999,14 +1032,20 @@ export default defineComponent({
     const bchBalanceSats = computed(() => {
       const assets = $store.getters['assets/getAssets'];
       const bchAsset = assets?.find(asset => asset?.id === 'bch');
-      const bchBalanceSats = BigInt(Math.floor(Number(bchAsset?.spendable || 0) * 10 ** 8));
+      const bchBalanceSats = decimalToSwapUnits(Number(bchAsset?.spendable || 0).toFixed(8), 8);
       return bchBalanceSats;
     })
 
     const selectedTokenBalance = ref(0n);
+    const walletIdentity = computed(() => $store.getters['global/getWalletHashByIndex'](walletIndex.value))
     async function updateBalance() {
+      const identity = walletIdentity.value
+      const index = walletIndex.value
+      const currentWallet = () => !closed && identity === walletIdentity.value && index === walletIndex.value && !$store.getters['global/isChipnet']
       const { bchWallet } = await loadWalletForTrade();
+      if (!currentWallet()) return
       const bchBalanceFetch = bchWallet.getBalance().then(response => {
+        if (!currentWallet()) return
         $store.commit('assets/updateAssetBalance', { id: 'bch', balance: response.balance, spendable: response.spendable })
       })
 
@@ -1022,6 +1061,7 @@ export default defineComponent({
         selectedTokenBalance.value = tokenBalance;
 
         tokenBalanceFetch = bchWallet.getBalance(tokenId).then(response => {
+          if (!currentWallet()) return
           $store.commit('assets/updateAssetBalance', { id: tokenAssetId, balance: response.balance })
           if (selectedToken.value?.token_id == tokenId) {
             selectedTokenBalance.value = BigInt(response.balance);
@@ -1032,8 +1072,7 @@ export default defineComponent({
     }
 
     // Watch for wallet switching - reset all local state when wallet changes
-    watch(walletIndex, async (newIndex, oldIndex) => {
-      if (oldIndex === undefined) return; // Skip initial value
+    watch([walletIndex, walletIdentity, () => $store.getters['global/isChipnet']], async () => {
       
       // Reset completed trade state
       completedTradeData.value = {
@@ -1047,6 +1086,9 @@ export default defineComponent({
       // Reset input state
       amountInput.value = 0;
       amountInputString.value = '';
+      bchInput.value = 0;
+      bchInputString.value = '';
+      activeAmountField.value = 'token';
       tradeResult.value = null;
       tradeResultError.value = '';
       
@@ -1056,12 +1098,9 @@ export default defineComponent({
       // Reconnect pool tracker if a token is selected
       if (selectedToken.value?.token_id) {
         updatingPool.value = true;
-        poolTracker.cleanup();
+        await poolTracker.unsubscribeToken();
         await nextTick();
-        poolTracker.subscribeToken(selectedToken.value.token_id)
-          .finally(() => {
-            updatingPool.value = false;
-          });
+        await onSelectedTokenUpdate()
       }
       
       // Refresh balances for new wallet
@@ -1111,17 +1150,22 @@ export default defineComponent({
         return;
       }
 
-      const tradeResult = attemptTrade({
-        exlab,
-        pools: poolV0List,
-        isBuyingToken: isBuyingToken.value,
-        supply: baseSupply,
-      })
+      let tradeResult
+      try {
+        tradeResult = attemptTrade({ exlab, pools: poolV0List, isBuyingToken: true, supply: baseSupply })
+        const protocolFee = protocolTotal(tradeResult.entries)
+        if (protocolFee > 0n) {
+          tradeResult = attemptTrade({ exlab, pools: poolV0List, isBuyingToken: true, supply: baseSupply - protocolFee })
+        }
+      } catch {
+        maxAmount.value = 0n
+        return
+      }
 
       if (isSupplyMode.value) {
         maxAmount.value = tradeResult.summary.supply;
       } else {
-        maxAmount.value = tradeResult.summary.demand - 1n;
+        maxAmount.value = tradeResult.summary.demand;
       }
     })
     poolTracker.on('pool-updated', ({ tokenId }) => {
@@ -1171,23 +1215,34 @@ export default defineComponent({
       tradeResult.value = null;
     }
 
+    let closed = false
     function securityCheck(resetSwipe=() => {}) {
-      keyboardState.value = 'dismiss';
+      if (!slideReady.value || !hasSufficientBalance.value || isSwapping.value) return resetSwipe()
+      const approved = {
+        result: tradeResult.value, platformFee: platformFee.value, token: selectedToken.value,
+        buying: isBuyingToken.value, units: activeAmountUnits.value, field: activeAmountField.value,
+        index: walletIndex.value, wallet: walletIdentity.value
+      }
+      const stillAuthorized = () => !closed && !$store.getters['global/isChipnet'] &&
+        approved.index === walletIndex.value && approved.wallet === walletIdentity.value &&
+        approved.token === selectedToken.value && approved.buying === isBuyingToken.value &&
+        approved.units === activeAmountUnits.value && approved.field === activeAmountField.value
+      isSwapping.value = true
+      keyboardState.value = 'dismiss'
       $q.dialog({ component: SecurityCheckDialog })
-        .onOk(() => commitTrade())
-        .onCancel(() => resetSwipe?.())
+        .onOk(() => commitTrade(approved, stillAuthorized))
+        .onCancel(() => { isSwapping.value = false; resetSwipe() })
     }
 
-    async function commitTrade() {
-      isSwapping.value = true;
-      keyboardState.value = 'dismiss';
+    async function commitTrade(approved, stillAuthorized) {
       let dialog
       try {
-        const _tokenData = selectedToken.value
-        const _isBuyingToken = isBuyingToken.value
-        const _tradeResult = tradeResult.value
-        const _platformFee = platformFee.value
-        
+        const _tokenData = approved.token
+        const _isBuyingToken = approved.buying
+        const _tradeResult = approved.result
+        const _platformFee = approved.platformFee
+        if (!stillAuthorized()) throw new Error($t('InvalidTradeResult'))
+
         // Validate trade result
         if (!_tradeResult || !_tradeResult.summary || !_tradeResult.entries || _tradeResult.entries.length === 0) {
           throw new Error($t('InvalidTradeResult'));
@@ -1204,6 +1259,7 @@ export default defineComponent({
         })
         dialog.update({ message: $t('LoadingWallet') })
         const {bchWallet, libuathWallet} = await loadWalletForTrade();
+        if (!stillAuthorized() || (approved.wallet && bchWallet.walletHash !== approved.wallet)) throw new Error($t('InvalidTradeResult'))
         const addressSet = await bchWallet.getAddressSetAt(0);
         const bchAddress = addressSet.receiving;
 
@@ -1218,7 +1274,8 @@ export default defineComponent({
         }
 
         dialog.update({ message: $t('BuildingTransaction' )})
-        const utxos = [...bchUtxos, ...tokenUtxos]
+        if (!stillAuthorized()) throw new Error($t('InvalidTradeResult'))
+        const utxos = selectFundingUtxos(bchUtxos, tokenUtxos, _isBuyingToken ? undefined : _tokenData.token_id)
         const spendableCoins = watchtowerUtxosToSpendableCoins({ utxos, wallet: libuathWallet })
 
         const { inputCoins, payouts } = createInputAndOutput({
@@ -1228,11 +1285,10 @@ export default defineComponent({
         })
 
         const txFeePerByte = 1n;
-        const tradeTxBuildResult = exlab.createTradeTx(
-          _tradeResult.entries,
+        const tradeTxBuildResult = buildSwapTransaction(
+          exlab, _tradeResult.entries,
           inputCoins,
           payouts,
-          null,
           txFeePerByte,
         );
 
@@ -1243,13 +1299,13 @@ export default defineComponent({
 
         dialog.update({ message: $t('BroadcastingTransaction') })
 
-        const broadcastResult = await bchWallet.watchtower.BCH.broadcastTransaction(txHex)
-        if (broadcastResult.data?.error) throw new Error(broadcastResult?.data?.error)
+        if (!stillAuthorized()) throw new Error($t('InvalidTradeResult'))
+        const broadcastResult = await broadcastDexTransaction(bchWallet, txHex)
         // const broadcastResult = {
         //   data: { txid: 'test' }
         // }
 
-        const otherFees = (_platformFee?.amount || 0n) + BigInt(txHex.length / 2);
+        const otherFees = (_platformFee?.amount || 0n) + protocolTotal(_tradeResult.entries) + tradeTxBuildResult.txfee;
         let unitsSold = _tradeResult?.summary?.supply || 0n
         let unitsBought = _tradeResult?.summary?.demand || 0n
         if (_isBuyingToken) unitsSold += otherFees
@@ -1275,22 +1331,25 @@ export default defineComponent({
         keyboardState.value = 'dismiss';
 
         const ref_id = hexToRef(broadcastResult?.data?.txid?.substring(0, 6));
-        const bch_spent = _isBuyingToken ? unitsSold : unitsBought;
+        const cauldronEntries = _tradeResult.entries.filter(entry => entry.pool.version === '0');
+        const bch_spent = cauldronEntries.length === _tradeResult.entries.length
+          ? (_isBuyingToken ? unitsSold : unitsBought)
+          : cauldronEntries.reduce((sum, entry) => sum + (_isBuyingToken ? entry.supply : entry.demand), 0n);
 
         // Placeholder Rewards API call
-        const pointsResp = await processCauldronPoints({
+        const pointsResp = bch_spent > 0n && await processCauldronPoints({
           bch_address: bchAddress,
           tx_id: broadcastResult?.data?.txid,
           ref_id,
           bch_spent: Number.parseFloat(formatAmount(bch_spent, 8)),
-        })
+        }).catch(() => null)
 
         if (pointsResp) {
           raiseNotifySuccess(
             `Congratulations! You have earned points for this Cauldron transaction! Check your points balance in the Rewards app.`,
 						3000, 'bottom', 'mdi-party-popper'
           )
-        } else {
+        } else if (bch_spent > 0n) {
           console.error('An error occured while processing Cauldron points.')
         }
 
@@ -1317,7 +1376,8 @@ export default defineComponent({
         updateBalance()
       } catch(error) {
         console.error('Error committing trade:', error);
-        dialog.update({ title: $t('Error'), message: String(error) })
+        if (dialog) dialog.update({ title: $t('Error'), message: String(error) })
+        else $q.notify({ type: 'negative', message: String(error) })
       } finally {
         dialog?.update?.({ persistent: false, progress: false, ok: true })
         isSwapping.value = false;
@@ -1337,13 +1397,20 @@ export default defineComponent({
         // Token fetching is now handled by TokenSelectDialog
         // Only refresh pool if a token is selected
         if (selectedToken.value?.token_id) {
-          await poolTracker.subscribeToken(selectedToken.value.token_id);
+          await onSelectedTokenUpdate()
         } else {
           await tokenSelectDialog.value?.fetchTokens?.()
         }
       } finally {
         done()
       }
+    }
+
+    async function marketById (id) {
+      if ($store.getters['global/isChipnet']) return []
+      const token = (await fetchSwapMarkets()).find(token => token.token_id === id)
+      const resolved = token && await resolveSwapMarket(token)
+      return resolved ? [resolved] : []
     }
 
     // Initialize on mount
@@ -1353,7 +1420,7 @@ export default defineComponent({
       }
       if (props.selectTokenId) {
         try {
-          const tokens = await fetchTokensList({ token_id: props.selectTokenId });
+          const tokens = await marketById(props.selectTokenId);
           if (tokens.length > 0) {
             // Ensure we're in buying mode if buyAmount is provided (before setting token to trigger watcher)
             if (props.buyAmount) {
@@ -1376,7 +1443,7 @@ export default defineComponent({
 
             $q.dialog({
               title: $t('NotFound'),
-              message: $t('TokenNotListedInCauldron', { categoryId: truncatedId }, `The token with category ID ${truncatedId} has not been listed in Cauldron DEX.`),
+              message: $t('SwapMarketUnavailable', { categoryId: truncatedId }),
               color: 'primary',
               class: `text-bow ${getDarkModeClass(darkMode.value)}`,
             })
@@ -1392,7 +1459,7 @@ export default defineComponent({
       } else {
         // Default the destination token to LIFT when nothing else is selected
         try {
-          const tokens = await fetchTokensList({ token_id: LIFT_TOKEN_CATEGORY });
+          const tokens = await marketById(LIFT_TOKEN_CATEGORY);
           if (tokens.length > 0) {
             selectedToken.value = tokens[0];
             updateBalance()
@@ -1405,6 +1472,10 @@ export default defineComponent({
       refreshPage()
     })
     onUnmounted(() => {
+      closed = true
+      updateMaxAmount.cancel()
+      debouncedTokenUpdate.cancel()
+      updateTradeResult.cancel()
       poolTracker.cleanup()
     })
 
@@ -1414,7 +1485,8 @@ export default defineComponent({
       getDarkModeClass,
 
       poolTracker,
-      updatingPool,
+      guanacoReserves,
+      updatingPool: computed(() => updatingPool.value && !isLiquidityAvailable.value),
       useFilteredPools,
       isRecomputingTrade,
       isLiquidityAvailable,
@@ -1458,6 +1530,7 @@ export default defineComponent({
       formattedOutputSymbol,
       formattedBchAmount,
       tradeFee,
+      split: computed(() => liquiditySplit(tradeResult.value?.entries || [])),
       platformFeeBch,
       showPlatformFeeInfo,
       estimateTransactionFee,
@@ -1478,7 +1551,6 @@ export default defineComponent({
       copyTxid,
       resetTrade,
       onImgError,
-      commitTrade,
       refreshPage,
     }
   }

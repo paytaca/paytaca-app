@@ -7,8 +7,15 @@ import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
 import Watchtower from 'watchtower-cash-js';
 import { Platform } from 'quasar'
-import axios from 'axios';
 import { Store } from 'src/store';
+import { NOTIFS_URL } from 'src/utils/engagementhub-utils/api'
+import {
+  buildHubSubscribePayload,
+  buildHubUnsubscribePayload,
+  buildWatchtowerSubscribePayload,
+  reconcileHubSubscriptions,
+  updateSubscriptionSnapshot
+} from 'src/utils/push-subscription-reconcile'
 
 
 const PushNotificationSettings = registerPlugin('PushNotificationSettings');
@@ -133,10 +140,16 @@ class PushNotificationsManager {
     this.permissionStatus = null
     this.isEnabled = null
 
-    this.fetchRegistrationToken()
-      .catch(error => {
-        this.registrationTokenError = error
-      })
+    this.isPushConfigured().then(configured => {
+      if (!configured) {
+        console.warn('Push notifications disabled: Firebase is not configured for this build')
+        return
+      }
+      this.fetchRegistrationToken()
+        .catch(error => {
+          this.registrationTokenError = error
+        })
+    })
     this.fetchDeviceId()
 
     this.subscriptionInfo = {}
@@ -172,8 +185,8 @@ class PushNotificationsManager {
    */
   async openPushNotificationsSettings() {
     if (this._openSettingsPromise) return this._openSettingsPromise
-    this._openSettingsPromise = PushNotificationSettings.openNotificationSettingsPrompt(opts)
-    return PushNotificationSettings.openNotificationSettings()
+    this._openSettingsPromise = PushNotificationSettings.openNotificationSettings()
+    return this._openSettingsPromise
       .catch(error => {
         if (error.code === 'UNIMPLEMENTED') return { isEnabled: null }
         return Promise.reject(error)
@@ -275,6 +288,36 @@ class PushNotificationsManager {
    */
   fetchRegistrationToken(opts) {
     if (!PluginAvailability.PushNotifications) return Promise.resolve()
+    return this.isPushConfigured().then(configured => {
+      if (!configured) {
+        const error = new Error('Push notifications are unavailable: Firebase is not configured for this build')
+        error.name = 'PushNotConfigured'
+        console.warn(error.message)
+        throw error
+      }
+      return this._register(opts)
+    })
+  }
+
+  /**
+   * Whether this build has Firebase options Firebase itself would accept.
+   * Registering without them throws natively inside the push plugin's thread,
+   * which Capacitor rethrows on the main thread and kills the app.
+   * Platforms without the native probe (iOS, web) are assumed configured.
+   */
+  isPushConfigured() {
+    if (Capacitor.getPlatform() !== 'android') return Promise.resolve(true)
+    if (!PluginAvailability.PushNotificationSettings) return Promise.resolve(false)
+    return PushNotificationSettings.isPushConfigured()
+      .then(response => response?.configured === true)
+      .catch(error => {
+        if (error?.code === 'UNIMPLEMENTED') return true
+        console.warn('Failed to read push notification configuration:', error)
+        return false
+      })
+  }
+
+  _register(opts) {
     const manager = this
     return new Promise((resolve, reject) => {
       const registrationSuccessHandler = token => {
@@ -325,6 +368,11 @@ class PushNotificationsManager {
    *   unsubscribe the user's other wallets.
    */
   async subscribe(walletHashes, isCreateOrImport = false, pruneUnlisted = false) {
+    if (!(await this.isPushConfigured())) {
+      console.warn('Aborting push notification subscribe: Firebase is not configured for this build')
+      return
+    }
+
     if (!this.deviceId) await this.fetchDeviceId()
     if (!this.registrationToken) await this.fetchRegistrationToken()
 
@@ -341,38 +389,58 @@ class PushNotificationsManager {
       }
     }
 
-    const data = {
-      wallet_hashes: walletHashes,
-      gcm_device: undefined,
-      apns_device: undefined,
-    }
-    if (pruneUnlisted && walletHashes?.length) data.prune_unlisted = true
     const deviceInfo = {
       registration_id: this.registrationToken,
       device_id: this.deviceId,
     }
 
+    let devicePayload = {}
     const platform = Capacitor.getPlatform()
     if (platform === 'ios') {
-      data.apns_device = deviceInfo
+      devicePayload = { apns_device: deviceInfo }
     } else if (platform === 'android') {
-      const _device_id = BigInt('0x' + deviceInfo.device_id)
-      deviceInfo.device_id = _device_id.toString()
-      data.gcm_device = deviceInfo
+      devicePayload = {
+        gcm_device: {
+          ...deviceInfo,
+          device_id: BigInt('0x' + deviceInfo.device_id).toString()
+        }
+      }
     }
 
+    const watchtowerData = buildWatchtowerSubscribePayload(walletHashes, devicePayload, pruneUnlisted)
     const response = await this.watchtower.BCH._api.post(
       '/push-notifications/subscribe/',
-      data,
+      watchtowerData,
     )
 
-    await axios.post(
-      `${process.env.ENGAGEMENT_HUB_URL}devicenotif/subscribe/`,
-      data
-    )
+    const deviceTarget = this.getDeviceTarget()
+    await reconcileHubSubscriptions({
+      walletHashes,
+      pruneUnlisted,
+      deviceId: this.deviceId,
+      subscribeOne: (walletHash) => NOTIFS_URL.post(
+        'subscribe/',
+        buildHubSubscribePayload(walletHash, devicePayload),
+        { signWithWallet: walletHash }
+      ),
+      unsubscribeOne: deviceTarget
+        ? (walletHash) => NOTIFS_URL.post(
+            'unsubscribe/',
+            buildHubUnsubscribePayload(walletHash, deviceTarget),
+            { signWithWallet: walletHash }
+          )
+        : undefined,
+    })
 
     this.subscriptionInfo = response?.data
     return response
+  }
+
+  getDeviceTarget() {
+    const platform = Capacitor.getPlatform()
+    if (platform === 'ios') return { apns_device_id: this.deviceId }
+    if (platform === 'android') return { gcm_device_id: BigInt('0x' + this.deviceId).toString() }
+    return null
   }
 
   async unsubscribe(walletHashes) {
@@ -380,18 +448,12 @@ class PushNotificationsManager {
 
     if (!this.deviceId) return console.log('Aborting unsubscribe, no device id')
 
-    const platform = Capacitor.getPlatform()
+    const deviceTarget = this.getDeviceTarget()
+    if (!deviceTarget) return console.log('Aborting unsubscribe, no valid platform found')
+
     const data = {
       wallet_hashes: walletHashes,
-    }
-
-    if (platform === 'ios') {
-      data.apns_device_id = this.deviceId
-    } else if (platform === 'android') {
-      const _device_id = BigInt('0x' + this.deviceId).toString()
-      data.gcm_device_id = _device_id
-    } else {
-      return console.log('Aborting unsubscribe, no valid platform found')
+      ...deviceTarget
     }
 
     const response = await this.watchtower.BCH._api.post(
@@ -399,10 +461,19 @@ class PushNotificationsManager {
       data,
     )
 
-    await axios.post(
-      `${process.env.ENGAGEMENT_HUB_URL}devicenotif/unsubscribe/`,
-      data
-    )
+    const hashes = [...new Set((walletHashes || []).filter(Boolean))]
+    for (const walletHash of hashes) {
+      try {
+        await NOTIFS_URL.post(
+          'unsubscribe/',
+          buildHubUnsubscribePayload(walletHash, deviceTarget),
+          { signWithWallet: walletHash }
+        )
+        updateSubscriptionSnapshot(this.deviceId, walletHash, false)
+      } catch (error) {
+        console.error('Push unsubscription failed:', error)
+      }
+    }
 
     console.log('Unsubscribed to push notifications', {
       data: data,
@@ -439,7 +510,21 @@ export default boot(({ app }) => {
       'pushNotificationActionPerformed',
       notificationAction => {
         const notification = notificationAction?.notification
-        // Two cold-start cases route through the stash:
+        if (!notification) return
+
+        // Always persist the tapped notification, including warm taps. The
+        // in-memory copy is cleared whenever the app goes inactive (lock
+        // screen, biometric prompt), and push-notification-router recovers
+        // from this stash after unlock. Without it a warm tap routed through
+        // the lock screen falls back to the home page.
+        try {
+          localStorage.setItem('push_opened_notification', JSON.stringify(notification))
+        } catch (err) {
+          console.error('Failed to stash opened push notification:', err)
+        }
+
+        // Dispatch immediately only when the store is hydrated and the event
+        // was not replayed. Two cold-start cases stay on the stash instead:
         // 1. Event delivered during boot module evaluation, before this listener
         //    attaches — the store is not hydrated yet (a commit would be wiped
         //    by the vuex boot's replaceState)
@@ -447,11 +532,6 @@ export default boot(({ app }) => {
         //    store is hydrated but the router is not installed yet
         // App.vue processes the stash after boot completes
         if (!store.state.global.bootHydrated || manager.events.replaying) {
-          try {
-            localStorage.setItem('push_opened_notification', JSON.stringify(notification))
-          } catch (err) {
-            console.error('Failed to stash opened push notification:', err)
-          }
           return
         }
         store.commit('notification/setOpenedNotification', notification)

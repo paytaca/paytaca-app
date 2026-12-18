@@ -75,13 +75,12 @@
 
           <!-- Amounts List (mirrors SendSuccessBlock proportions) -->
           <div class="amount-block q-mt-md text-center section-block-ss">
-            <template v-for="({ history, header }, index) in transactionContentData">
+            <template v-for="({ history, header }, index) in transactionContentData" :key="index">
               <div v-if="header" class="text-left page-title text-uppercase q-mt-md q-mb-sm">
                 {{ header }}
               </div>
               <div 
                 v-else-if="history"
-                :key="index"
                 class="asset-item-elevated q-py-md q-px-md q-mb-sm"
                 :class="getDarkModeClass(darkMode)"
                 @click="viewAssetDetail(history); showAllAssetsDialog = false"
@@ -159,7 +158,7 @@ import { useRoute, useRouter } from 'vue-router'
 import headerNav from 'src/components/header-nav'
 import axios from 'axios'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { parseAssetDenomination, parseFiatCurrency, formatWithLocale } from 'src/utils/denomination-utils'
+import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink } from 'src/utils/send-page-utils'
 import { hexToRef as hexToRefUtil } from 'src/utils/reference-id-utils'
@@ -321,9 +320,7 @@ async function fetchAllHistories () {
     const data = response?.data?.history || response?.data || []
     const enrichedHistories = await Promise.all(
       data.map(async (history) => {
-        let assetId = history?.token?.asset_id;
-        if (assetId === 'ct/1') assetId = 'bch';
-        history._assetId = assetId
+        history._assetId = resolveHistoryAssetId(history)
         await attachAssetToHistory(history);
         return history
       })
@@ -343,54 +340,41 @@ async function fetchAllHistories () {
   }
 }
 
-function extractCategoryFromAssetId (assetId) {
-  if (!assetId) return ''
-  if (assetId === 'bch' || assetId.startsWith('bch')) return ''
-  const parts = assetId.split('/')
-  if (parts.length === 2 && (parts[0] === 'ct' || parts[0] === 'slp')) {
-    return parts[1]
-  }
-  return ''
+function resolveHistoryAssetId (history) {
+  // Watchtower marks plain BCH records with token.id === 1 (or "1") and no token.asset_id
+  const tokenId = history?.token?.id
+  if (tokenId === 1 || tokenId === '1') return 'bch'
+
+  const assetId = history?.token?.asset_id
+  if (!assetId || assetId === 'ct/1') return 'bch'
+
+  return assetId
 }
 
 async function attachAssetToHistory (history) {
-  const assetId = history._assetId
-  if (!assetId) return
-
-  let asset = {
-    id: assetId,
-    symbol: 'UNKNOWN',
-    name: 'Unknown Asset',
-    logo: null
-  }
+  const assetId = history._assetId || 'bch'
 
   if (assetId === 'bch') {
-    asset.symbol = 'BCH'
-    asset.name = 'Bitcoin Cash'
-    asset.logo = 'bch-logo.png'
-  } else if (assetId.startsWith('ct/')) {
-    try {
-      const storeAsset = $store.getters['assets/getAsset'](assetId)?.[0];
-      if (storeAsset) {
-        asset = { ...storeAsset }
-      }
-    } catch (e) {
-      console.warn('[TransactionSummary] Could not get asset from store:', e)
-    }
+    const bchAsset = $store.getters['assets/getAsset']('bch')?.[0]
+    history.asset = bchAsset
+      ? { ...bchAsset }
+      : { id: 'bch', symbol: 'BCH', name: 'Bitcoin Cash', logo: 'bch-logo.png' }
+    return
   }
 
-  history.asset = asset
+  const storeAsset = $store.getters['assets/getAsset'](assetId)?.[0]
+  history.asset = storeAsset ? { ...storeAsset } : { id: assetId }
 }
 
 function getImageUrl (asset) {
-  if (!asset) return 'bch-logo.png'
-  if (asset.logo) {
-    if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-      return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-    }
-    return asset.logo
+  const logo = asset?.logo
+  if (!logo) {
+    return String(asset?.id || '').startsWith('slp/') ? 'slp-logo.png' : 'ct-logo.png'
   }
-  return 'bch-logo.png'
+  if (logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
+    return logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
+  }
+  return logo
 }
 
 function formatAmount (history) {
@@ -504,7 +488,7 @@ function retryFetch () {
 }
 
 .content-container-ss {
-  min-width: 320px;
+  min-width: min(320px, 100%);
   max-width: 700px;
   margin: 0 auto;
   padding-top: 8px;
@@ -661,19 +645,34 @@ function retryFetch () {
   transform: translateX(2px);
 }
 
+.asset-item-elevated .col {
+  min-width: 0;
+}
+
 .asset-item-elevated .asset-symbol {
   font-size: 16px;
   color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .asset-item-elevated .asset-name {
   color: rgba(128, 128, 128, 0.8);
   margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .asset-item-elevated .asset-amount {
   font-size: 16px;
   color: inherit;
+  white-space: nowrap;
+}
+
+.asset-item-elevated .text-right {
+  flex-shrink: 0;
 }
 
 .asset-item-elevated .asset-fiat {

@@ -236,7 +236,7 @@ export default {
         this.selectedPaymentMethod = this.selectedPM
 
         // label selected
-        this.paymentMethodList.map(method => {
+        this.paymentMethodList.forEach(method => {
           if (method.id === this.selectedPM.id) {
             method.selected = true
           }
@@ -265,8 +265,8 @@ export default {
       this.paymentMethod.payment_type = PM.payment_type
 
       const temp = {}
-      this.paymentMethod.payment_type.fields.map(field => {
-        PM.values.map(info => {
+      this.paymentMethod.payment_type.fields.forEach(field => {
+        PM.values.forEach(info => {
           if (info.field_reference === field.id) {
             temp[field.id] = {
               value: info.value,
@@ -357,7 +357,7 @@ export default {
     },
     selectPaymentMethod (index) {
       const vm = this
-      vm.paymentMethodList.map((method, i) => {
+      vm.paymentMethodList.forEach((method, i) => {
         if (index !== i) {
           method.selected = false
         } else {

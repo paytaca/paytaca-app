@@ -109,8 +109,9 @@ function updateGeolocationPermission(opts = { request: false, promptOnDeny: fals
           class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode)}`
         })
       } else if (opts?.promptOnDeny && !hasPermission.value) {
+        // Rendered as text, not HTML: the message comes from the native
+        // geolocation plugin and must not be interpreted as markup.
         $q.dialog({
-          html: true,
           message: geolocation.value?.permission?.error?.message || t('UnableToAccessLocation'),
           class: `br-15 pt-card-2 text-bow ${getDarkModeClass(darkMode)}`
         })

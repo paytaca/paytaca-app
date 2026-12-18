@@ -3,7 +3,6 @@
       <AppLoading v-if="showInitialLoad" />
       <WalletSwitchLoading v-if="showWalletSwitchLoading" />
       <router-view :key="$store.getters['global/getWalletSwitchId']" />
-      <v-offline @detected-condition="onConnectivityChange" />
 
       <div v-if="isChipnet" class="chipnet-banner" @click="confirmSwitchToMainnet">
         <span class="chipnet-banner-label">chipnet</span>
@@ -33,9 +32,8 @@ import { getMnemonic, Wallet } from './wallet'
 import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { useStore } from "vuex"
 import { is, useQuasar } from 'quasar'
-import { computed, watchEffect } from "@vue/runtime-core"
+import { computed, watchEffect } from "vue"
 import Watchtower from 'watchtower-cash-js'
-import { VOffline } from 'v-offline'
 import { checkWatchtowerStatus } from './utils/watchtower-status'
 import AppVersionUpdate from './components/dialogs/AppVersionUpdate.vue'
 import AppLoading from 'src/components/AppLoading.vue'
@@ -58,7 +56,7 @@ BigInt.prototype["toJSON"] = function () {
 
 export default {
   name: 'App',
-  components: { VOffline, AppLoading, WalletSwitchLoading },
+  components: { AppLoading, WalletSwitchLoading },
   setup () {
     const store = useStore()
     const $q = useQuasar()
@@ -131,8 +129,11 @@ export default {
     }
   },
   watch: {
-    isChipnet (val) {
-      document.body.style.setProperty('--chipnet-banner-height', val ? '56px' : '0px')
+    isChipnet: {
+      immediate: true,
+      handler (val) {
+        document.body.style.setProperty('--chipnet-banner-height', val ? '56px' : '0px')
+      }
     },
     // Watch for wallet switches to update screenshot security and re-initialize
     async walletIndex(newIndex, oldIndex) {
@@ -373,7 +374,13 @@ export default {
         // App was genuinely backgrounded (paused for > threshold)
         // Since we already locked on pause (to protect app preview), we just need to verify
         // the lock state is correct and ensure we're on the lock screen
-        
+
+        // The relay socket does not survive backgrounding, so messages sent
+        // while the app was away only arrive when the subscription is rebuilt.
+        // Pull them now instead of waiting on the relay to replay them.
+        vm.$store.dispatch('nostrChat/fetchLatestMessages', { force: true }).catch(() => {})
+        vm.refreshRewardsSuspensionStatus()
+
         if (lockAppEnabled) {
           // Verify lock state is correct (should already be locked from pause event)
           const currentUnlockState = vm.$store.getters['global/isUnlocked']
@@ -472,6 +479,10 @@ export default {
       // would unlink every subscription it has.
       if (!walletHashes.length) return
 
+      // Don't ask for notification permission on builds that cannot register
+      // (no Firebase configuration).
+      if (!(await this.$pushNotifications.isPushConfigured())) return
+
       if (this.$pushNotifications.canRequestPermission) {
         await this.$pushNotifications.isPushNotificationEnabled().catch(console.log)
         if (!this.$pushNotifications.isEnabled && !this.promptedPushNotifications) {
@@ -566,6 +577,7 @@ export default {
       vm.subscribePushNotifications()
       vm.resubscribeAddresses(mnemonic)
       vm.$store.dispatch('nostrChat/ensureSubscribed')
+      vm.refreshRewardsSuspensionStatus()
 
       if (vm.$store.getters['global/getWalletIndex'] === index) {
         vm.$store.commit('global/setWalletSwitchInProgress', false)
@@ -627,11 +639,19 @@ export default {
         ))
       }
     },
+    refreshRewardsSuspensionStatus () {
+      const walletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
+      if (!walletHash) return Promise.resolve(null)
+      return this.$store.dispatch(
+        'global/ensureRewardsSuspensionStatus',
+        { walletHash, force: true }
+      ).catch(() => null)
+    },
     maybeShowJoinRewardsDialog () {
       const vm = this
       // Queue the dialog so it never stacks with other home-load dialogs
       // (e.g. the backup reminder). Guards are re-checked when it's our turn.
-      requestHomeDialog('join-rewards', (done) => {
+      requestHomeDialog('join-rewards', async (done) => {
         const vault = vm.$store.getters['global/getVault']
         const wallet = vault?.[vm.walletIndex]
 
@@ -646,6 +666,12 @@ export default {
         if (vm.showPrivacyOverlay) return done()
 
         // Don't show if already dismissed for this wallet
+        if (wallet?.settings?.joinRewardsPromptShown) return done()
+
+        const suspended = await vm.refreshRewardsSuspensionStatus()
+        if (suspended === true) return done()
+        if (vm.$router.currentRoute.value.path === '/lock') return done()
+        if (vm.showPrivacyOverlay) return done()
         if (wallet?.settings?.joinRewardsPromptShown) return done()
 
         const dialog = vm.$q.dialog({
@@ -864,6 +890,9 @@ export default {
     if (typeof navigator.onLine === 'boolean') {
       this.onConnectivityChange(navigator.onLine) 
     }
+    this.connectivityHandler = () => this.onConnectivityChange(navigator.onLine)
+    window.addEventListener('online', this.connectivityHandler)
+    window.addEventListener('offline', this.connectivityHandler)
   },
   async mounted () {
     const vm = this
@@ -882,6 +911,7 @@ export default {
     // Ensure current wallet index is valid (points to undeleted wallet)
     // This should run before any wallet operations
     await vm.$store.dispatch('global/ensureValidWalletIndex')
+    vm.refreshRewardsSuspensionStatus()
     // Clear stale flag from router guard (watcher won't fire if index unchanged)
     vm.$store.commit('global/setWalletSwitchInProgress', false)
 
@@ -1019,8 +1049,12 @@ export default {
 
       if (this.$q.platform.is.mobile) {
         this._nostrPushListener = notification => {
-          // Ensure Nostr chat subscription is active when a Nostr event push arrives
+          // The push is the earliest signal a new Nostr event exists. Pull the
+          // newest gift-wraps immediately — the live subscription cannot be
+          // trusted here (it may have been dropped while backgrounded, and
+          // `ensureSubscribed` is a no-op inside its cooldowns).
           if (notification?.data?.type === 'nostr_event') {
+            this.$store.dispatch('nostrChat/fetchLatestMessages', { force: true }).catch(() => {})
             this.$store.dispatch('nostrChat/ensureSubscribed')
           }
         }
@@ -1029,8 +1063,18 @@ export default {
         this.subscribePushNotifications()
       } else if (this.$pushNotifications?.events) {
         // On web/PWA, show in-app notification since system push is not available
-        this._nostrPushListener = notification => {
-          if (notification?.title || notification?.body) {
+        this._nostrPushListener = async notification => {
+          // The push is the earliest signal a new Nostr event exists. Pull the
+          // newest gift-wraps immediately — the live subscription cannot be
+          // trusted here, and `ensureSubscribed` is a no-op inside its cooldowns.
+          let shouldNotify = true
+          if (notification?.data?.type === 'nostr_event') {
+            // The payload names the wallet, not the room, so the muted check
+            // happens after the pull: muted conversations must stay silent.
+            shouldNotify = await this.$store.dispatch('nostrChat/pullLatestForPush').catch(() => true)
+            this.$store.dispatch('nostrChat/ensureSubscribed')
+          }
+          if (shouldNotify && (notification?.title || notification?.body)) {
             this.$q.notify({
               color: 'brandblue',
               message: notification?.title,
@@ -1042,10 +1086,6 @@ export default {
                 { icon: 'close', 'aria-label': 'Dismiss', color: 'white' }
               ]
             })
-          }
-          // Ensure Nostr chat subscription is active when a Nostr event push arrives
-          if (notification?.data?.type === 'nostr_event') {
-            this.$store.dispatch('nostrChat/ensureSubscribed')
           }
         }
         this.$pushNotifications.events.addEventListener('pushNotificationReceived', this._nostrPushListener)
@@ -1074,65 +1114,6 @@ export default {
       document.body.style.width = '390px'
       document.body.style.minHeight = '844px'
       document.body.style.margin = '0 auto'
-
-      vm.$q.bex.on('bex.paytaca.send', event => {
-        vm.$router.push({
-          name: 'transaction-send',
-          query: {
-            assetId: event.data.assetId,
-            amount: event.data.amount,
-            recipient: event.data.recipient
-          }
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.connecta', event => {
-        const query = {}
-        if (event.data.paymentRequestData) query.paymentRequestData = event.data.paymentRequestData
-        else if (event.data.orderId) query.orderId = event.data.orderId
-        vm.$router.push({
-          name: 'connecta',
-          query: query
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.connect', async (event) => {
-        vm.$router.push({
-          name: 'connect',
-          query: {
-            origin: event.data.origin,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.signMessage', async (event) => {
-        vm.$router.push({
-          name: 'sign-message',
-          query: {
-            origin: event.data.origin,
-            assetId: event.data.assetId,
-            message: event.data.message,
-            userPrompt: event.data.userPrompt,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
-
-      vm.$q.bex.on('bex.paytaca.signTransaction', async (event) => {
-        vm.$router.push({
-          name: 'sign-transaction',
-          query: {
-            origin: event.data.origin,
-            assetId: event.data.assetId,
-            transaction: event.data.transaction,
-            sourceOutputs: event.data.sourceOutputs,
-            broadcast: event.data.broadcast,
-            userPrompt: event.data.userPrompt,
-            eventResponseKey: event.data.eventResponseKey,
-          },
-        })
-      })
     }
   },
   unmounted () {
@@ -1151,6 +1132,11 @@ export default {
     if (this._nostrPushListener) {
       this.$pushNotifications?.events?.removeEventListener('pushNotificationReceived', this._nostrPushListener)
       this._nostrPushListener = null
+    }
+    if (this.connectivityHandler) {
+      window.removeEventListener('online', this.connectivityHandler)
+      window.removeEventListener('offline', this.connectivityHandler)
+      this.connectivityHandler = null
     }
   },
   created () {
@@ -1173,7 +1159,8 @@ export default {
   --pt-safe-top: max(
     env(safe-area-inset-top, 0px),
     var(--q-safe-area-top, 0px),
-    var(--safe-area-inset-top, 0px)
+    var(--safe-area-inset-top, 0px),
+    var(--pt-android-statusbar, 0px)
   );
   
   /* Hide scrollbar completely on all platforms */

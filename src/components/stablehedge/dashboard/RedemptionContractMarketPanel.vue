@@ -473,6 +473,7 @@ export default defineComponent({
         case 'token':
           return $t('TokensInCirculation')
       }
+      return ''
     })
 
     const chartData = computed(() => {
@@ -488,6 +489,7 @@ export default defineComponent({
         case 'token':
           return tokenChartData
       }
+      return undefined
     })
 
     /** @type {import("chart.js").Chart} */

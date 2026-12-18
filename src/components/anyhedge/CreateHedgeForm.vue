@@ -434,6 +434,7 @@
 <script setup>
 import { anyhedgeBackend } from 'src/wallet/anyhedge/backend';
 import { roundBounded } from 'src/wallet/anyhedge/utils';
+import { isNewContractCreationDisabled } from 'src/wallet/anyhedge/retirement';
 import { parseHedgePositionData, parseHedgePositionOffer, ellipsisText, formatTimestampToText } from '../../wallet/anyhedge/formatters'
 import { calculateGeneralProtocolsLPFee, createFundingProposal } from '../../wallet/anyhedge/funding'
 import { Wallet } from 'src/wallet';
@@ -903,6 +904,14 @@ async function getAddresses() {
 }
 
 async function createHedgePosition() {
+  if (isNewContractCreationDisabled()) {
+    $q.notify({
+      type: 'negative',
+      message: $t('AnyHedgeNewContractsUnavailableInfo'),
+      timeout: 5000,
+    })
+    return
+  }
   console.log('creating hedge position')
   // retrieve addresses
   const getAddressesResponse = await getAddresses()
@@ -1273,6 +1282,7 @@ async function createHedgePosition() {
             } else if (errorMsg.indexOf('short position offer') >= 0 && (errorMsg.indexOf('no longer active') >= 0 || errorMsg.indexOf('inactive') >= 0)) {
               return $t('UnavailableOfferError')
             }
+            return null
           }).filter(Boolean)
         }
 

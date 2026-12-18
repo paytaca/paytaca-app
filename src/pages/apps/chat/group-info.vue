@@ -186,7 +186,7 @@
         </div>
 
         <!-- Member Details Dialog -->        <q-dialog v-model="showMemberDetails" persistent>
-          <q-card class="member-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px; border-radius: 16px;">
+          <q-card class="member-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%); border-radius: 16px;">
             <q-card-section class="row items-center q-pb-none">
               <div class="text-h6">{{ $t('MemberDetails', {}, 'Member Details') }}</div>
               <q-space />
@@ -287,7 +287,7 @@
 
         <!-- Add Member Dialog -->
         <q-dialog v-model="showAddMemberDialog" persistent>
-          <q-card class="member-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: 320px; max-width: 420px; border-radius: 16px;">
+          <q-card class="member-details-card pt-card text-bow" :class="getDarkModeClass(darkMode)" style="min-width: min(320px, 100%); max-width: 420px; border-radius: 16px;">
             <q-card-section class="row items-center q-pb-none">
               <div class="text-h6">{{ $t('InviteMember', {}, 'Invite member') }}</div>
               <q-space />

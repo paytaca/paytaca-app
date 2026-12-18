@@ -83,7 +83,7 @@
       class="q-pa-md br-10 q-mb-md manage-auth-generic-toggle"
       :class="[
         $q.dark.isActive ? 'glassmorphic-dark' : 'glassmorphic-light',
-        { 'global-auth-active': globalAuthNft.authorized }
+        { 'global-auth-active': globalAuthNft?.authorized }
       ]"
     >
       <!-- Header -->
@@ -151,18 +151,18 @@
           <span
             class="global-auth-status-pill"
             :class="{
-              'pill-enabled': globalAuthNft.authorized,
-              'pill-disabled': globalAuthNft.authorized === false,
-              'pill-loading': globalAuthNft.authorized === null
+              'pill-enabled': globalAuthNft?.authorized,
+              'pill-disabled': globalAuthNft?.authorized === false,
+              'pill-loading': loadingGlobalAuthNft
             }"
           >
             {{ globalAuthNftAuthorizedLabel }}
           </span>
           <q-toggle
-            :model-value="globalAuthNft.authorized"
+            :model-value="globalAuthNft?.authorized ?? false"
             color="primary"
-            :disable="loadingGlobalAuthNft"
-            @update:model-value="mutateGlobalAuthNft(!globalAuthNft.authorized, null)"
+            :disable="!canEditGlobalAuthNft"
+            @update:model-value="mutateGlobalAuthNft($event, null)"
           />
         </div>
       </div>
@@ -174,7 +174,7 @@
           <span class="text-body2" :class="textColor">{{ $t('SpendLimit', {}, 'Spend Limit') }}</span>
         </div>
         <div class="row items-center q-gutter-x-sm">
-          <span v-if="globalAuthNft.spendLimitSats !== null" class="text-body2 text-weight-medium" :class="textColor">
+          <span v-if="globalAuthNft?.spendLimitSats != null" class="text-body2 text-weight-medium" :class="textColor">
             {{ `${satoshiToBch(globalAuthNft.spendLimitSats)} BCH` }}
           </span>
           <span v-else class="text-body2" :class="textColorGrey">...</span>
@@ -186,9 +186,13 @@
             :label="$t('Edit', {}, 'Edit')"
             color="primary"
             class="q-px-sm"
+            :disable="!canEditGlobalAuthNft"
             @click="openEditGlobalSpendLimit"
           />
         </div>
+      </div>
+      <div v-if="!loadingGlobalAuthNft && !globalAuthNft" class="row justify-end q-mx-md">
+        <q-btn flat dense :label="$t('Retry', {}, 'Retry')" color="primary" @click="loadGlobalAuthNft()" />
       </div>
 
     </div>
@@ -407,7 +411,7 @@
 
     <!-- Allow All Merchants Confirmation Dialog -->
     <!-- <q-dialog v-model="showAllowAllMerchantsDialog" persistent>
-      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="$q.dark.isActive ? 'dark' : 'light'" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold" :class="textColor">
@@ -432,7 +436,7 @@
 
     <!-- Spend Limit Dialog -->
     <q-dialog v-model="showMutateAuthDialog">
-      <q-card class="pt-card" :class="[$q.dark.isActive ? 'dark' : 'light', textColor]" style="min-width: 320px; border-radius: 24px;">
+      <q-card class="pt-card" :class="[$q.dark.isActive ? 'dark' : 'light', textColor]" style="min-width: min(320px, 100%); border-radius: 24px;">
         <q-card-section class="q-pa-lg">
           <div class="row items-center justify-between q-mb-sm">
             <div class="text-h6 text-weight-bold" :class="textColor">
@@ -577,7 +581,7 @@
 
 <script>
 // import { createCardLogic, CardStorage } from './createCard.js'
-import { getMerchantList, getAllMerchantsByCity, getMerchantCities, getMerchantCountries } from 'src/services/card/merchants'
+import { getAllMerchantsByCity, getMerchantCities, getMerchantCountries } from 'src/services/card/merchants'
 import { decodeCommitment, encodeMerchantHash } from 'src/services/card/auth-nft'
 
 const SHOW_MORE_CITIES = '__show_more_cities__'
@@ -643,18 +647,12 @@ export default {
       locationSearchQuery: '',
       // Local display location - updates immediately when user changes location
       displayLocation: null,
-      // Debounce timer for saving merchants
-      saveDebounceTimer: null,
-      // Flag to prevent saving during initialization
-      isInitializing: false,
       lastGeolocatePosition: null,
       darkMode: this.$store.getters['darkmode/getStatus'],
       selectedNFT: {
         id: null
       },
-      globalAuthNft: {
-        authorized: null
-      },
+      globalAuthNft: null,
       loadingGlobalAuthNft: false,
       showEditGlobalSpendLimitDialog: false,
       globalSpendLimitInput: '1',
@@ -663,10 +661,17 @@ export default {
   },
   computed: {
     globalAuthNftAuthorizedLabel() {
-      if (this.globalAuthNft.authorized === null) {
-        return this.$t('Loading', {}, 'Loading...')
-      }
+      if (this.loadingGlobalAuthNft) return this.$t('Loading', {}, 'Loading...')
+      if (!this.globalAuthNft) return this.$t('Unavailable', {}, 'Unavailable')
       return this.globalAuthNft.authorized ? this.$t('Enabled', {}, 'Enabled') : this.$t('Disabled', {}, 'Disabled')
+    },
+    canEditGlobalAuthNft() {
+      if (!this.globalAuthNft || this.loadingGlobalAuthNft) return false
+      try {
+        return this.card.getRawContract().tokenAddress === this.card.tokenAddress
+      } catch {
+        return false
+      }
     },
     userLocation() {
       return this.$store.getters['card/userLocation']
@@ -744,46 +749,11 @@ export default {
   },
 
   methods: {
-    // Initialize component - called on mount and when card changes
     satoshiToBch,
     getDarkModeClass,
-    async initializeComponent() {
-      this.isInitializing = true
-      
-      // Reset state first
-      this.merchants = []
-      this.displayLocation = null
-      
-      // Load saved data for this card
-      
-      // Load saved merchants from card storage
-      this.loadSavedMerchants()
-      
-      // Load merchants if we have no saved merchants or they're expired
-      if (this.merchants.length === 0) {
-        await this.loadMerchantList({ reset: true })
-        // Save merchants after loading
-        this.saveMerchantsToCard()
-      }
-      
-      // Load merchant spend limits from card if available
-      if (this.card && this.card.merchantSpendLimits) {
-        this.merchants.forEach(merchant => {
-          if (this.card.merchantSpendLimits[merchant.id]) {
-            merchant.spendLimit = this.card.merchantSpendLimits[merchant.id];
-          }
-        });
-      }
-      
-      // Mark initialization complete
-      this.$nextTick(() => {
-        this.isInitializing = false
-      })
-
-      this.loadGlobalAuthNft()
-    },
 
     mutateGlobalAuthNft(authorized, spendLimitSats) {
+      if (!this.canEditGlobalAuthNft) return
       this.$q.loading.show({
         message: this.$t('UpdatingGlobalAuthenticationNFT', {}, 'Updating Global Authentication NFT...'),
         spinnerColor: 'primary',
@@ -793,7 +763,7 @@ export default {
       // mutate the globalAuthNft
       this.card.mutateGlobalAuthToken({ authorized, spendLimitSats })
         .then(async () => {
-          await this.loadGlobalAuthNft()
+          await this.loadGlobalAuthNft(5)
           this.$q.dialog({
             title: this.$t('Success', {}, 'Success'),
             message: this.$t('GlobalAuthenticationNFTMutatedSuccessfully', {}, 'Global Authentication NFT has been mutated successfully.'),
@@ -811,18 +781,19 @@ export default {
           })
         })
         .finally(() => {
-          this.loadingGlobalAuthNft = false
           this.$q.loading.hide()
         })
     },
 
     openEditGlobalSpendLimit() {
+      if (!this.canEditGlobalAuthNft) return
       this.globalSpendLimitError = ''
       this.globalSpendLimitInput = this.satoshiToBch(this.globalAuthNft.spendLimitSats || 0)
       this.showEditGlobalSpendLimitDialog = true
     },
 
     submitGlobalSpendLimit() {
+      if (!this.canEditGlobalAuthNft) return
       const spendLimit = parseFloat(this.globalSpendLimitInput)
       if (isNaN(spendLimit) || spendLimit < 0.00001) {
         this.globalSpendLimitError = this.$t('EnterValidSpendLimit', {}, 'Please enter a valid spend limit of at least 0.00001 BCH')
@@ -919,7 +890,7 @@ export default {
           initLocation: initLocation,
         }
       }) .onOk(async coordinates => {
-        const userLocationComponents = { ...this.userLocation } || {}
+        const userLocationComponents = { ...this.userLocation }
         userLocationComponents.longitude = coordinates.lng
         userLocationComponents.latitude = coordinates.lat
 
@@ -932,7 +903,7 @@ export default {
           userLocationComponents.country = components.country
           userLocationComponents.formatted = coordinates.label || [components.street, components.city, components.country].filter(Boolean).join(', ')
           this.$store.commit('card/setUserLocation', userLocationComponents)
-          this.loadMerchantList({ reset: true }).then(() => this.saveMerchantsToCard())
+          this.loadMerchantList({ reset: true })
           return
         }
 
@@ -953,7 +924,7 @@ export default {
           userLocationComponents.formatted = `${coordinates.lat}, ${coordinates.lng}`
         }
         this.$store.commit('card/setUserLocation', userLocationComponents)
-        this.loadMerchantList({ reset: true }).then(() => this.saveMerchantsToCard())
+        this.loadMerchantList({ reset: true })
       })
     },
 
@@ -966,26 +937,21 @@ export default {
       })
     },
 
-    // Add exponential backoff retry for loading global auth NFT
-    async loadGlobalAuthNft(interval = 1000, retries = 5) {
+    async loadGlobalAuthNft(retries = 0) {
+      if (this.loadingGlobalAuthNft) return
       this.loadingGlobalAuthNft = true
+      this.globalAuthNft = null
       try {
-        const globalAuthNft = await this.card.getGlobalAuthNft()
-        if (Object.keys(globalAuthNft).length > 0) {
-          this.globalAuthNft = globalAuthNft
-          return globalAuthNft
-        }
-        if (retries > 0) {
-          await new Promise(resolve => setTimeout(resolve, interval))
-          return this.loadGlobalAuthNft(interval * 2, retries - 1)
-        }
-        this.globalAuthNft = { authorized: false }
-      } catch (error) {
-        cardLogger.error('Error loading global auth NFT:', error.message || error)
-        this.globalAuthNft = { authorized: false }
-        if (retries > 0) {
-          await new Promise(resolve => setTimeout(resolve, interval))
-          return this.loadGlobalAuthNft(interval * 2, retries - 1)
+        for (let attempt = 0; attempt <= retries; attempt++) {
+          try {
+            this.globalAuthNft = await this.card.getGlobalAuthNft()
+            if (this.globalAuthNft) return
+          } catch (error) {
+            if (attempt === retries) cardLogger.error('Error loading global auth NFT:', error.message || error)
+          }
+          if (attempt < retries) {
+            await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt))
+          }
         }
       } finally {
         this.loadingGlobalAuthNft = false
@@ -1157,7 +1123,7 @@ export default {
           ...(this.userLocation || {}),
           city: cityName,
         })
-        this.loadMerchantList({ reset: true }).then(() => this.saveMerchantsToCard())
+        this.loadMerchantList({ reset: true })
       } else {
         this.merchants = []
       }
@@ -1688,7 +1654,6 @@ export default {
       };
 
       // Save location to card storage
-      this.saveLocationToCard();
 
       // Update the store with new location
       this.$store.dispatch('marketplace/setSessionLocation', {
@@ -1712,7 +1677,6 @@ export default {
 
       // Reload merchants with new location
       await this.loadMerchantList({ reset: true });
-      this.saveMerchantsToCard();
 
       this.$q.notify({
         message: this.$t('LocationUpdatedSuccessfully', {}, 'Location updated successfully. Reloading nearby merchants...'),
@@ -1722,123 +1686,7 @@ export default {
       });
     },
 
-    // Save location to card storage
-    saveLocationToCard() {
-      
-      if (!this.card || !this.card.id) {
-        return;
-      }
-      
-      const locationData = {
-        displayLocation: this.displayLocation,
-        timestamp: new Date().toISOString()
-      };
-      
-      const cardId = String(this.card.id);
-      
-      // CardStorage.setCardProperty(cardId, 'merchantLocation', locationData);
-      
-      // Verify it was saved
-      // const verify = CardStorage.getCardProperty(cardId, 'merchantLocation');
-    },
 
-    // Load saved location from card storage
-    loadSavedLocation() {      
-      const cardId = String(this.card.id);
-      
-      // Debug: Check localStorage directly
-      const rawStorage = localStorage.getItem('mock_subcards');
-      const allCards = rawStorage ? JSON.parse(rawStorage) : [];
-      const thisCard = allCards.find(c => String(c.id) === cardId);
-      if (thisCard) {
-      }
-      
-      // const savedLocation = CardStorage.getCardProperty(cardId, 'merchantLocation');
-      
-      if (savedLocation && savedLocation.displayLocation) {
-        // Check if saved location is not too old (e.g., 7 days)
-        const savedTime = new Date(savedLocation.timestamp);
-        const now = new Date();
-        const daysDiff = (now - savedTime) / (1000 * 60 * 60 * 24);
-        
-        if (daysDiff < 7) {
-          this.displayLocation = savedLocation.displayLocation;
-          this.$store.commit('card/setUserLocation', {
-            latitude: savedLocation.displayLocation.latitude,
-            longitude: savedLocation.displayLocation.longitude,
-            formatted: savedLocation.displayLocation.formatted || ''
-          });
-        }
-      }
-    },
-
-    // Save merchants to card storage
-    saveMerchantsToCard() {
-      if (typeof CardStorage === 'undefined') return;
-      if (!this.card || !this.card.id || this.merchants.length === 0) {
-        return;
-      }
-      
-      // Save only essential merchant data (not UI state)
-      const merchantsToSave = this.merchants.map(m => ({
-        id: m.id,
-        name: m.name,
-        // Add other essential fields you want to persist
-      }));
-      
-      const merchantData = {
-        merchants: merchantsToSave,
-        pagination: this.merchantsPagination,
-        timestamp: new Date().toISOString()
-      };
-      
-      const cardId = String(this.card.id);
-      CardStorage.setCardProperty(cardId, 'merchantList', merchantData);
-    },
-
-    // Load saved merchants from card storage
-    loadSavedMerchants() {
-      if (typeof CardStorage === 'undefined') return;
-      if (!this.card || !this.card.id) {
-        return;
-      }
-      
-      const cardId = String(this.card.id);
-      const savedData = CardStorage.getCardProperty(cardId, 'merchantList');
-      
-      if (savedData && savedData.merchants && savedData.merchants.length > 0) {
-        // Check if saved merchants are not too old (e.g., 1 day)
-        const savedTime = new Date(savedData.timestamp);
-        const now = new Date();
-        const hoursDiff = (now - savedTime) / (1000 * 60 * 60);
-        
-        if (hoursDiff < 24) {
-          // Restore merchants with UI state
-          this.merchants = savedData.merchants.map(m => ({
-            ...m,
-            isEnabled: false,
-            wasEnabledBeforeGeneric: false,
-            spendLimit: null
-          }));
-          
-          if (savedData.pagination) {
-            this.merchantsPagination = savedData.pagination;
-          }
-        }
-      }
-    },
-
-    // Watch for merchant changes and save them
-    saveMerchantsOnChange() {
-      // Debounce the save to avoid excessive writes
-      if (this.saveDebounceTimer) {
-        clearTimeout(this.saveDebounceTimer);
-      }
-      
-      this.saveDebounceTimer = setTimeout(() => {
-        this.saveMerchantsToCard();
-      }, 2000); // Save 2 seconds after last change
-    }
   },
   
   watch: {
@@ -1850,13 +1698,6 @@ export default {
         })
       } else {
         this.destroyLocationMap()
-      }
-    },
-    // Save merchants when they change
-    merchants: {
-      deep: true,
-      handler() {
-        this.saveMerchantsOnChange();
       }
     },
     selectedNFT(val) {

@@ -174,15 +174,15 @@
                   </div>		      
                   <div class="col-12">
                     <q-list>
-                      <template v-for="t in historyFiltered">
+                      <template v-for="(t, index) in historyFiltered" :key="index">
                         <q-item class="q-my-sm" clickable @click="onHistoryItemClick(t)">
                           <q-item-section>
                             <span class="type-text text-uppercase text-bold text-strong" :class="getDarkModeClass(darkMode)">
                               {{ historyRecordTypeMap[t.record_type]}}
                             </span>
                             <span class="transaction-date" :class="getDarkModeClass(darkMode)">
-                              <template v-if="t.tx_timestamp">{{ ago(new Date(t.tx_timestamp)) }}</template>
-                              <template v-else-if="t.date_created">{{ ago(new Date(t.date_created)) }}</template>
+                              <template v-if="t.tx_timestamp">{{ ago(t.tx_timestamp) }}</template>
+                              <template v-else-if="t.date_created">{{ ago(t.date_created) }}</template>
                               <template v-else>{{ t.tx_timestamp }}</template>
                             </span>
                           </q-item-section>
@@ -218,7 +218,7 @@ import { useI18n } from 'vue-i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 import Big from 'big.js'
 import { CashAddressNetworkPrefix } from 'bitauth-libauth-v3'
 import HeaderNav from 'components/header-nav'
@@ -329,15 +329,16 @@ const assetPrice = computed(() => {
     ))
     return b?.[`assetPriceIn${b?.currency}Text`] || ''
   }
+  return ''
 })
 
 const send = async () => {
   
-  if (wallet.value.isOnline() && (!proposals || proposals.value.length === 0)) {
+  if (wallet.value.isOnline() && (!proposals.value || proposals.value.length === 0)) {
     proposalsFromServer.value = await wallet.value?.fetchProposals()
   }
   
-  if (proposals && proposals.value?.length > 0 || proposalsFromServer.value?.length > 0) {
+  if (proposals.value?.length > 0 || proposalsFromServer.value?.length > 0) {
     $q.dialog({
       title: $t('NotAllowed'),
       message: $t('TransactionProposalPending', { count: proposals.value?.length || proposalsFromServer.value?.length }),
@@ -429,6 +430,13 @@ const onHistoryItemClick = (t) => {
     params: { txid: t.txid},
     query
   })
+}
+
+const ago = (date) => {
+  const value = new Date(date)
+  if (!isValid(value)) return ''
+  if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+  return formatDistanceToNowStrict(value, { addSuffix: true })
 }
 
 const refreshPage = async (done) => {

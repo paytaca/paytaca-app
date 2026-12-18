@@ -50,13 +50,13 @@ Capacitor 5 (the version this app is on) and ships real native storage:
    - `resetAesKeyForRecovery()` is retained in the patch for explicit recovery
      (currently unused by the app),
    - legacy plain-base64 values are still read (and lazily re-encrypted).
-3. **Fix legacy imports.** `src/wallet/index.js`, `src/store/global/actions.js`,
-   and `src/wallet/mnemonic-migration.js` use the Capacitor v2-style
+3. **Fix legacy imports.** `src/wallet/index.ts`, `src/store/global/actions.js`,
+   and `src/wallet/mnemonic-migration.ts` use the Capacitor v2-style
    `import { Plugins } from '@capacitor/core'` +
    `const { SecureStoragePlugin } = Plugins`. Switch them to the named import
    `import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'` so
    the plugin's own proxy (and its `keys()` / `clear()` surface) is used.
-4. **One-time migration** (new `src/wallet/secure-storage-migration.js`) from
+4. **One-time migration** (new `src/wallet/secure-storage-migration.ts`) from
    legacy WebView `localStorage` to native storage.
 5. **Native registration**: `npx cap sync` (android + ios) and `pod install`.
 
@@ -77,7 +77,7 @@ directly from JS.
 
 ## Migration algorithm
 
-`migrateSecureStorageToNative()` in `src/wallet/secure-storage-migration.js`:
+`migrateSecureStorageToNative()` in `src/wallet/secure-storage-migration.ts`:
 
 1. **Skip on web/BEX** (`Capacitor.getPlatform() === 'web'`). The web build keeps
    using the patched implementation + `localStorage`; nothing moves.
@@ -164,11 +164,11 @@ docs/secure-storage-native-migration.md                    (this file)
 patches/capacitor-secure-storage-plugin+0.9.0.patch        (encryption + fail-loud getAesKey)
 package.json                                               (0.5.1 -> 0.9.0)
 src-capacitor/package.json                                 (add plugin so cap sync registers it)
-src/wallet/secure-storage-migration.js                     (legacy localStorage -> native)
+src/wallet/secure-storage-migration.ts                     (legacy localStorage -> native)
 src/boot/vuex.js                                           (run migration before recover)
-src/wallet/index.js                                        (named import)
+src/wallet/index.ts                                        (named import)
 src/store/global/actions.js                                (named import)
-src/wallet/mnemonic-migration.js                           (named import)
+src/wallet/mnemonic-migration.ts                           (named import)
 src-capacitor/android/{app/src/main/assets/capacitor.plugins.json,
   capacitor.settings.gradle, app/capacitor.build.gradle}   (cap sync output)
 src-capacitor/ios/App/{Podfile,Podfile.lock}               (cap sync + pod install output)

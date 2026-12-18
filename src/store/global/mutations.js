@@ -578,6 +578,48 @@ export function generateNewAddressSet (state, details) {
 }
 
 /**
+ * Persist read-only (xpub) wallet address-index state into the vault entry's
+ * `readOnly.networks[network]` so next-address / change-address auto-increment
+ * survives reloads. `kind` is one of 'lastIssuedDepositAddressIndex' |
+ * 'lastUsedDepositAddressIndex' | 'lastUsedChangeAddressIndex'.
+ */
+export function updateReadOnlyWalletAddressIndex (state, { index, network, kind, value }) {
+  const entry = state.vault?.[index]
+  if (!entry?.readOnly || typeof kind !== 'string') return
+  if (!entry.readOnly.networks) entry.readOnly.networks = {}
+  if (!entry.readOnly.networks[network]) entry.readOnly.networks[network] = {}
+  entry.readOnly.networks[network][kind] = value
+}
+
+/**
+ * Persist a read-only wallet's serialized xpub/network config after a
+ * re-import or address scan.
+ * @param {Object} state
+ * @param {{index: number, config: Object}} data
+ */
+export function updateReadOnlyWalletConfig (state, { index, config }) {
+  const entry = state.vault?.[index]
+  if (!entry || !config) return
+  const current = entry.readOnly || {}
+  const networks = { ...(current.networks || {}) }
+  for (const [network, state] of Object.entries(config.networks || {})) {
+    networks[network] = {
+      ...(current.networks?.[network] || {}),
+      ...(state || {})
+    }
+  }
+  entry.readOnly = {
+    ...current,
+    ...config,
+    networks,
+    settings: {
+      ...(current.settings || {}),
+      ...(config.settings || {})
+    }
+  }
+}
+
+/**
  * @param {Object} state
  * @param {Object} data
  * @param {String} data.walletHash
@@ -733,6 +775,12 @@ export function setWalletSwitchInProgress (state, value) {
 
 export function setWalletSwitchLoading (state, value) {
   state.walletSwitchLoading = Boolean(value)
+}
+
+export function setRewardsSuspended (state, { walletHash, suspended }) {
+  if (!walletHash) return
+  if (!state.rewardsSuspendedByWallet) state.rewardsSuspendedByWallet = {}
+  state.rewardsSuspendedByWallet[walletHash] = Boolean(suspended)
 }
 
 export function setBootHydrated (state, value) {

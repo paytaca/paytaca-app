@@ -1,10 +1,11 @@
 import { Store } from 'src/store'
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { Dialog } from 'quasar'
 import { i18n } from 'src/boot/i18n'
 import { Address } from 'src/wallet'
 import { JSONPaymentProtocol } from 'src/wallet/payment-uri'
-import crypto from 'crypto'
+import { sha224 as sha224Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { Buffer } from 'buffer'
 import axios from 'axios'
 import { isValidTokenAddress, getWatchtowerApiUrl } from 'src/wallet/chipnet'
@@ -18,7 +19,7 @@ import {
   generateAddressSetWithoutSubscription,
   findUnusedAddressIndex,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 const { t: $t } = i18n.global
 
@@ -163,6 +164,8 @@ export function getWallet (type) {
  *
  * @param {string} walletType - 'bch' or 'slp'
  * @param {Object} [opts]
+ * @param {number} [opts.walletIndex]
+ * @param {string} [opts.walletHash]
  * @param {boolean} [opts.isChipnet] - Overrides the store network (used by pages paying from a chipnet address)
  * @returns {Promise<string>} The change address
  * @throws {Error} If no unused change address could be verified or subscribed
@@ -172,7 +175,7 @@ export async function getChangeAddress (walletType, opts = {}) {
   const queueKey = `${walletType}:${isChipnetVal ? 'chipnet' : 'mainnet'}`
 
   return queueChangeAddressSelection(queueKey, () => (
-    selectChangeAddress(walletType, isChipnetVal)
+    selectChangeAddress(walletType, isChipnetVal, opts.walletIndex, opts.walletHash)
   ))
 }
 
@@ -181,8 +184,13 @@ export async function getChangeAddress (walletType, opts = {}) {
  * @param {boolean} isChipnetVal
  * @returns {Promise<string>}
  */
-async function selectChangeAddress (walletType, isChipnetVal) {
+async function selectChangeAddress (walletType, isChipnetVal, expectedIndex, expectedHash) {
   const walletIndex = Store.getters['global/getWalletIndex']
+  const checkWallet = () => {
+    if (expectedHash && getWallet(walletType)?.walletHash !== expectedHash) throw new Error('Funding wallet changed')
+    if (expectedIndex !== undefined && (expectedIndex !== Store.getters['global/getWalletIndex'] || isChipnetVal !== isChipnet())) throw new Error('Wallet or network changed')
+  }
+  checkWallet()
   const derivationPath = getDerivationPathForWalletType(walletType)
   const storedIndex = readLastAddressIndex(walletType)
 
@@ -229,6 +237,7 @@ async function selectChangeAddress (walletType, isChipnetVal) {
       cursorUpdate.lastChangeAddress = nextAddresses.change
     }
 
+    checkWallet()
     Store.commit('global/generateNewAddressSet', cursorUpdate)
 
     return changeAddr
@@ -500,7 +509,7 @@ export async function addressBelongsToWallet (address, walletHashHex, isChipnet)
     const apiDigest = data?.wallet_digest
     if (!apiDigest) return false
     const walletHashBuffer = Buffer.from(walletHashHex, 'hex')
-    const ourDigest = crypto.createHash('sha224').update(walletHashBuffer).digest('hex')
+    const ourDigest = bytesToHex(sha224Hash(walletHashBuffer))
     return ourDigest.toLowerCase() === String(apiDigest).toLowerCase()
   } catch {
     return false

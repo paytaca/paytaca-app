@@ -246,9 +246,11 @@ export default {
       return response.data
     },
     selectTransaction (tx) {
+      tx.selected = true
       this.transactions.push(tx)
     },
     unselectTransaction (tx) {
+      tx.selected = false
       this.transactions = this.transactions.filter(el => 
         el.transaction?.txid !== tx.transaction?.txid
       )

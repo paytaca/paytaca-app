@@ -52,11 +52,22 @@
                   <q-icon name="drag_indicator" size="20px" :color="darkMode ? 'grey-5' : 'grey-7'" />
                 </q-item-section>
                 <q-item-section>
-                  <div
-                    class="wallet-name text-weight-medium"
-                    :class="isActive(index) ? 'text-grad' : ''"
-                  >
-                    {{ wallet.name }}
+                  <div class="row items-center no-wrap">
+                    <div
+                      class="wallet-name text-weight-medium"
+                      :class="isActive(index) ? 'text-grad' : ''"
+                    >
+                      {{ wallet.name }}
+                    </div>
+                    <q-icon
+                      v-if="isReadOnlyWallet(wallet)"
+                      name="key_off"
+                      size="18px"
+                      color="warning"
+                      class="q-ml-xs"
+                    >
+                      <q-tooltip>{{ $t('ReadOnlyWallet', {}, 'Read Only Wallet') }}</q-tooltip>
+                    </q-icon>
                   </div>
                 </q-item-section>
               </q-item>
@@ -82,6 +93,7 @@
 <script>
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getWalletName } from 'src/utils/wallet-name-cache'
+import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 import headerNav from 'src/components/header-nav'
 import draggable from 'vuedraggable'
 
@@ -133,6 +145,9 @@ export default {
   },
   methods: {
     getDarkModeClass,
+    isReadOnlyWallet (wallet) {
+      return isReadOnlyVaultEntry(wallet)
+    },
     async processVaultName () {
       const vm = this
       vm.isloading = true
@@ -351,6 +366,11 @@ export default {
           return Promise.resolve(null)
         }
 
+        // Read-only (xpub) wallets have no mnemonic; skip the lookup for them
+        if (isReadOnlyVaultEntry(wallet)) {
+          return Promise.resolve(null)
+        }
+
         // Prefer wallet hash if available (post-migration pattern)
         const walletHash = wallet?.wallet?.bch?.walletHash || wallet?.BCH?.walletHash
         if (walletHash) {
@@ -368,8 +388,9 @@ export default {
           return
         }
 
-        // Skip wallets without mnemonics (orphaned entries)
-        if (!mnemonics[originalIndex]) {
+        // Skip wallets without mnemonics (orphaned entries) UNLESS they are
+        // read-only wallets (xpub-based, no mnemonic by design)
+        if (!mnemonics[originalIndex] && !isReadOnlyVaultEntry(wallet)) {
           return
         }
 

@@ -64,136 +64,144 @@
             <div v-if="scanner.error" class="text-center bg-red-1 text-red q-pa-lg">
               <q-icon name="error" left/> {{ scanner.error }}
             </div>
-            <div class="send-options-container" v-if="!scanner.show && recipients[0]?.recipientAddress === ''">
-              <!-- Title Section -->
-              <div class="send-options-header q-mb-lg">
-                <div class="text-h6 text-weight-bold text-center" :class="getDarkModeClass(darkMode)">
-                  {{ $t('HowToSend', {}, 'How would you like to send?') }}
-                </div>
-                <div class="text-caption text-center q-mt-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                  {{ $t('ChooseMethod', { symbol: isNFT ? 'NFT' : (asset?.symbol || 'BCH') }, `Choose a method to send your ${isNFT ? 'NFT' : (asset?.symbol || 'BCH')}`) }}
-                </div>
-              </div>
-
-              <!-- Paste Address Option -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-inbox" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('SendToAddress', {}, 'Send to Address') }}
+            <div
+              class="send-options-container"
+              :class="{ 'is-resolving': resolvingOtherWallet }"
+              v-if="!scanner.show && recipients[0]?.recipientAddress === ''"
+            >
+              <transition name="send-options-fade" @after-leave="centerOtherWalletCard">
+                <div v-if="!resolvingOtherWallet" class="send-options-group">
+                  <!-- Title Section -->
+                  <div class="send-options-header q-mb-lg">
+                    <div class="text-h6 text-weight-bold text-center" :class="getDarkModeClass(darkMode)">
+                      {{ $t('HowToSend', {}, 'How would you like to send?') }}
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('EnterOrPasteRecipient', {}, 'Enter or paste recipient address') }}
+                    <div class="text-caption text-center q-mt-xs" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                      {{ $t('ChooseMethod', { symbol: isNFT ? 'NFT' : (asset?.symbol || 'BCH') }, `Choose a method to send your ${isNFT ? 'NFT' : (asset?.symbol || 'BCH')}`) }}
                     </div>
                   </div>
-                </div>
+
+                  <!-- Paste Address Option -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-inbox" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('SendToAddress', {}, 'Send to Address') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('EnterOrPasteRecipient', {}, 'Enter or paste recipient address') }}
+                        </div>
+                      </div>
+                    </div>
                 
-                <q-input
-                  bottom-slots
-                  filled
-                  :dark="darkMode"
-                  v-model="manualAddress"
-                  :placeholder="$t('PasteAddressHere')"
-                  class="q-mt-md"
-                >
-                  <template v-slot:prepend>
-                    <q-icon 
-                      name="mdi-content-paste" 
-                      class="cursor-pointer"
-                      @click="pasteFromClipboard"
+                    <q-input
+                      bottom-slots
+                      filled
+                      :dark="darkMode"
+                      v-model="manualAddress"
+                      :placeholder="$t('PasteAddressHere')"
+                      class="q-mt-md"
+                    >
+                      <template v-slot:prepend>
+                        <q-icon 
+                          name="mdi-content-paste" 
+                          class="cursor-pointer"
+                          @click="pasteFromClipboard"
+                        />
+                      </template>
+                      <template v-slot:append>
+                        <q-icon
+                          name="mdi-arrow-right"
+                          class="cursor-pointer"
+                          @click="onScannerDecode(manualAddress, false)"
+                        />
+                      </template>
+                    </q-input>
+
+                    <div
+                      v-if="isLegacyAddress"
+                      class="warning-banner legacy-warning q-mt-sm"
+                      :class="getDarkModeClass(darkMode)"
+                      v-html="$t('LegacyAddressWarning')"
                     />
-                  </template>
-                  <template v-slot:append>
-                    <q-icon
-                      name="mdi-arrow-right"
-                      class="cursor-pointer"
-                      @click="onScannerDecode(manualAddress, false)"
-                    />
-                  </template>
-                </q-input>
-
-                <div
-                  v-if="isLegacyAddress"
-                  class="warning-banner legacy-warning q-mt-sm"
-                  :class="getDarkModeClass(darkMode)"
-                  v-html="$t('LegacyAddressWarning')"
-                />
-                <div
-                  v-if="isWalletAddress"
-                  class="warning-banner wallet-warning q-mt-sm"
-                  :class="getDarkModeClass(darkMode)"
-                >
-                  {{ $t('SameWalletAddressWarning') }}
-                </div>
-
-                <q-slide-transition :duration="750">
-                  <div v-if="manualAddress && validateAddress(manualAddress)?.valid" class="q-mt-md">
-                    <q-btn
-                      id="send-to"
-                      unelevated
-                      no-caps
-                      class="full-width bg-grad send-to-btn text-white"
-                      size="lg"
-                      @click="() => onScannerDecode(manualAddress, false)"
+                    <div
+                      v-if="isWalletAddress"
+                      class="warning-banner wallet-warning q-mt-sm"
+                      :class="getDarkModeClass(darkMode)"
                     >
-                      <q-icon name="mdi-send" size="20px" class="q-mr-xs"/>
-                      <div class="ellipsis" style="max-width: 80%;">
-                        {{ $t('SendTo', {}, 'Send to') }} {{ shortenAddress(manualAddress) }}
-                      </div>
-                    </q-btn>
-                  </div>
-                </q-slide-transition>
-              </div>
-
-              <!-- Scan QR Options -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-qrcode-scan" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('ScanQRCode', {}, 'Scan QR Code') }}
+                      {{ $t('SameWalletAddressWarning') }}
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('ScanOrUploadQR', {}, 'Scan with camera or upload QR image') }}
+
+                    <q-slide-transition :duration="750">
+                      <div v-if="manualAddress && validateAddress(manualAddress)?.valid" class="q-mt-md">
+                        <q-btn
+                          id="send-to"
+                          unelevated
+                          no-caps
+                          class="full-width bg-grad send-to-btn text-white"
+                          size="lg"
+                          @click="() => onScannerDecode(manualAddress, false)"
+                        >
+                          <q-icon name="mdi-send" size="20px" class="q-mr-xs"/>
+                          <div class="ellipsis" style="max-width: 80%;">
+                            {{ $t('SendTo', {}, 'Send to') }} {{ shortenAddress(manualAddress) }}
+                          </div>
+                        </q-btn>
+                      </div>
+                    </q-slide-transition>
+                  </div>
+
+                  <!-- Scan QR Options -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-qrcode-scan" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('ScanQRCode', {}, 'Scan QR Code') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('ScanOrUploadQR', {}, 'Scan with camera or upload QR image') }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="row q-gutter-sm q-mt-md">
+                      <div class="col">
+                        <q-btn
+                          unelevated
+                          no-caps
+                          class="full-width scan-option-btn"
+                          :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
+                          @click="showQrScanner = true"
+                        >
+                          <div class="column items-center q-py-sm">
+                            <q-icon name="mdi-qrcode-scan" size="32px"/>
+                            <div class="text-caption q-mt-xs">{{ $t('Camera', {}, 'Camera') }}</div>
+                          </div>
+                        </q-btn>
+                      </div>
+                      <div class="col">
+                        <q-btn
+                          unelevated
+                          no-caps
+                          class="full-width scan-option-btn"
+                          :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
+                          @click="$refs['qr-upload'].$refs['q-file'].pickFiles()"
+                        >
+                          <div class="column items-center q-py-sm">
+                            <q-icon name="mdi-upload" size="32px"/>
+                            <div class="text-caption q-mt-xs">{{ $t('Upload', {}, 'Upload') }}</div>
+                          </div>
+                        </q-btn>
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                <div class="row q-gutter-sm q-mt-md">
-                  <div class="col">
-                    <q-btn
-                      unelevated
-                      no-caps
-                      class="full-width scan-option-btn"
-                      :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
-                      @click="showQrScanner = true"
-                    >
-                      <div class="column items-center q-py-sm">
-                        <q-icon name="mdi-qrcode-scan" size="32px"/>
-                        <div class="text-caption q-mt-xs">{{ $t('Camera', {}, 'Camera') }}</div>
-                      </div>
-                    </q-btn>
-                  </div>
-                  <div class="col">
-                    <q-btn
-                      unelevated
-                      no-caps
-                      class="full-width scan-option-btn"
-                      :style="`border: 2px solid ${getThemeColor()}; color: ${getThemeColor()};`"
-                      @click="$refs['qr-upload'].$refs['q-file'].pickFiles()"
-                    >
-                      <div class="column items-center q-py-sm">
-                        <q-icon name="mdi-upload" size="32px"/>
-                        <div class="text-caption q-mt-xs">{{ $t('Upload', {}, 'Upload') }}</div>
-                      </div>
-                    </q-btn>
-                  </div>
-                </div>
-              </div>
+              </transition>
 
               <!-- Send to Other Wallets Option -->
-              <div v-if="otherWallets.length > 0" class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+              <div ref="otherWalletCard" v-if="otherWallets.length > 0" class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
                 <div class="send-option-header">
                   <q-icon name="mdi-wallet" size="28px" class="text-grad"/>
                   <div class="send-option-title">
@@ -228,72 +236,76 @@
                 </q-select>
               </div>
 
-              <!-- Select from Address Book Option -->
-              <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-book-open-variant" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('SelectFromAddressBook', {}, 'Select from Address Book') }}
+              <transition name="send-options-fade">
+                <div v-if="!resolvingOtherWallet" class="send-options-group">
+                  <!-- Select from Address Book Option -->
+                  <div class="send-option-card pt-card q-mb-md" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-book-open-variant" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('SelectFromAddressBook', {}, 'Select from Address Book') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('SelectContactFromAddressBook', {}, 'Choose a contact from your address book') }}
+                        </div>
+                      </div>
                     </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('SelectContactFromAddressBook', {}, 'Choose a contact from your address book') }}
+
+                    <q-btn
+                      unelevated
+                      no-caps
+                      class="full-width bg-grad q-mt-md text-white"
+                      size="lg"
+                      @click="navigateToAddressBook"
+                    >
+                      <q-icon name="mdi-book-open-variant" size="20px" class="q-mr-xs"/>
+                      {{ $t('OpenAddressBook', {}, 'Open Address Book') }}
+                    </q-btn>
+                  </div>
+
+                  <!-- Gift Link Option (only for BCH) -->
+                  <div v-if="asset.id === 'bch'" class="send-option-card pt-card gift-option-card" :class="getDarkModeClass(darkMode)">
+                    <div class="send-option-header">
+                      <q-icon name="mdi-gift" size="28px" class="text-grad"/>
+                      <div class="send-option-title">
+                        <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
+                          {{ $t('ShareableGiftLink', {}, 'Shareable Gift Link') }}
+                        </div>
+                        <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
+                          {{ $t('CreateLinkAnyone', {}, 'Create a link that anyone can claim') }}
+                        </div>
+                      </div>
+                    </div>
+
+                    <q-btn
+                      unelevated
+                      no-caps
+                      class="full-width bg-grad q-mt-md text-white"
+                      size="lg"
+                      @click="navigateToCreateGift"
+                    >
+                      <q-icon name="mdi-gift-open" size="20px" class="q-mr-xs"/>
+                      {{ $t('CreateGiftLink', {}, 'Create Gift Link') }}
+                    </q-btn>
+
+                    <div class="gift-benefits q-mt-md">
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-share-variant" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('ShareViaLink', {}, 'Share via link') }}</span>
+                      </div>
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-account-multiple" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('AnyoneCanClaim', {}, 'Anyone can claim') }}</span>
+                      </div>
+                      <div class="benefit-item" :class="getDarkModeClass(darkMode)">
+                        <q-icon name="mdi-recycle" size="16px" class="q-mr-xs"/>
+                        <span class="text-caption">{{ $t('RecoverIfUnclaimed', {}, 'Recover if unclaimed') }}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
-
-                <q-btn
-                  unelevated
-                  no-caps
-                  class="full-width bg-grad q-mt-md text-white"
-                  size="lg"
-                  @click="navigateToAddressBook"
-                >
-                  <q-icon name="mdi-book-open-variant" size="20px" class="q-mr-xs"/>
-                  {{ $t('OpenAddressBook', {}, 'Open Address Book') }}
-                </q-btn>
-              </div>
-
-              <!-- Gift Link Option (only for BCH) -->
-              <div v-if="asset.id === 'bch'" class="send-option-card pt-card gift-option-card" :class="getDarkModeClass(darkMode)">
-                <div class="send-option-header">
-                  <q-icon name="mdi-gift" size="28px" class="text-grad"/>
-                  <div class="send-option-title">
-                    <div class="text-subtitle1 text-weight-medium" :class="getDarkModeClass(darkMode)">
-                      {{ $t('ShareableGiftLink', {}, 'Shareable Gift Link') }}
-                    </div>
-                    <div class="text-caption" :class="getDarkModeClass(darkMode)" style="opacity: 0.7">
-                      {{ $t('CreateLinkAnyone', {}, 'Create a link that anyone can claim') }}
-                    </div>
-                  </div>
-                </div>
-
-                <q-btn
-                  unelevated
-                  no-caps
-                  class="full-width bg-grad q-mt-md text-white"
-                  size="lg"
-                  @click="navigateToCreateGift"
-                >
-                  <q-icon name="mdi-gift-open" size="20px" class="q-mr-xs"/>
-                  {{ $t('CreateGiftLink', {}, 'Create Gift Link') }}
-                </q-btn>
-
-                <div class="gift-benefits q-mt-md">
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-share-variant" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('ShareViaLink', {}, 'Share via link') }}</span>
-                  </div>
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-account-multiple" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('AnyoneCanClaim', {}, 'Anyone can claim') }}</span>
-                  </div>
-                  <div class="benefit-item" :class="getDarkModeClass(darkMode)">
-                    <q-icon name="mdi-recycle" size="16px" class="q-mr-xs"/>
-                    <span class="text-caption">{{ $t('RecoverIfUnclaimed', {}, 'Recover if unclaimed') }}</span>
-                  </div>
-                </div>
-              </div>
+              </transition>
             </div>
             <div class="q-pa-md text-center text-weight-medium">
               {{ scanner.decodedContent }}
@@ -404,6 +416,7 @@
                         :currentSendPageCurrency="currentSendPageCurrency"
                         :setMaximumSendAmount="setMaximumSendAmount"
                         :defaultSelectedFtChangeAddress="userSelectedChangeAddress"
+                        :ensureChangeAddressOptions="ensureFtChangeAddressData"
                         :walletType="walletType"
                         @on-qr-scanner-click="onQRScannerClick"
                         @on-input-focus="onInputFocus"
@@ -471,8 +484,9 @@
       </template>
 
       <KeyboardSlidePanel
-        :panel-visible="customKeyboardState === 'show' && !sending"
+        :panel-visible="(customKeyboardState === 'show' || (formActive && !disableSending)) && !sending"
         :keyboard-state="customKeyboardState"
+        slide-only
         hide-check-key
         @addKey="setAmount"
         @makeKeyAction="makeKeyAction"
@@ -481,21 +495,13 @@
         <template #slide>
           <DragSlide
             :disable="!canSlide"
+            :amount-bch="totalBchAmountToSend"
             disable-absolute-bottom
             @swiped="slideToSubmit"
+            @large-send-dialog="onLargeSendDialog"
           />
         </template>
       </KeyboardSlidePanel>
-
-      <teleport to="body">
-        <!-- Slide alone: shown when form is active but keyboard is hidden (NFT, pre-filled amounts) -->
-        <DragSlide
-          v-if="customKeyboardState !== 'show' && formActive && !disableSending && !sending"
-          :disable="!canSlide"
-          class="absolute-bottom"
-          @swiped="slideToSubmit"
-        />
-      </teleport>
     </div>
 
     <Pin
@@ -510,7 +516,7 @@
 </template>
 
 <script>
-import { markRaw } from '@vue/reactivity'
+import { markRaw } from 'vue'
 import { pushNotificationsManager } from 'src/boot/push-notifications'
 import { getMnemonic, Wallet, Address } from 'src/wallet'
 import { getNetworkTimeDiff } from 'src/utils/time'
@@ -548,6 +554,7 @@ import * as sendPageUtils from 'src/utils/send-page-utils'
 import { parseRouteString, stringifyRoute } from 'src/router/utils'
 import { processMerchantOtcPoints } from 'src/utils/engagementhub-utils/rewards'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
+import { fetchSwapMarkets } from 'src/wallet/cauldron/tokens'
 import { fetchFavorites } from 'src/utils/asset-settings'
 import { raiseNotifyError } from 'src/utils/notify-utils'
 
@@ -563,13 +570,14 @@ import QrScanner from 'src/components/qr-scanner.vue'
 import SendPageForm from 'src/components/send-page/SendPageForm.vue'
 import QRUploader from 'src/components/QRUploader'
 import PointsReceivedDialog from 'src/components/rewards/dialogs/PointsReceivedDialog.vue'
-import LoadingWalletDialog from 'src/components/multi-wallet/LoadingWalletDialog.vue'
 import SendSuccessPage from 'src/components/send-page/SendSuccessPage.vue'
 import JppPaymentSuccessPanel from 'src/components/send-page/JppPaymentSuccessPanel.vue'
 import { hexToRef } from 'src/utils/reference-id-utils'
 import { MultiCauldronPoolTracker } from 'src/wallet/cauldron/pool-tracker'
 import { executeSendWithCauldron, prepareSendWithCauldron, CauldronSendError, calculateMaxSpendableForCauldron, TradePrepErrorCode } from 'src/wallet/cauldron/send'
 import { debounce } from 'quasar'
+import { processEliteEligibility } from 'src/utils/engagementhub-utils/elite-program'
+import { buildEliteOtcClaim } from 'src/utils/engagementhub-utils/elite-claim'
 
 const erc721IdRegexp = /erc721\/(0x[0-9a-f]{40}):(\d+)/i
 const SEND_SUCCESS_PENDING_KEY = 'paytaca-send-success-pending'
@@ -589,7 +597,6 @@ export default {
     SendPageForm,
     QRUploader,
     PointsReceivedDialog,
-    LoadingWalletDialog,
     Pin,
     BiometricWarningAttempt,
     SendSuccessPage,
@@ -720,13 +727,17 @@ export default {
 
       calculatingCauldronTrade: false,
       poolTracker: new MultiCauldronPoolTracker({
+        enableGuanaco: () => !this.$store.getters['global/isChipnet'],
         reconnectionOpts: { enable: true, baseInterval: 3000, exponentialBackoff: 1.25, maxAttempts: 10 },
       }),
       /** @type {(import("@cashlab/cauldron").TradeResult | undefined)[]} */
       tradeResults: [],
+      approvedConversion: null,
+      preparedConversion: null,
       /** @type {(import("src/wallet/cauldron/send").TradePrepErrorCode | undefined)[]} */
       cauldronTradePrepErrors: [],
-      cauldronPayWithTokens: [],
+      swapMarkets: [],
+      chipnetPayWithTokens: [],
 
       /** @type {Wallet} */
       wallet: null,
@@ -753,6 +764,9 @@ export default {
       isLegacyAddress: false,
       isWalletAddress: false,
       userSelectedChangeAddress: '',
+      ftConnectedAppsLoaded: false,
+      ftConnectedAppsLoadPromise: null,
+      ftWalletAddressesLoadPromise: null,
       focusedInputField: '',
       isScrolledToBottom: false,
       priceId: null,
@@ -760,12 +774,27 @@ export default {
       priceIdCurrency: null,
       selectedOtherWallet: null,
       generatingOtherWalletAddress: false,
+      resolvingOtherWallet: false,
       showSendSuccessPage: false,
       autoFocusTriggered: false
     }
   },
 
   computed: {
+    cauldronPayWithTokens () {
+      if (this.isChipnet) return this.chipnetPayWithTokens
+      const assets = new Map(this.$store.getters['assets/getAssets']
+        .filter(asset => asset?.balance > 0)
+        .map(asset => [asset.id, asset]))
+      return this.swapMarkets.flatMap(market => {
+        const asset = assets.get('ct/' + market.token_id)
+        if (!asset) return []
+        const registryDecimals = market.bcmr?.token?.decimals
+        if (asset.decimals != null && registryDecimals != null && Number(asset.decimals) !== registryDecimals) return []
+        const decimals = asset.decimals == null ? registryDecimals : Number(asset.decimals)
+        return Number.isInteger(decimals) && decimals >= 0 && decimals <= 100 ? [{ ...asset, decimals }] : []
+      })
+    },
     darkMode () {
       return this.$store.getters['darkmode/getStatus']
     },
@@ -846,6 +875,13 @@ export default {
     selectedMarketCurrency () {
       const currency = this.$store.getters['market/selectedCurrency']
       return currency && currency.symbol
+    },
+    totalBchAmountToSend () {
+      if (this.assetId !== 'bch' || this.isNFT) return 0
+      return this.recipients.reduce(
+        (sum, recipient) => sum + Math.round((Number(recipient.amount) || 0) * 1e8),
+        0
+      ) / 1e8
     },
     canSlide () {
       if (this.sending || this.disableSending) return false
@@ -1545,7 +1581,6 @@ export default {
       // skip the usual route when found a valid JSON payment protocol url
       if (paymentUriData?.jpp?.valid) {
         this.jpp = await sendPageUtils.handleJpp(paymentUriData.jpp.paymentUri, this.darkMode)
-        window.jpp = this.jpp;
         return
       }
 
@@ -1968,9 +2003,39 @@ export default {
     },
 
     // sending
+    conversionApprovalKey () {
+      return JSON.stringify([
+        this.$store.getters['global/getWalletIndex'], this.isChipnet, getWalletByNetwork(this.wallet, 'bch')?.walletHash,
+        this.asset?.id, this.asset?.decimals, this.bip21Expires,
+        this.recipients.map((recipient, index) => {
+          const extra = this.inputExtras[index]
+          const result = this.tradeResults[index]
+          return [recipient.recipientAddress, recipient.amount, recipient.cauldronAmount, extra?.setMax,
+            extra?.cauldron?.enable, extra?.cauldron?.token?.token_id, extra?.cauldron?.token?.bcmr?.token?.decimals,
+            result?.entries.map(entry => [Array.from(entry.pool.outpoint.txhash), entry.pool.outpoint.index,
+              String(entry.supply), String(entry.demand)])]
+        }),
+      ])
+    },
+    onLargeSendDialog (isOpen) {
+      if (isOpen && this.customKeyboardState === 'show') {
+        this.customKeyboardState = 'dismiss'
+      }
+    },
     async slideToSubmit (reset = () => {}) {
       const vm = this
 
+      if (vm.sending) return
+      vm.approvedConversion = null
+      if (vm.inputExtras.some(extra => extra.cauldron.enable)) {
+        const key = vm.conversionApprovalKey()
+        if (key !== vm.preparedConversion || vm.inputExtras.some((extra, i) => extra.cauldron.enable && !vm.tradeResults[i])) {
+          reset()
+          raiseNotifyError(vm.$t('InvalidTradeResult'))
+          return
+        }
+        vm.approvedConversion = key
+      }
       if (vm.bip21Expires) {
         const expires = parseInt(vm.bip21Expires)
         const now = Math.floor(Date.now() / 1000) + (vm.networkTimeDiff / 1000)
@@ -2039,6 +2104,15 @@ export default {
     async handleSubmit () {
       const vm = this
       const hasCauldronEnabled = vm.inputExtras.some(inputExtra => inputExtra.cauldron.enable);
+      if (vm.sending) return
+      const approval = vm.approvedConversion
+      vm.approvedConversion = null
+      const stillAuthorized = () => approval === vm.conversionApprovalKey() && vm.$route.name === 'transaction-send' &&
+        (!vm.bip21Expires || Number(vm.bip21Expires) > Date.now() / 1000 + vm.networkTimeDiff / 1000)
+      if ((approval || hasCauldronEnabled) && !stillAuthorized()) {
+        raiseNotifyError(vm.$t('InvalidTradeResult'))
+        return
+      }
       const toSendData = vm.recipients
 
       // check if total amount being sent is greater than current wallet amount
@@ -2076,10 +2150,10 @@ export default {
       // Placed here to include calculation `totalFiatAmountSent` and `totalAmountSend`, although;
       // this data will be lacking since there's potentially bch & one or more cashtokens actually sent
       if (hasCauldronEnabled) {
+        const cauldronBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
         try {
           vm.customKeyboardState = 'dismiss'
           vm.sending = true
-          const cauldronBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
           const broadcastResult = await sendPageUtils.withTimeout(
             executeSendWithCauldron({
               asset: vm.asset,
@@ -2087,9 +2161,11 @@ export default {
               inputExtras: vm.inputExtras,
               tradeResults: vm.tradeResults,
               bchWallet: getWalletByNetwork(vm.wallet, 'bch'),
+              walletIndex: vm.$store.getters['global/getWalletIndex'],
+              stillAuthorized,
             })
           );
-          vm.submitPromiseResponseHandler(broadcastResult, vm.walletType);
+          await vm.submitPromiseResponseHandler(broadcastResult, vm.walletType);
         } catch(error) {
           if (error?.message === 'Broadcast request timed out') {
             vm.handleBroadcastError(error, cauldronBalanceBefore)
@@ -2516,6 +2592,10 @@ export default {
     async loadCauldronPayWithTokens () {
       if (this.isNFT || this.assetId !== 'bch') return
       try {
+        if (!this.isChipnet) {
+          this.swapMarkets = await fetchSwapMarkets()
+          return
+        }
         const favorites = await fetchFavorites()
         if (!Array.isArray(favorites)) return
         const tokens = favorites
@@ -2536,7 +2616,7 @@ export default {
             }
           })
           .filter(Boolean)
-        this.cauldronPayWithTokens = tokens
+        this.chipnetPayWithTokens = tokens
       } catch (error) {
         console.warn('[Send] Failed to load favorite tokens for Cauldron:', error)
       }
@@ -2587,6 +2667,7 @@ export default {
       );
 
       this.tradeResults = tradeResults;
+      this.preparedConversion = this.conversionApprovalKey();
       this.cauldronTradePrepErrors = tradeErrors;
       this.calculatingCauldronTrade = !this.inputExtras.every((inputExtra, index) => {
         if (!inputExtra.cauldron.enable) return true;
@@ -2708,6 +2789,55 @@ export default {
         this.userSelectedChangeAddress = this.connectedApps[0].wallet_address
       }
     },
+    ensureFtConnectedApps () {
+      if (!this.isCashToken || this.isNFT || this.ftConnectedAppsLoaded) {
+        return Promise.resolve()
+      }
+      if (this.ftConnectedAppsLoadPromise) return this.ftConnectedAppsLoadPromise
+
+      if (this.$store.getters['global/walletConnectedApps']?.length) {
+        this.ftConnectedAppsLoaded = true
+        this.setDefaultFtChangeAddress()
+        return Promise.resolve()
+      }
+
+      const loadPromise = this.$store.dispatch('global/loadWalletConnectedApps')
+        .then(() => {
+          this.ftConnectedAppsLoaded = true
+          this.setDefaultFtChangeAddress()
+        })
+        .catch(error => {
+          console.error('Error loading connected apps:', error)
+        })
+        .finally(() => {
+          if (this.ftConnectedAppsLoadPromise === loadPromise) {
+            this.ftConnectedAppsLoadPromise = null
+          }
+        })
+
+      this.ftConnectedAppsLoadPromise = markRaw(loadPromise)
+      return this.ftConnectedAppsLoadPromise
+    },
+    async ensureFtChangeAddressData () {
+      if (!this.isCashToken || this.isNFT) return
+      await this.ensureFtConnectedApps()
+      if (!this.connectedApps?.length || this.$store.getters['global/walletAddresses']?.length) {
+        return
+      }
+      if (!this.ftWalletAddressesLoadPromise) {
+        const loadPromise = this.$store.dispatch('global/loadWalletAddresses')
+          .catch(error => {
+            console.error('Error loading wallet addresses:', error)
+          })
+          .finally(() => {
+            if (this.ftWalletAddressesLoadPromise === loadPromise) {
+              this.ftWalletAddressesLoadPromise = null
+            }
+          })
+        this.ftWalletAddressesLoadPromise = markRaw(loadPromise)
+      }
+      await this.ftWalletAddressesLoadPromise
+    },
 
     // amount and balance conversion and adjustment
     convertToFiatAmount (amount) {
@@ -2819,6 +2949,24 @@ export default {
       this.saveSendSuccessPending()
     },
 
+    claimEliteEligibility (txid, { isConsolidation = false } = {}) {
+      const payload = buildEliteOtcClaim({
+        isChipnet: this.isChipnet,
+        isConsolidation,
+        txid,
+        assetId: this.assetId,
+        isNFT: this.isNFT,
+        recipients: this.recipients,
+        inputExtras: this.inputExtras,
+        customerAddress: sendPageUtils.getWallet('bch')?.lastAddress
+      })
+      if (!payload) return
+
+      processEliteEligibility(payload).catch(error => {
+        console.warn('[Send] Elite eligibility API failed:', error)
+      })
+    },
+
     async submitPromiseResponseHandler (result, walletType) {
       const vm = this
 
@@ -2831,43 +2979,49 @@ export default {
         const isConsolidation = await vm.checkConsolidationViaAddressInfo()
         if (vm.chatRoomId) {
           vm.redirectToChatAfterTip(result.txid)
-        } else if (isConsolidation) {
+          return
+        }
+
+        vm.claimEliteEligibility(result.txid, { isConsolidation })
+
+        if (isConsolidation) {
           vm.showSendSuccess()
-        } else {
-          // Redirect to transaction detail with state so it can show tx before watchtower indexes
-          try {
-            const { route, query, state } = vm.buildTransactionDetailState(result.txid, { timestamp: vm.txTimestamp })
-            await vm.$router.push({
-              name: route,
-              params: { txid: result.txid },
-              query,
-              state
-            })
-            
-            // Handle points in background (non-blocking) – do not delay success feedback
-            processMerchantOtcPoints({
-              ref_id: hexToRef(result.txid.substring(0, 6)),
-              tx_id: result.txid,
-              customer_address: sendPageUtils.getWallet('bch')?.lastAddress,
-              merchant_address: this.recipients[0].recipientAddress,
-              bch_spent: Number(this.recipients[0].amount)
-            }).then(resp => {
-              if (resp) {
-                vm.$q.dialog({
-                  component: PointsReceivedDialog,
-                  componentProps: {
-                    merchantName: resp.merchant_name ?? ''
-                  }
-                })
-              }
-            }).catch(err => {
-              console.warn('[Send] Points API failed:', err)
-            })
-          } catch (e) {
-            console.error('[Send] redirect failed:', e)
-            vm.sending = false
-            raiseNotifyError(vm.$t('NavigationError'))
-          }
+          return
+        }
+
+        // Redirect to transaction detail with state so it can show tx before watchtower indexes
+        try {
+          const { route, query, state } = vm.buildTransactionDetailState(result.txid, { timestamp: vm.txTimestamp })
+          await vm.$router.push({
+            name: route,
+            params: { txid: result.txid },
+            query,
+            state
+          })
+
+          // Handle points in background (non-blocking) – do not delay success feedback
+          processMerchantOtcPoints({
+            ref_id: hexToRef(result.txid.substring(0, 6)),
+            tx_id: result.txid,
+            customer_address: sendPageUtils.getWallet('bch')?.lastAddress,
+            merchant_address: this.recipients[0].recipientAddress,
+            bch_spent: Number(this.recipients[0].amount)
+          }).then(resp => {
+            if (resp) {
+              vm.$q.dialog({
+                component: PointsReceivedDialog,
+                componentProps: {
+                  merchantName: resp.merchant_name ?? ''
+                }
+              })
+            }
+          }).catch(err => {
+            console.warn('[Send] Points API failed:', err)
+          })
+        } catch (e) {
+          console.error('[Send] redirect failed:', e)
+          vm.sending = false
+          raiseNotifyError(vm.$t('NavigationError', {}, 'Navigation error'))
         }
       } else sendPageUtils.submitPromiseErrorResponseHandler(result, walletType)
     },
@@ -2883,7 +3037,7 @@ export default {
         raiseNotifyError(vm.$t('BroadcastTimedOut', {}, 'Broadcast timed out. The backend took too long to respond.'))
       } else if (errorMessage) {
         console.warn('[Send] Broadcast error:', error)
-        raiseNotifyError(vm.$t('BroadcastFailed', {}, 'Broadcast failed') + ': ' + errorMessage)
+        raiseNotifyError(vm.$t('BroadcastFailed', {}, 'Failed to broadcast transaction.') + ': ' + errorMessage)
       }
 
       // Check if the transaction was actually broadcast despite the error/timeout
@@ -3072,16 +3226,24 @@ export default {
       }
     },
 
+    centerOtherWalletCard () {
+      this.$nextTick(() => {
+        this.$refs.otherWalletCard?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    },
+
     /**
      * Handle wallet selection from dropdown
      * @param {Object} selectedWallet - The selected wallet object with { index, name, walletHash }
      */
     async onOtherWalletSelected (selectedWallet) {
+      const vm = this
       if (!selectedWallet || typeof selectedWallet.index !== 'number') {
+        vm.resolvingOtherWallet = false
         return
       }
 
-      const vm = this
+      vm.resolvingOtherWallet = true
       vm.generatingOtherWalletAddress = true
 
       try {
@@ -3231,38 +3393,18 @@ export default {
         vm.selectedOtherWallet = null
       } finally {
         vm.generatingOtherWalletAddress = false
+        vm.resolvingOtherWallet = false
       }
     }
-  },
-
-  async beforeMount () {
-    const loadTasks = []
-
-    const vm = this
-    if (Object.keys(vm.$store.getters['global/lastAddressAndIndex'] || {}).length === 0) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletLastAddressIndex'))
-    }
-    if (!vm.$store.getters['global/walletConnectedApps']) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletConnectedApps'))
-    }
-    if (!vm.$store.getters['global/walletAddresses']) {
-      loadTasks.push(vm.$store.dispatch('global/loadWalletAddresses'))
-    }
-
-    if (!loadTasks.length) return
-
-    const dialog = this.$q.dialog({
-      component: LoadingWalletDialog,
-      componentProps: { loadingText: 'ProcessingNecessaryDetails' }
-    })
-
-    await Promise.allSettled(loadTasks)
-    dialog.hide()
   },
 
   async mounted () {
     const vm = this
     vm.updateNetworkDiff()
+
+    if (vm.isCashToken && !vm.isNFT) {
+      vm.ensureFtConnectedApps()
+    }
     
     // Check if asset data was passed from select-asset page
     // This allows immediate rendering with correct logo and details
@@ -3527,10 +3669,36 @@ export default {
       max-width: 600px;
       margin: 0 auto;
       animation: fadeIn 0.4s ease-out;
+
+      &.is-resolving {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: calc(100vh - 60px);
+      }
     }
 
     .send-options-header {
       animation: slideDown 0.4s ease-out;
+    }
+
+    .send-options-group {
+      width: 100%;
+    }
+
+    .send-options-fade-enter-active,
+    .send-options-fade-leave-active {
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .send-options-fade-enter-from,
+    .send-options-fade-leave-to {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .send-options-fade-leave-active {
+      pointer-events: none;
     }
 
     // Send Option Cards

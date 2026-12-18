@@ -60,9 +60,7 @@ export default {
     methods: {
         formatCurrency,
         selectTransaction (index) {
-            this.transactions[index].selected = !this.transactions[index].selected
-
-            if (this.transactions[index].selected) {
+            if (!this.transactions[index].selected) {
                 this.$emit('select', this.transactions[index])
                 // this.transactions.push(this.transactionList[index])
             } else {

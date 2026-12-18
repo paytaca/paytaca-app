@@ -25,14 +25,14 @@
             <div class="text-subtitle-2 text-center text-bow-muted">{{ $t('DownloadTransactionProposalFileHint') }}</div>
           </div>
           <div>
-            <q-btn color="primary" class="button-default" :class="darkMode ? 'dark' : 'light'" round :disabled="pst.id || !pst.wallet?.id">
-              <q-icon class="default-text-color"  size="24px" name="cloud_upload" @click="handleUploadProposal"/>
+            <q-btn color="primary" class="button-default" :class="darkMode ? 'dark' : 'light'" round :disabled="uploadDisabled" @click="handleUploadProposal">
+              <q-icon class="default-text-color"  size="24px" name="cloud_upload" />
               <q-badge v-if="pst.id" floating size="xs" color="green" rounded>
                 <q-icon name="check" size="xs"></q-icon>
               </q-badge>
             </q-btn>
             <div class="q-pt-xs text-center text-capitalize text-bold" style="font-size: 13px;">{{ $t('UploadProposalToCoordinatorServer') }}</div>
-            <div class="text-subtitle-2 text-center text-bow-muted">{{ $t('UploadProposalToCoordinatorServerHint') }}</div>
+            <div class="text-subtitle-2 text-center text-bow-muted">{{ uploadHint }}</div>
           </div>
         </div>
       </q-card-section>
@@ -43,6 +43,7 @@
   </q-dialog>
 </template>
 <script setup> 
+import { computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { Pst } from 'src/lib/multisig'
@@ -50,13 +51,38 @@ import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 const { t: $t } = useI18n()
 
-// eslint-disable-next-line no-undef
 const props = defineProps({
   darkMode: Boolean,
   pst: Pst
 })
 
-// eslint-disable-next-line no-undef
+const signersWithXprv = computed(() => {
+  return (props.pst?.wallet?.signers || []).filter(signer => Boolean(signer.xprv))
+})
+
+const uploadState = computed(() => {
+  if (!props.pst) return 'unavailable'
+  if (props.pst.id) return 'already-uploaded'
+  if (!props.pst.wallet?.id) return 'wallet-not-uploaded'
+  if (!signersWithXprv.value.length) return 'no-device-signer'
+  return 'ready'
+})
+
+const uploadDisabled = computed(() => uploadState.value !== 'ready')
+
+const uploadHint = computed(() => {
+  switch (uploadState.value) {
+    case 'already-uploaded':
+      return $t('UploadProposalAlreadyUploaded')
+    case 'wallet-not-uploaded':
+      return $t('UploadProposalWalletNotUploaded')
+    case 'no-device-signer':
+      return $t('UploadProposalRequiresDeviceSigner')
+    default:
+      return $t('UploadProposalToCoordinatorServerHint')
+  }
+})
+
 defineEmits([
   ...useDialogPluginComponent.emits
 ])
@@ -72,6 +98,7 @@ const handleDownloadProposal = () => {
 }
 
 const handleUploadProposal = () => {
+  if (uploadDisabled.value) return
   onDialogOK({ action: 'upload-proposal', pst: props.pst })
 }
 

@@ -12,9 +12,10 @@ import { defaultSpendLimitSats } from './constants';
 import { createTapToPay } from './contract/tap-to-pay';
 import { backend } from './backend';
 import { loadWallet, INSUFFICIENT_BALANCE_CODE } from '../wallet';
-import { loadCardUser } from './user';
+import { getChangeAddress } from 'src/utils/send-page-utils';
+import { isTokenAddress } from 'src/utils/address-utils.js';
+import { reverseHex } from 'src/marketplace/escrow/utils.js';
 import { 
-  createCardActivationAttempt,
   saveCardActivationAttempt, 
   updateCardActivationAttempt, 
   getCardActivationAttempt,
@@ -56,6 +57,7 @@ export class Card {
    */
   set raw(data) {
     this._rawData = data;
+    this._cashInPolicy = null;
   }
 
   /**
@@ -96,6 +98,61 @@ export class Card {
    */
   get cashAddress() {
     return this._contractSource?.cash_address;
+  }
+
+  get contractRevision() {
+    const contract = this._contractSource;
+    return this._cashInPolicy?.contract === contract
+      ? this._cashInPolicy.revision
+      : contract?.revision;
+  }
+
+  get cashInAddress() {
+    const contract = this._contractSource;
+    const allowed = this._cashInPolicy?.contract === contract
+      ? this._cashInPolicy.allowed
+      : contract?.cash_in_allowed === true;
+    return allowed ? contract?.cash_address : undefined;
+  }
+
+  async refreshCashInPolicy() {
+    const contract = this._contractSource;
+    if (!contract?.contract_id || !contract.cash_address || !this.id) return undefined;
+
+    const request = (this.cashInPolicyRequest ?? 0) + 1;
+    this.cashInPolicyRequest = request;
+    let currentContract;
+    try {
+      const { data } = await backend.get(`/cards/${this.id}/`);
+      currentContract = data?.contract;
+    } catch (error) {
+      cardLogger.warn('Unable to refresh card cash-in policy:', error.message);
+    }
+
+    if (request !== this.cashInPolicyRequest || contract !== this._contractSource) return undefined;
+    const sameContract = contract.contract_id === currentContract?.contract_id &&
+      contract.cash_address === currentContract.cash_address &&
+      contract.token_address === currentContract.token_address;
+    this._cashInPolicy = {
+      contract,
+      allowed: sameContract && currentContract.cash_in_allowed === true,
+      revision: sameContract ? currentContract.revision : contract.revision
+    };
+    return this.cashInAddress;
+  }
+
+  async cashIn(amount, token, tokenAmount) {
+    const cashAddress = this.cashInAddress;
+    const address = token ? this.tokenAddress : cashAddress;
+    if (!cashAddress || !address) return { success: false };
+
+    this._assertWallet();
+    const wallet = await this.wallet.getRawWallet();
+    const changeAddress = await getChangeAddress('bch', { isChipnet: wallet.isChipnet });
+    const refreshedAddress = await this.refreshCashInPolicy();
+    if (cashAddress !== refreshedAddress || cashAddress !== this.cashInAddress ||
+        (token && address !== this.tokenAddress)) return { success: false };
+    return wallet.sendBch(amount, address, changeAddress, token, tokenAmount);
   }
 
   /**
@@ -869,31 +926,35 @@ export class Card {
 
   /**
    * Gets the card's global auth NFT
-   * @returns {Promise<Object>}
+   * @returns {Promise<Object|null>}
    */
   async getGlobalAuthNft() {
-    const authTokenUtxos = await this.getAuthTokenUtxos();
-    const globalAuthNft = authTokenUtxos.find(utxo => {
-      const mutableNft = utxo?.token?.nft?.capability === 'mutable'
-      if (!mutableNft) return false
+    const { tokenAddress, ownershipCategory } = this;
+    if (!isTokenAddress(tokenAddress) || !/^[0-9a-f]{64}$/i.test(ownershipCategory)) return null;
 
-      const commitment = utxo?.token?.nft?.commitment
-      if (!commitment) return false
-
-      const decodedCommitment = decodeCommitment(commitment)
-      if (!decodedCommitment) return false
-
-      return decodedCommitment.hash === ""
-    });
-
-    if (!globalAuthNft) {
-      return {}
+    this._assertContract();
+    const ownershipTokens = await this.contract.getTokenUtxos(ownershipCategory, tokenAddress);
+    const categories = new Set();
+    for (const { token } of ownershipTokens) {
+      const commitment = token?.nft?.commitment;
+      if (token?.category === ownershipCategory && /^01[0-9a-f]{64}$/i.test(commitment)) {
+        categories.add(reverseHex(commitment.slice(2)));
+      }
     }
+    if (categories.size !== 1) return null;
 
-    const decodedCommitment = decodeCommitment(globalAuthNft.token.nft.commitment)
-    const result = { ...globalAuthNft, ...decodedCommitment }
-    return result
+    const [category] = categories;
+    const authTokens = await this.contract.getTokenUtxos(category, tokenAddress);
+    const globalTokens = authTokens.filter(({ token }) => {
+      return token?.category === category && token.nft?.capability === 'mutable' &&
+        /^0[01][0-9a-f]{16}$/i.test(token.nft.commitment);
+    });
+    if (globalTokens.length !== 1) return null;
+
+    const [globalToken] = globalTokens;
+    return { ...globalToken, ...decodeCommitment(globalToken.token.nft.commitment) };
   }
+
 
   /**
    * Updates the card's alias

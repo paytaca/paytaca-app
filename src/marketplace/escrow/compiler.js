@@ -1,4 +1,4 @@
-import { addressToPkHash } from "src/utils/crypto"
+import { addressPayloadHash } from "src/utils/crypto"
 import { Escrow } from "./contracts/escrow"
 
 /**
@@ -6,10 +6,10 @@ import { Escrow } from "./contracts/escrow"
  */
 export function escrowContractToCashscriptParams(escrowContract) {
   return {
-    buyerPkHash: addressToPkHash(escrowContract.buyerAddress),
-    sellerPkHash: addressToPkHash(escrowContract.sellerAddress),
-    servicerPkHash: addressToPkHash(escrowContract.servicerAddress),
-    arbiterPkHash: addressToPkHash(escrowContract.arbiterAddress),
+    buyerPkHash: addressPayloadHash(escrowContract.buyerAddress),
+    sellerPkHash: addressPayloadHash(escrowContract.sellerAddress),
+    servicerPkHash: addressPayloadHash(escrowContract.servicerAddress),
+    arbiterPkHash: addressPayloadHash(escrowContract.arbiterAddress),
     feePoolAddress: escrowContract?.deliveryFeeKeyNft?.feePoolContract?.address || '',
 
     amount: parseInt(escrowContract?.amountSats),

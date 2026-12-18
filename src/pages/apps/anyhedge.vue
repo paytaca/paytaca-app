@@ -29,6 +29,29 @@
       />
     </q-tabs>
 
+    <q-banner
+      v-if="creationCutoffReached"
+      class="br-15 q-mx-md q-mb-md q-mt-sm pt-card text-bow"
+      :class="getDarkModeClass(darkMode)"
+    >
+      <template v-slot:avatar>
+        <q-icon name="info" color="warning" />
+      </template>
+      <div class="text-body2 text-weight-medium">{{ $t('AnyHedgeNewContractsUnavailable') }}</div>
+      <div class="text-caption q-mt-xs">{{ $t('AnyHedgeNewContractsUnavailableInfo') }}</div>
+      <q-btn
+        flat
+        dense
+        no-caps
+        size="sm"
+        icon-right="open_in_new"
+        :label="$t('LearnMore')"
+        href="https://www.bchbull.com/retirement-faq"
+        target="_blank"
+        class="q-mt-xs q-px-none"
+      />
+    </q-banner>
+
     <q-card
       class="br-15 q-mx-md q-mb-md q-mt-sm pt-card text-bow"
       :class="getDarkModeClass(darkMode)"
@@ -82,7 +105,7 @@
                 </template>
               </div>
               <q-btn
-                v-if="!showCreateHedgeForm"
+                v-if="!creationCutoffReached && !showCreateHedgeForm"
                 icon="add"
                 padding="xs"
                 round
@@ -95,7 +118,7 @@
         </q-card-section>
 
         <q-slide-transition>
-          <q-card-section v-if="showCreateHedgeForm" style="border-top: 1px solid gray">
+          <q-card-section v-if="showCreateHedgeForm && !creationCutoffReached" style="border-top: 1px solid gray">
             <CreateHedgeForm
               ref="createHedgeFormRef"
               :wallet="wallet"
@@ -124,7 +147,7 @@
                 </div>
               </div>
               <q-btn
-                v-if="!showCreateLongForm"
+                v-if="!creationCutoffReached && !showCreateLongForm"
                 icon="add"
                 padding="xs"
                 round
@@ -136,7 +159,7 @@
           </div>
         </q-card-section>
         <q-slide-transition>
-          <q-card-section v-if="showCreateLongForm" style="border-top: 1px solid gray">
+          <q-card-section v-if="showCreateLongForm && !creationCutoffReached" style="border-top: 1px solid gray">
             <CreateHedgeForm
               ref="createHedgeFormRef"
               position="long"
@@ -200,9 +223,9 @@
           </div>
           <q-separator :dark="darkMode" inset/>
           <q-card-section v-if="fetchingHedgeOffers" class="q-gutter-y-md">
-            <q-skeleton v-for="i in 3" type="rect"/>
+            <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
-          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="hedgeOffers" @removed="removedHedgeOffer" @updated="updateHedgeOffersCount()"/>
+          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="hedgeOffers" @removed="removedHedgeOffer" @updated="hedgeOffer => { replaceHedgeOffer(hedgeOffer); updateHedgeOffersCount() }"/>
           <div class="row justify-center">
             <LimitOffsetPagination
               :pagination-props="{
@@ -221,7 +244,7 @@
         <q-separator/>
         <q-expansion-item ref="hedgesDrawerRef" :label="$t('HedgePositions')" default-opened>
           <q-card-section v-if="fetchingContracts" class="q-gutter-y-md">
-            <q-skeleton v-for="i in 3" type="rect"/>
+            <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
           <HedgeContractsList v-else ref="hedgesListRef" :contracts="contracts" view-as="short" :wallet="wallet"/>
           <div class="row justify-center">
@@ -286,9 +309,9 @@
           </div>
           <q-separator :dark="darkMode" inset/>
           <q-card-section v-if="fetchingLongOffers" class="q-gutter-y-md">
-            <q-skeleton v-for="i in 3" type="rect"/>
+            <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
-          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="longOffers" @removed="removedHedgeOffer" @updated="updateLongOffer()"/>
+          <HedgeOffersList v-else ref="offersListRef" :hedge-offers="longOffers" @removed="removedHedgeOffer" @updated="hedgeOffer => { replaceHedgeOffer(hedgeOffer); updateLongOffersCount() }"/>
           <div class="row justify-center">
             <LimitOffsetPagination
               :pagination-props="{
@@ -307,7 +330,7 @@
         <q-separator/>
         <q-expansion-item ref="hedgesDrawerRef" :label="$t('LongPositions')" default-opened>
           <q-card-section v-if="fetchingLongPositions" class="q-gutter-y-md">
-            <q-skeleton v-for="i in 3" type="rect"/>
+            <q-skeleton v-for="i in 3" :key="i" type="rect"/>
           </q-card-section>
           <HedgeContractsList ref="hedgesListRef" v-else :contracts="longPositions" view-as="long" :wallet="wallet"/>
           <div class="row justify-center">
@@ -342,6 +365,7 @@ import { bus } from 'src/wallet/event-bus'
 import { getMnemonic, Wallet } from '../../wallet'
 import { anyhedgeBackend, connectWebsocketUpdates, generalProtocolLPBackend } from '../../wallet/anyhedge/backend'
 import { formatUnits, ellipsisText, parseHedgePositionData, parseHedgePositionOffer, formatPositionOfferStatus, resolvePositionOfferColor } from '../../wallet/anyhedge/formatters'
+import { isNewContractCreationDisabled, NEW_CONTRACT_CUTOFF_TIMESTAMP } from '../../wallet/anyhedge/retirement'
 import { ref, computed, markRaw, onMounted, inject, onUnmounted, watch } from 'vue'
 import { useStore } from 'vuex'
 import { useQuasar, scroll } from 'quasar'
@@ -370,6 +394,9 @@ const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const denomination = computed(() => $store.getters['global/denomination'])
 const theme = computed(() => $store.getters['global/theme'])
 const selectedAccountType = ref('short')
+
+const creationCutoffReached = ref(isNewContractCreationDisabled())
+let creationCutoffTimeout = null
 
 const hedgesDrawerRef = ref()
 const hedgesListRef = ref()
@@ -936,6 +963,26 @@ function fetchLongOffers(pagination) {
 
 // long positions
 const showCreateLongForm = ref(false)
+
+watch(creationCutoffReached, (reached) => {
+  if (!reached) return
+  showCreateHedgeForm.value = false
+  showCreateLongForm.value = false
+})
+
+function scheduleCreationCutoffCheck () {
+  clearTimeout(creationCutoffTimeout)
+  creationCutoffTimeout = null
+  creationCutoffReached.value = isNewContractCreationDisabled()
+  if (creationCutoffReached.value) return
+  const delay = Math.min(
+    NEW_CONTRACT_CUTOFF_TIMESTAMP - Date.now() + 1000,
+    0x7FFFFFFF,
+  )
+  creationCutoffTimeout = setTimeout(scheduleCreationCutoffCheck, Math.max(delay, 1000))
+}
+onMounted(() => scheduleCreationCutoffCheck())
+onUnmounted(() => clearTimeout(creationCutoffTimeout))
 const longAccount = ref({ wallet_hash: '' })
 const fetchingLongAccount = ref(false)
 const showAddLiquidityForm = ref(false)
@@ -1005,13 +1052,17 @@ function refetchHedgePositionOffer(hedgeOfferId) {
       const hedgeOffer = parseHedgePositionOffer(response?.data)
       if (hedgeOffer?.hedgePosition) hedgeOffer.hedgePosition = await hedgeOffer.hedgePosition
 
-      const hedgeOffersListIndex = hedgeOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
-      if (hedgeOffersListIndex >= 0) hedgeOffers.value[hedgeOffersListIndex] = hedgeOffer
-
-      const longOffersListIndex = longOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
-      if (longOffersListIndex >= 0) longOffers.value[longOffersListIndex] = hedgeOffer
+      replaceHedgeOffer(hedgeOffer)
       return Promise.resolve(response)
     })
+}
+
+function replaceHedgeOffer(hedgeOffer) {
+  const hedgeOffersListIndex = hedgeOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
+  if (hedgeOffersListIndex >= 0) hedgeOffers.value[hedgeOffersListIndex] = hedgeOffer
+
+  const longOffersListIndex = longOffers.value.findIndex(_hedgeOffer => _hedgeOffer?.id === hedgeOffer?.id)
+  if (longOffersListIndex >= 0) longOffers.value[longOffersListIndex] = hedgeOffer
 }
 
 
@@ -1132,7 +1183,7 @@ async function displayContractFromNotification(data={address: '', position: '' }
   else if (_position == 'long') contractsListRef = longPositions
 
   if (contractsListRef) {
-    const index = contractsListRef.value.findIndex(contract => contract?.address == contract?.address)
+    const index = contractsListRef.value.findIndex(listContract => listContract?.address == contract?.address)
     if (index >= 0) contractsListRef.value[index] = contract
     else contractsListRef.value.unshift(contract)
   }

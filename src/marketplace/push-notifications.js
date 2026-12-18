@@ -74,6 +74,7 @@ class MarketplacePushNotificationsManager {
     const userId = opts?.userId
     const multiWalletIndex = opts?.multiWalletIndex
     if (!customerId && !userId) return
+    if (!(await pushNotificationsManager.isPushConfigured())) return
     if (customerId && userId) {
       console.warn('Subscribing both user id & customer id for marketplace push notiications is not allowed')
       return

@@ -65,7 +65,7 @@
                                   :class="{'text-grey': darkMode}"
                                   class="q-pt-md q-mb-none transactions-wallet float-right text-right"
                                 >
-                                  <div class="text-grey">{{ getAmount(transaction.ramp_type, transaction.shift_info) }} BCH</div>
+                                  <div class="text-grey">{{ getAmount(transaction.ramp_type, transaction.shift_info) }} {{ (transaction.shift_info.settle && transaction.shift_info.settle.coin) || 'BCH' }}</div>
                                   <div class="subtext shift-status text-grey" :class="{'pt-label dark': darkMode}">
                                     {{ transaction.shift_status.toUpperCase() }}
                                   </div>
@@ -122,7 +122,7 @@ import { iconSrc } from 'src/utils/encoding'
 import {
   generateReceivingAddress,
   getDerivationPathForWalletType
-} from 'src/utils/address-generation-utils.js'
+} from 'src/utils/address-generation-utils'
 
 export default {
   components: {
@@ -165,11 +165,9 @@ export default {
       return depositDate
     },
     getAmount (ramp, info) {
-      if (ramp === 'on') {
-        return parseFloat(info.settle.amount)
-      } else {
-        return -parseFloat(info.deposit.amount)
-      }
+      const amount = info && info.settle && info.settle.amount
+      const parsed = parseFloat(amount)
+      return Number.isFinite(parsed) ? parsed : ''
     },
     async openShiftInfo (data) {
       const vm = this

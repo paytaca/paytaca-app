@@ -19,6 +19,7 @@
 import pinDialog from './pin'
 import biometricWarningAttmepts from './authOption/biometric-warning-attempt.vue'
 import { NativeBiometric } from 'capacitor-native-biometric'
+import { Capacitor } from '@capacitor/core'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 
 export default {
@@ -75,13 +76,13 @@ export default {
       setTimeout(() => {
         const preferredSecurity = vm.$store?.getters?.['global/preferredSecurity']
         console.log('[SecurityCheckDialog] Setting security check, preferredSecurity:', preferredSecurity)
-        if (preferredSecurity === 'pin') {
+        if (preferredSecurity === 'biometric' && Capacitor.isNativePlatform()) {
+          console.log('[SecurityCheckDialog] Calling verifyBiometric')
+          vm.verifyBiometric()
+        } else {
           console.log('[SecurityCheckDialog] Setting pinDialogAction to VERIFY')
           vm.pinDialogAction = 'VERIFY'
           console.log('[SecurityCheckDialog] pinDialogAction after set:', vm.pinDialogAction)
-        } else {
-          console.log('[SecurityCheckDialog] Calling verifyBiometric')
-          vm.verifyBiometric()
         }
       }, this.securityCheckingDelay)
     },
@@ -110,10 +111,16 @@ export default {
         (error) => {
           // Failed to authenticate
           this.warningAttemptsStatus = 'dismiss'
-          if (error.message.includes('Cancel') || error.message.includes('Authentication cancelled') || error.message.includes('Fingerprint operation cancelled')) {
+          const message = (error && typeof error === 'object' && typeof error.message === 'string')
+            ? error.message
+            : String(error ?? '')
+          if (message.includes('Cancel') || message.includes('Authentication cancelled') || message.includes('Fingerprint operation cancelled')) {
             this.onCancelClick()
-          } else if (error.message.includes('Too many attempts. Try again later.')) {
+          } else if (message.includes('Too many attempts. Try again later.')) {
             this.warningAttemptsStatus = 'show'
+          } else if (!Capacitor.isNativePlatform() || message.includes('not implemented') || message.includes('not have an implementation')) {
+            // Biometrics unavailable on this platform: fall back to PIN instead of retrying forever
+            this.pinDialogAction = 'VERIFY'
           } else {
             this.verifyBiometric()
           }

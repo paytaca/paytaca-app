@@ -203,7 +203,7 @@
 </template>
 
 <script>
-import ago from 's-ago'
+import { formatDistanceToNowStrict, isValid } from 'date-fns'
 
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
@@ -436,7 +436,10 @@ export default {
     },
 
     formatDate (date) {
-      return ago(new Date(date))
+      const value = new Date(date)
+      if (!isValid(value)) return ''
+      if (Math.abs(Date.now() - value.getTime()) < 60000) return 'just now'
+      return formatDistanceToNowStrict(value, { addSuffix: true })
     }
   },
 

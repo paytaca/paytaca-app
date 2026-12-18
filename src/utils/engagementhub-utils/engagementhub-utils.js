@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core'
 import { formatWithLocale } from '../denomination-utils'
 import { escapeHtml } from '../encoding'
 import { requestManager } from 'src/utils/request-manager'
+import { NOTIFS_URL } from 'src/utils/engagementhub-utils/api'
 
 const { t: $t } = i18n.global
 const ENGAGEMENT_HUB_URL =
@@ -11,6 +12,9 @@ const ENGAGEMENT_HUB_URL =
 
 // ========== CASHBACK ========== //
 
+// Deliberately not signed, and deliberately not exported: cashback lookups run
+// before the wallet owns the merchant relationship, so they stay module-private
+// and unsigned. Do not attach the signer here.
 const CASHBACK_URL = axios.create({ baseURL: `${ENGAGEMENT_HUB_URL}cashback/` })
 requestManager.attachTo(CASHBACK_URL)
 
@@ -55,15 +59,22 @@ export async function getCashbackAmount (payload) {
 export function parseCashbackMessage (message, amountBchUnformatted, amountFiat, merchantName) {
   let message1 = ''
   let message2 = ''
-  const amountBch = formatWithLocale(amountBchUnformatted, { min: 0, max: 8 })
+  const amountBch = escapeHtml(formatWithLocale(amountBchUnformatted, { min: 0, max: 8 }))
 
+  // `message` comes from the backend and is interpolated into an HTML string
+  // that callers render through `v-html`, so anything not in the known set is
+  // dropped rather than passed through to `$t` (which throws on undefined).
   if (message === 'ALL_LIMITS_REACHED') {
     return $t(
-      CASHBACK_LIMIT_MESSAGES[message],
+      CASHBACK_LIMIT_MESSAGES.ALL_LIMITS_REACHED,
+      {},
       'Sorry, this transaction did not qualify for a cashback as it exceeds limits set by the campaign.'
     )
+  } else if (!CASHBACK_LIMIT_MESSAGES[message]) {
+    return ''
   } else {
     const safeMerchantName = escapeHtml(merchantName)
+    const safeAmountFiat = escapeHtml(amountFiat)
     message1 = $t(
       CASHBACK_LIMIT_MESSAGES.WITH_LIMIT_MERCHANT_NAME,
       { merchantName: safeMerchantName },
@@ -71,8 +82,8 @@ export function parseCashbackMessage (message, amountBchUnformatted, amountFiat,
     )
     message2 = $t(
       CASHBACK_LIMIT_MESSAGES[message],
-      { amountBch, amountFiat },
-      `${FALLBACK_CASHBACK_LIMIT_MESSAGES[message]}`
+      { amountBch, amountFiat: safeAmountFiat },
+      `${FALLBACK_CASHBACK_LIMIT_MESSAGES[message] || ''}`
     )
   }
 
@@ -81,8 +92,6 @@ export function parseCashbackMessage (message, amountBchUnformatted, amountFiat,
 
 // ========== NOTIFICATIONS ========== //
 
-const NOTIFS_URL = axios.create({ baseURL: `${ENGAGEMENT_HUB_URL}devicenotif/` })
-requestManager.attachTo(NOTIFS_URL)
 const NOTIF_TYPES = {
   MP: $t('Marketplace'),
   CB: $t('Cashback'),
@@ -154,6 +163,13 @@ export async function getWalletUnreadNotifs (walletHash) {
     .then(response => { count = response.data.unread_notifs_count })
     .catch(error => console.log(error))
   return count
+}
+
+export async function getNotificationWsTicket (walletHash) {
+  const response = await NOTIFS_URL.post('ws-ticket/', { wallet_hash: walletHash })
+  const ticket = response?.data?.ticket
+  if (!ticket) throw new Error('engagement-hub did not return a websocket ticket')
+  return ticket
 }
 
 export function parseDeviceId (deviceId) {

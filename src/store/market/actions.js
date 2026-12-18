@@ -206,7 +206,7 @@ export async function updateAssetPrices (context, { clearExisting = false, custo
   const prices = {
     // <coin_id> : { <currency>: <price> },
   }
-  priceDataList.map(data => {
+  priceDataList.forEach(data => {
     const price = parseFloat(data?.price_value)
     if (!data?.currency || !data?.relative_currency || !price) return
     const currency = String(data?.currency).toLowerCase()

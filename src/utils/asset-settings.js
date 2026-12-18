@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { Store } from 'src/store'
-import crypto from 'crypto'
+import { sha256 as sha256Hash } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { getCurrentWalletStorageKey, getWalletStorageKey, getWalletHash } from 'src/utils/wallet-storage'
 import { requestManager } from 'src/utils/request-manager'
@@ -131,22 +132,15 @@ export async function saveCustomList (list) {
 		return null
 	}
 
-	const TOKEN_HEADER = 'Bearer ' + await getAuthToken()
-
 	let customList = null
-	const data = {
-		custom_list: list
+	try {
+		customList = await postWithAuth(baseURL + '/app-setting/custom-list/', { custom_list: list }, walletHash)
+	} catch (error) {
+		console.error(error)
+		if (error.response) {
+			customList = error.response.data
+		}
 	}
-	await backend.post(baseURL + '/app-setting/custom-list/', data, { headers: { 'wallet-hash': walletHash, 'Authorization': TOKEN_HEADER }})
-		.then(response => {			
-			customList = response.data
-		})
-		.catch(error => {
-			console.error(error)
-			if (error.response) {
-				customList = error.response.data
-			}			
-		})
 
 	return customList
 }
@@ -215,6 +209,34 @@ export async function fetchFavorites (options = {}) {
 	return promise
 }
 
+/**
+ * POST to an app-setting endpoint with the wallet's stored auth token.
+ * A stored token can be expired or invalidated server-side; on 401 drop it,
+ * re-authenticate for the same wallet and retry once. A 401 means the request
+ * was rejected before any write, so the retry cannot double-apply.
+ */
+async function postWithAuth (url, data, walletHash) {
+	const send = token => backend.post(url, data, {
+		headers: { 'wallet-hash': walletHash, 'Authorization': 'Bearer ' + (token || '') }
+	})
+
+	let response
+	try {
+		response = await send(await getAuthToken(walletHash))
+	} catch (error) {
+		if (error.response?.status !== 401) throw error
+		deleteAuthToken(walletHash)
+		if (walletHash === getCurrentWalletHash()) {
+			await authToken()
+		} else {
+			await authTokenForWallet({ walletHash })
+		}
+		response = await send(await getAuthToken(walletHash))
+	}
+
+	return response.data
+}
+
 export async function saveFavorites (list, options = {}) {
 	const { walletHash: walletHashOverride, walletType } = options
 	const walletHash =
@@ -228,24 +250,15 @@ export async function saveFavorites (list, options = {}) {
 	// Invalidate favorites cache so subsequent reads are consistent
 	requestCache.delete(getCacheKey('favorites', walletHash))
 
-	const TOKEN_HEADER = 'Bearer ' + await getAuthToken(walletHash)
-
 	let favorites = null
-	const data = {
-		favorites: list
+	try {
+		favorites = await postWithAuth(baseURL + '/app-setting/favorites/', { favorites: list }, walletHash)
+	} catch (error) {
+		console.error(error)
+		if (error.response) {
+			favorites = error.response.data
+		}
 	}
-	await backend.post(baseURL + '/app-setting/favorites/', data, {
-		headers: { 'wallet-hash': walletHash, 'Authorization': TOKEN_HEADER }
-	})
-		.then(response => {			
-			favorites = response.data
-		})
-		.catch(error => {
-			console.error(error)
-			if (error.response) {
-				favorites = error.response.data
-			}			
-		})
 
 	return favorites
 }
@@ -294,22 +307,15 @@ export async function saveUnlistedTokens (list) {
 		return null
 	}
 
-	const TOKEN_HEADER = 'Bearer ' + await getAuthToken()
-
 	let unlisted_token = null
-	const data = {
-		unlisted_list: list
+	try {
+		unlisted_token = await postWithAuth(baseURL + '/app-setting/unlisted-list/', { unlisted_list: list }, walletHash)
+	} catch (error) {
+		console.error(error)
+		if (error.response) {
+			unlisted_token = error.response.data
+		}
 	}
-	await backend.post(baseURL + '/app-setting/unlisted-list/', data, { headers: { 'wallet-hash': walletHash, 'Authorization': TOKEN_HEADER }})
-		.then(response => {			
-			unlisted_token = response.data
-		})
-		.catch(error => {
-			console.error(error)
-			if (error.response) {
-				unlisted_token = error.response.data
-			}			
-		})
 
 	return unlisted_token
 }
@@ -458,9 +464,7 @@ export async function generateAssetHash (wallethash) {
  * @returns {String}
  */
 export function sha256 (data) {
-  const _sha256 = crypto.createHash('sha256')
-  _sha256.update(Buffer.from(data, 'utf8'))
-  return _sha256.digest().toString('hex')
+  return bytesToHex(sha256Hash(Buffer.from(data, 'utf8')))
 }
 
 export function saveAuthToken (value, walletHash = null) {
@@ -469,7 +473,7 @@ export function saveAuthToken (value, walletHash = null) {
 }
 
 export function getAuthToken (walletHash = null) {
-	return new Promise(async (resolve, reject) => {
+	return new Promise((resolve, reject) => {
 		try {
 			const key = getTokenStorageKey(walletHash)
 			SecureStoragePlugin.get({ key })

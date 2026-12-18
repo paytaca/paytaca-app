@@ -7,6 +7,22 @@ const pending = []
 const shownIds = new Set()
 const blockers = new Set()
 let activeId = null
+let suppressed = false
+let cardWithdrawalIntent = null
+
+export function setCardWithdrawalIntent (cardId) {
+  cardWithdrawalIntent = { cardId: String(cardId), expiresAt: Date.now() + 120000 }
+}
+
+export function consumeCardWithdrawalIntent (cardId) {
+  const intent = cardWithdrawalIntent
+  cardWithdrawalIntent = null
+  return intent?.cardId === String(cardId) && Date.now() <= intent.expiresAt
+}
+
+export function suppressHomeDialogs () {
+  suppressed = true
+}
 
 // Clear all state so a fresh home page load can show its dialogs again.
 export function resetHomeDialogQueue () {
@@ -48,7 +64,7 @@ export function releaseHomeDialog (id) {
 }
 
 function pump () {
-  if (activeId || blockers.size || !pending.length) return
+  if (suppressed || activeId || blockers.size || !pending.length) return
   pending.sort((a, b) => b.priority - a.priority)
   const next = pending.shift()
   activeId = next.id

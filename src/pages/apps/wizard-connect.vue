@@ -125,14 +125,25 @@
 
   <QrScanner v-model="showScanner" @decode="onScannerDecode" />
 
-  <q-dialog v-model="showPasteDialog">
+  <q-dialog v-model="showPasteDialog" @hide="onDialogHide">
     <q-card class="pt-card text-bow br-15 q-pa-sm" :class="getDarkModeClass(darkMode)" style="width:400px;max-width:95vw;">
       <q-card-section class="row items-center q-pb-none">
-        <div class="text-h6">{{ $t('PasteURL', {}, 'Paste URL') }}</div>
+        <div class="text-h6">
+          {{ confirmMode ? $t('WizardConnectConnectRequest', {}, 'A dapp wants to connect') : $t('PasteURL', {}, 'Paste URL') }}
+        </div>
         <q-space />
         <q-btn flat round dense icon="close" v-close-popup />
       </q-card-section>
-      <q-card-section>
+      <q-card-section v-if="confirmMode">
+        <div class="text-body2">
+          {{ $t('WizardConnectRelayInfo', { relay: relayUrl }, 'This dapp will connect through {relay}. On connect, this wallet shares its extended public keys (addresses and balances) with that relay server.') }}
+        </div>
+        <div class="text-subtitle1 text-weight-medium q-mt-sm" style="word-break: break-all">{{ relayUrl }}</div>
+        <q-badge v-if="!isDefaultRelay" color="warning" text-color="black" class="q-mt-sm">
+          {{ $t('WizardConnectUnofficialRelay', {}, 'Unofficial relay (not operated by WizardConnect)') }}
+        </q-badge>
+      </q-card-section>
+      <q-card-section v-else>
         <q-input
           v-model="uriInput"
           dense
@@ -144,7 +155,7 @@
       </q-card-section>
       <q-card-actions align="right">
         <q-btn flat :label="$t('Cancel')" color="grey" v-close-popup no-caps />
-        <q-btn unelevated :label="$t('Connect')" color="primary" :disable="!uriInput" :loading="pairing"
+        <q-btn unelevated :label="$t('Connect')" color="primary" :disable="!uriInput || !!initError" :loading="pairing"
           @click="onPasteConnect" no-caps rounded />
       </q-card-actions>
     </q-card>
@@ -165,14 +176,17 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
-import { useQuasar } from 'quasar'
+import { useQuasar, Platform } from 'quasar'
+import { decodeKeyExchangeURI, DEFAULT_RELAY_URLS } from '@wizardconnect/core'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import HeaderNav from 'src/components/header-nav.vue'
 import QrScanner from 'src/components/qr-scanner.vue'
 import WizardConnectSignRequestDialog from 'src/components/wizardconnect/WizardConnectSignRequestDialog.vue'
 
 const props = defineProps({
-  uri: { type: String, default: '' }
+  uri: { type: String, default: '' },
+  confirm: { type: String, default: '' },
+  t: { type: String, default: '' }
 })
 
 const $store = useStore()
@@ -185,6 +199,10 @@ const showPasteDialog = ref(false)
 const pairing = ref(false)
 const disconnecting = ref({})
 const isInitiateSessionExpanded = ref(true)
+const initError = ref(null)
+const initReady = ref(false)
+const pendingPair = ref(null)
+let pageUnmounted = false
 
 const darkMode = computed(() => $store.getters['darkmode/getStatus'])
 const theme = computed(() => $store.getters['global/theme'])
@@ -192,6 +210,21 @@ const connections = computed(() => $store.getters['wizardconnect/getConnections'
 const connectionList = computed(() => Object.values(connections.value))
 const pendingRequests = computed(() => $store.getters['wizardconnect/getPendingRequests'])
 const currentPendingRequest = computed(() => pendingRequests.value.length > 0 ? pendingRequests.value[0] : null)
+
+// Set when a deep-link delivery opens the dialog, cleared when it closes.
+// Route-derived instead of a ref would leak into a later manual "Paste URL"
+// tap on the same visit (props.uri stays in the query after Cancel).
+const confirmMode = ref(false)
+const relay = computed(() => {
+  if (!confirmMode.value) return null
+  try {
+    return decodeKeyExchangeURI(props.uri)
+  } catch {
+    return null
+  }
+})
+const relayUrl = computed(() => relay.value ? `${relay.value.protocol}://${relay.value.hostname}:${relay.value.port}` : '')
+const isDefaultRelay = computed(() => relay.value ? DEFAULT_RELAY_URLS.includes(relayUrl.value) : true)
 
 watch(connectionList, (list) => {
   if (list.length > 0) {
@@ -310,17 +343,85 @@ onMounted(() => {
   // derives HD keys, restores saved connection URIs, registers the
   // manager event listeners and starts the 30s buffer-check interval.
   // Previously this ran for every user at app boot (src/boot/walletconnect.js).
-  $store.dispatch('wizardconnect/init').catch((err) => {
-    console.error('WizardConnect init failed on page mount:', err)
-  })
+  // Pairing waits on this (see handleUriProp) — same failure surface as the
+  // apps-tile path: notify instead of swallowing the error and letting Connect
+  // fail with a raw import error.
+  $store.dispatch('wizardconnect/init')
+    .then((manager) => {
+      if (!manager) throw new Error($t('NoWizardConnectServiceFound', {}, 'No wizard connect service found'))
+      initError.value = null
+      initReady.value = true
+      if (pendingPair.value && !pageUnmounted) {
+        const { uri, mode } = pendingPair.value
+        pendingPair.value = null
+        handleUriDelivery(uri, mode)
+      }
+    })
+    .catch((err) => {
+      initError.value = err
+      const messages = [$t('WizardConnectFailedToLoad', {}, 'Wizard Connect failed to load')]
+      if (Platform.is.ios) messages.push($t('ConsiderUpdatingIOSVersion', {}, 'Consider updating iOS version'))
+      $q.notify({
+        type: 'negative',
+        message: messages.join('. '),
+        caption: String(err?.message ?? err),
+        timeout: 5000
+      })
+      console.error('WizardConnect init failed on page mount:', err)
+    })
 
-  if (props.uri) {
-    uriInput.value = props.uri
-    onPairUri()
-  }
+  handleUriProp()
 })
 
+// The route derives props from route.query, so re-delivering the same link is
+// only observable through the per-delivery nonce `t` (added in deep-link.js);
+// watching props.uri alone misses a repeat tap of the same link.
+watch(() => [props.uri, props.confirm, props.t], handleUriProp)
+
+function handleUriProp() {
+  if (!props.uri || initError.value) return
+  const mode = props.confirm ? 'confirm' : 'auto'
+  if (initReady.value) {
+    handleUriDelivery(props.uri, mode)
+  } else {
+    // init still in flight: remember the delivery instead of dropping it
+    pendingPair.value = { uri: props.uri, mode }
+  }
+}
+
+function handleUriDelivery(uri, mode) {
+  if (!uri) return
+  if (mode === 'confirm') {
+    try {
+      decodeKeyExchangeURI(uri)
+    } catch (err) {
+      $q.notify({
+        type: 'negative',
+        message: String(err?.message ?? err),
+        timeout: 3000
+      })
+      return
+    }
+    uriInput.value = uri
+    confirmMode.value = true
+    showPasteDialog.value = true
+    return
+  }
+  uriInput.value = uri
+  onPairUri()
+}
+
+function onDialogHide() {
+  // A cancelled deep-link URI must not prefill or re-style the next manual
+  // "Paste URL" tap
+  if (confirmMode.value && !pairing.value) {
+    uriInput.value = ''
+  }
+  confirmMode.value = false
+}
+
 onBeforeUnmount(() => {
+  pageUnmounted = true
   // Stop the 30s buffer-check interval when leaving the page. The singleton
   // manager, its relay connections and the pendingSignRequest listener stay
   // alive so pending sign requests still flow into the store (and surface on
