@@ -77,6 +77,10 @@ export default [
       'no-throw-literal': 'error',
       'array-callback-return': ['error', { allowImplicit: true }],
       'no-useless-catch': 'warn',
+      'no-restricted-imports': ['error', {
+        paths: [{ name: '@bitauth/libauth', message: "Import libauth v3 from 'bitauth-libauth-v3' instead (see #873)." }],
+        patterns: [{ group: ['@bitauth/libauth/*'], message: "Import libauth v3 from 'bitauth-libauth-v3' instead (see #873)." }]
+      }],
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'warn',
       'vue/no-unused-vars': 'warn',
@@ -123,6 +127,13 @@ export default [
     ],
     rules: {
       'vue/no-mutating-props': 'warn'
+    }
+  },
+
+  {
+    files: [ 'src/composables/multisig/helpers.js' ],
+    rules: {
+      'no-restricted-imports': 'off'
     }
   },
 
