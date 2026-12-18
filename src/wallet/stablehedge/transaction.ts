@@ -2,7 +2,7 @@ import { SignatureTemplate } from "cashscript";
 import type { Artifact, Contract, ContractUnlocker, Output as CashscriptOutput, Recipient } from "cashscript";
 import type { QLoadingUpdateOptions } from "quasar";
 import type { IRpcNotification } from "rpc-websocket-client";
-import { binToHex, lockingBytecodeToCashAddress } from "@bitauth/libauth";
+import { binToHex, lockingBytecodeToCashAddress } from "bitauth-libauth-v3";
 import { calculateInputSize, createContractTransaction } from "src/utils/cashscript-utils";
 import { getTxid, toTokenAddress } from "src/utils/crypto";
 import { watchtowerUtxoToCashscript } from "src/utils/utxo-utils";
@@ -451,12 +451,13 @@ export async function consolidateToReserveUtxo(opts: {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   });
-  const authTokenAddress = lockingBytecodeToCashAddress(
-    signedAuthKey.output.lockingBytecode,
-    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-    { tokenSupport: true },
-  )
-  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
+  const authTokenAddressResult = lockingBytecodeToCashAddress({
+    bytecode: signedAuthKey.output.lockingBytecode,
+    prefix: wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    tokenSupport: true,
+  })
+  if (typeof authTokenAddressResult === 'string') throw new Error(authTokenAddressResult)
+  const authTokenAddress = authTokenAddressResult.address
   txBuilder.outputs.splice(1, 0, {
     to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,
@@ -559,12 +560,13 @@ export async function createTreasuryContractTransaction(opts: {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   });
-  const authTokenAddress = lockingBytecodeToCashAddress(
-    signedAuthKey.output.lockingBytecode,
-    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-    { tokenSupport: true },
-  )
-  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
+  const authTokenAddressResult = lockingBytecodeToCashAddress({
+    bytecode: signedAuthKey.output.lockingBytecode,
+    prefix: wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    tokenSupport: true,
+  })
+  if (typeof authTokenAddressResult === 'string') throw new Error(authTokenAddressResult)
+  const authTokenAddress = authTokenAddressResult.address
   txBuilder.outputs.splice(1, 0, {
     to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,
@@ -713,12 +715,13 @@ export async function sweepContractWithAuthToken(opts: {
     token: signedAuthKeyTokenDetails,
     template: mockAuthkeySignatureTemplate,
   }
-  const authTokenAddress = lockingBytecodeToCashAddress(
-    signedAuthKey.output.lockingBytecode,
-    wallet.isChipnet ? 'bchtest' : 'bitcoincash',
-    { tokenSupport: true },
-  )
-  if (typeof authTokenAddress !== 'string') throw new Error(authTokenAddress.error)
+  const authTokenAddressResult = lockingBytecodeToCashAddress({
+    bytecode: signedAuthKey.output.lockingBytecode,
+    prefix: wallet.isChipnet ? 'bchtest' : 'bitcoincash',
+    tokenSupport: true,
+  })
+  if (typeof authTokenAddressResult === 'string') throw new Error(authTokenAddressResult)
+  const authTokenAddress = authTokenAddressResult.address
   const authTokenOutput = {
     to: authTokenAddress,
     amount: signedAuthKey.source.valueSatoshis,

@@ -81,7 +81,7 @@ import { satoshisToToken, tokenToSatoshis } from 'src/wallet/stablehedge/token-u
 import { StablehedgeWallet } from 'src/wallet/stablehedge/wallet';
 import { prepareUtxos, waitRedemptionContractTx } from 'src/wallet/stablehedge/transaction';
 import { getMnemonic } from 'src/wallet';
-import { binToHex } from '@bitauth/libauth';
+import { binToHex } from 'bitauth-libauth-v3';
 import { useDialogPluginComponent, useQuasar } from 'quasar'
 import { useI18n } from 'vue-i18n';
 import { useStore } from 'vuex';

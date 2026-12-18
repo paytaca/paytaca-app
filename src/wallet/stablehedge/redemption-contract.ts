@@ -1,6 +1,6 @@
 import { Contract, ElectrumNetworkProvider } from "cashscript"
 import type { Artifact } from "cashscript"
-import { cashAddressToLockingBytecode, hexToBin } from "@bitauth/libauth"
+import { cashAddressToLockingBytecode, hexToBin } from "bitauth-libauth-v3"
 import { getStablehedgeBackend } from "./api"
 import type { RedemptionContractApiData } from "./interfaces"
 

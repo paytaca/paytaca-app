@@ -1,4 +1,4 @@
-import { binToHex } from "@bitauth/libauth";
+import { binToHex } from "bitauth-libauth-v3";
 import { pubkeyToAddress } from "src/utils/crypto";
 import { parseHedgePositionData } from "../anyhedge/formatters";
 import type { QLoadingUpdateOptions } from "quasar";

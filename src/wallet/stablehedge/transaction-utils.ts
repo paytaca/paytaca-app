@@ -1,8 +1,8 @@
 import { bigIntToCompactUint } from '@cashlab/common/libauth.js'
 import { SignatureTemplate, utils } from "cashscript"
 import { cashScriptOutputToLibauthOutput, createSighashPreimage, getOutputSize, publicKeyToP2PKHLockingBytecode } from "cashscript/dist/utils";
-import { binToHex, cashAddressToLockingBytecode, encodeTransactionBCH, hexToBin } from "@bitauth/libauth";
-import type { Output as LibauthOutput, TransactionBCH } from "@bitauth/libauth";
+import { binToHex, cashAddressToLockingBytecode, encodeTransactionBCH, hexToBin } from "bitauth-libauth-v3";
+import type { Output as LibauthOutput, TransactionBCH } from "bitauth-libauth-v3";
 import type { Output as CashscriptOutput, TokenDetails, Utxo as CashscriptUtxo } from "cashscript";
 import { P2PKH_INPUT_SIZE } from "src/utils/cashscript-utils";
 
@@ -26,8 +26,8 @@ export interface P2PKHUnlockResult {
  * @param {Object} opts
  * @param {SignatureTemplate} opts.template
  * @param {Number} opts.inputIndex
- * @param {import("@bitauth/libauth").TransactionBCH} opts.transaction
- * @param {import("@bitauth/libauth").Output[]} opts.sourceOutputs
+ * @param {import("bitauth-libauth-v3").TransactionBCH} opts.transaction
+ * @param {import("bitauth-libauth-v3").Output[]} opts.sourceOutputs
  * @param {Boolean} [opts.includeSignature]
  */
 export function unlockP2PKH(opts: UnlockP2PKHOptions & { includeSignature: true }): P2PKHUnlockResult

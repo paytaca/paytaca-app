@@ -81,7 +81,7 @@ describe('stablehedge cashscriptTxToLibauth', () => {
   it('throws libauth\'s message for an invalid contract address', () => {
     assert.throws(
       () => cashscriptTxToLibauth('garbage', { locktime: 0, inputs: [{ txid: '04'.repeat(32), vout: 0, satoshis: 1n }], outputs: [] }),
-      /Error decoding CashAddress/,
+      /CashAddress decoding error/,
     )
   })
 })
