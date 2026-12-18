@@ -315,7 +315,7 @@ export function watchtowerUtxoToCashscriptP2pkh(utxo: WatchtowerUtxo, wallet: Wa
 
 /**
  * @param { CommonUTXO } utxo
- * @returns { import("@bitauth/libauth").Input }
+ * @returns { import("bitauth-libauth-v3").Input }
  */
 export function commonUtxoToLibauthInput (utxo: CommonUTXO, unlockingBytecode: Uint8Array, sequenceNumber = 0) {
   return {
@@ -328,7 +328,7 @@ export function commonUtxoToLibauthInput (utxo: CommonUTXO, unlockingBytecode: U
 
 /**
  * @param { CommonUTXO } utxo
- * @returns { import("@bitauth/libauth").Output }
+ * @returns { import("bitauth-libauth-v3").Output }
  */
 export function commonUtxoToLibauthOutput (utxo: CommonUTXO, lockingBytecode?: Uint8Array | string) {
   const output: OutputDraft = {

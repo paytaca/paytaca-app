@@ -5,7 +5,7 @@ import { Store } from 'src/store'
 
 // BCH OAuth
 import { BitcoinCashOAuthClient } from 'bitcoincash-oauth-client'
-import { binToHex, deriveHdPath, deriveHdPrivateNodeFromSeed, deriveHdPublicNode } from '@bitauth/libauth'
+import { binToHex, deriveHdPath, deriveHdPrivateNodeFromSeed, deriveHdPublicNode } from 'bitauth-libauth-v3'
 import { mnemonicToSeedSync } from 'bip39'
 import { getMnemonicByHash } from 'src/wallet'
 import { pubkeyToAddress } from 'src/utils/crypto'
@@ -51,7 +51,7 @@ async function deriveOAuthCredentials () {
     const mnemonicBin = new Uint8Array(mnemonicToSeedSync(mnemonic))
     const rootNode = deriveHdPrivateNodeFromSeed(mnemonicBin)
 
-    if (!rootNode || !rootNode.valid) {
+    if (!rootNode) {
       throw new Error('Invalid HD node derived from seed')
     }
 

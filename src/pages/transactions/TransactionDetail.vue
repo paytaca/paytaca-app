@@ -546,7 +546,7 @@ import { JSONPaymentProtocol } from 'src/wallet/payment-uri'
 import JppDetailDialog from 'src/components/JppDetailDialog.vue'
 import * as assetSettings from 'src/utils/asset-settings'
 import { getBcmrBackend, convertIpfsUrl } from 'src/wallet/cashtokens'
-import { binToHex } from '@bitauth/libauth'
+import { binToHex } from 'bitauth-libauth-v3'
 import { showLimitDialogWithDeps } from 'src/composables/useTieredLimitGate'
 import { parseRouteString } from 'src/router/utils'
 

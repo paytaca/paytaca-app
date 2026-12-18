@@ -17,7 +17,7 @@ import {
   decodePrivateKeyWif,
   secp256k1,
   type CashAddressNetworkPrefix,
-} from "@bitauth/libauth"
+} from "bitauth-libauth-v3"
 import type { AxiosInstance } from 'axios'
 
 interface DexBroadcastWallet {
@@ -169,7 +169,7 @@ export function pkhashToCashAddress(pkhash: string, chipnet=false) {
   const decodedLegacyAddress = decodeBase58Address(legacyAddress)
   if (typeof decodedLegacyAddress === 'string') throw new Error(decodedLegacyAddress)
   const prefix = chipnet ? 'bchtest' : 'bitcoincash'
-  return encodeCashAddress(prefix, 'p2pkh', decodedLegacyAddress.payload)
+  return encodeCashAddress({ prefix, type: 'p2pkh', payload: decodedLegacyAddress.payload }).address
 }
 
 export function toTokenAddress(address ='') {
@@ -182,9 +182,11 @@ export function toTokenAddress(address ='') {
     case (CashAddressType.p2shWithTokens):
       return address
     case (CashAddressType.p2pkh):
-      return encodeCashAddress(decodedAddress.prefix as NetworkPrefix, CashAddressType.p2pkhWithTokens, payload)
+      return encodeCashAddress({ prefix: decodedAddress.prefix as NetworkPrefix, type: CashAddressType.p2pkhWithTokens, payload }).address
     case (CashAddressType.p2sh):
-      return encodeCashAddress(decodedAddress.prefix as NetworkPrefix, CashAddressType.p2shWithTokens, payload)
+      return encodeCashAddress({ prefix: decodedAddress.prefix as NetworkPrefix, type: CashAddressType.p2shWithTokens, payload }).address
+    default:
+      throw new Error(`Unsupported CashAddress type: ${addrType}`)
   }
 }
 
@@ -192,5 +194,5 @@ export function toNetworkAddress(address = '', chipnet = false) {
   const decodedAddress = decodeCashAddress(address)
   if (typeof decodedAddress == 'string') throw decodedAddress
   const prefix = chipnet ? 'bchtest' : 'bitcoincash'
-  return encodeCashAddress(prefix, decodedAddress.type, decodedAddress.payload)
+  return encodeCashAddress({ prefix, type: decodedAddress.type, payload: decodedAddress.payload }).address
 }

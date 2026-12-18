@@ -5,7 +5,7 @@ import {
   CashAddressType,
   decodeCashAddress,
   encodeCashAddress,
-} from "@bitauth/libauth";
+} from "bitauth-libauth-v3";
 
 import Watchtower from "watchtower-cash-js";
 import type { AxiosResponse } from "axios";
@@ -61,26 +61,26 @@ export default class SingleWallet {
       throw new Error(`Unable to decode address: ${_decodedAddress}`);
     }
 
-    const cashAddress = encodeCashAddress(
-      CashAddressNetworkPrefix.mainnet,
-      CashAddressType.p2pkh,
-      _decodedAddress.payload,
-    );
-    const tokenAddress = encodeCashAddress(
-      CashAddressNetworkPrefix.mainnet,
-      CashAddressType.p2pkhWithTokens,
-      _decodedAddress.payload,
-    );
-    const testnetCashAddress = encodeCashAddress(
-      CashAddressNetworkPrefix.testnet,
-      CashAddressType.p2pkh,
-      _decodedAddress.payload,
-    );
-    const testnetTokenAddress = encodeCashAddress(
-      CashAddressNetworkPrefix.testnet,
-      CashAddressType.p2pkhWithTokens,
-      _decodedAddress.payload,
-    );
+    const cashAddress = encodeCashAddress({
+      prefix: CashAddressNetworkPrefix.mainnet,
+      type: CashAddressType.p2pkh,
+      payload: _decodedAddress.payload,
+    }).address;
+    const tokenAddress = encodeCashAddress({
+      prefix: CashAddressNetworkPrefix.mainnet,
+      type: CashAddressType.p2pkhWithTokens,
+      payload: _decodedAddress.payload,
+    }).address;
+    const testnetCashAddress = encodeCashAddress({
+      prefix: CashAddressNetworkPrefix.testnet,
+      type: CashAddressType.p2pkh,
+      payload: _decodedAddress.payload,
+    }).address;
+    const testnetTokenAddress = encodeCashAddress({
+      prefix: CashAddressNetworkPrefix.testnet,
+      type: CashAddressType.p2pkhWithTokens,
+      payload: _decodedAddress.payload,
+    }).address;
     const slpAddress = String(toSlpAddress(cashAddress))
     const testnetSlpAddress = String(toSlpAddress(testnetCashAddress))
 

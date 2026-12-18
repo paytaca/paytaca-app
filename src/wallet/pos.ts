@@ -1,4 +1,4 @@
-import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256 } from '@bitauth/libauth'
+import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256 } from 'bitauth-libauth-v3'
 import { cbc } from '@noble/ciphers/aes.js'
 import { randomBytes } from '@noble/hashes/utils.js'
 import axios from 'axios'

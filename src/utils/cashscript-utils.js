@@ -1,4 +1,4 @@
-import { hexToBin } from "@bitauth/libauth";
+import { hexToBin } from "bitauth-libauth-v3";
 import { SignatureAlgorithm, SignatureTemplate, TransactionBuilder, encodeFunctionArgument, utils } from "cashscript";
 import { calculateDust, createUnlockingBytecode, getInputSize, getOutputSize, getTxSizeWithoutInputs } from "cashscript/dist/utils.js";
 

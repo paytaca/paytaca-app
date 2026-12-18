@@ -13,7 +13,7 @@ import { isTokenAddress } from 'src/utils/address-utils'
 import { toTokenAddress } from 'src/utils/crypto'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { raiseNotifyError } from './notify-utils'
-import { decodeCashAddress, decodeCashAddressFormatWithoutPrefix } from '@bitauth/libauth'
+import { decodeCashAddress, decodeCashAddressFormatWithoutPrefix } from 'bitauth-libauth-v3'
 import {
   generateChangeAddress,
   generateAddressSetWithoutSubscription,

@@ -5,7 +5,7 @@ import {
   CashAddressType,
   encodeCashAddress,
   decodeCashAddress,
-} from '@bitauth/libauth'
+} from 'bitauth-libauth-v3'
 
 
 export function getWatchtowerApiUrl (isChipnet) {
@@ -44,9 +44,10 @@ export function getWalletByNetwork (wallet, type) {
 
 export function convertCashAddress (address, toTestNet = true, toTokenAddress = true) {
   const decodedAddress = decodeCashAddress(address)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
   const prefix = toTestNet ? CashAddressNetworkPrefix.testnet : CashAddressNetworkPrefix.mainnet
   const addressType = toTokenAddress ? CashAddressType.p2pkhWithTokens : CashAddressType.p2pkh
-  return encodeCashAddress(prefix, addressType, decodedAddress.payload)
+  return encodeCashAddress({ prefix, type: addressType, payload: decodedAddress.payload }).address
 }
 
 export function isValidTokenAddress (address) {

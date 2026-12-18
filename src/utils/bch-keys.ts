@@ -62,6 +62,13 @@ export function deriveHdNode (node: HdNode, path: string) {
   return deriveHdPathRelative(node, path)
 }
 
+export function deriveHdPathFromNode<NodeType extends HdNode> (node: NodeType, path: string) {
+  const prefix = 'privateKey' in node ? 'm' : 'M'
+  if (path === prefix) return node
+  if (!path.startsWith(`${prefix}/`) || path.length === 2) return `Invalid derivation path for this HD node: "${path}".`
+  return deriveHdPathRelative(node, path.slice(2), { throwErrors: false })
+}
+
 /** @returns {string} hex of the node's compressed public key */
 export function hdNodeToPublicKey (node: HdNode) {
   const publicKey = 'privateKey' in node ? deriveHdPublicNode(node).publicKey : node.publicKey
