@@ -1,4 +1,4 @@
-import { hexToBin } from "@bitauth/libauth"
+import { hexToBin } from "bitauth-libauth-v3"
 import { OracleData } from "@generalprotocols/price-oracle"
 import { Contract, ElectrumNetworkProvider } from "cashscript"
 import { getWalletHash } from 'src/utils/engagementhub-utils/shared'

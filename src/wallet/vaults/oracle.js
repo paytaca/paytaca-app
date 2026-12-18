@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { OracleData } from '@generalprotocols/price-oracle'
-import { hexToBin } from '@bitauth/libauth'
+import { hexToBin } from 'bitauth-libauth-v3'
 import { VAULT_ORACLE_PUBKEY } from 'src/wallet/vaults/templates'
 
 export async function parseOracleResponse(data, expectedPublicKey = VAULT_ORACLE_PUBKEY) {

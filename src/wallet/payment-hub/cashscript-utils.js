@@ -1,4 +1,4 @@
-import { decodeCashAddress, hexToBin, isHex } from '@bitauth/libauth'
+import { decodeCashAddress, hexToBin, isHex } from 'bitauth-libauth-v3'
 import { Contract, ElectrumNetworkProvider } from 'cashscript'
 
 export function getPkhash(addr) {
