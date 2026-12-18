@@ -34,11 +34,12 @@
                     round
                     flat
                     :color="$q.dark.isActive ? 'white' : 'dark'"
-                    icon="link"
+                    icon="add"
                     size="md"
+                    :aria-label="$t('AddCard', {}, 'Add card')"
                     @click="showActivateCardForm = true"
                   >
-                    <q-tooltip>Activate your card</q-tooltip>
+                    <q-tooltip>{{ $t('AddCard', {}, 'Add card') }}</q-tooltip>
                   </q-btn>
                 </div>
                 <div v-if="totalBchBalance && !balancesLoading" :style="{ fontSize: '11px', fontWeight: '400', color: $q.dark.isActive ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.35)' }">
@@ -74,6 +75,14 @@
                     class="card-status-badge cursor-pointer blink-badge"
                   >
                     <q-tooltip>{{ !!card?.isLocked ? 'Locked' : 'Active' }}</q-tooltip>
+                  </q-badge>
+                  <q-badge
+                    v-if="isLegacyCard(card)"
+                    color="grey-8"
+                    text-color="white"
+                    class="legacy-card-badge"
+                  >
+                    {{ $t('LegacyCard', {}, 'Legacy') }}
                   </q-badge>
                 </div>
 
@@ -149,6 +158,7 @@ import MultiWalletDropdown from 'src/components/transactions/MultiWalletDropdown
 import CardPageHeader from 'src/components/card/CardPageHeader.vue';
 import CardActivateMixin from 'src/mixins/card/activate-card-mixin';
 import CardMixin from 'src/mixins/card/card-mixin.js';
+import { normalizeVersionLabel } from 'src/services/card/card.js';
 import { loadCardUser } from 'src/services/card/user.js';
 import { satoshiToBch } from 'src/exchange';
 import { parseFiatCurrency } from 'src/utils/denomination-utils';
@@ -339,6 +349,11 @@ export default {
     /* Get card display name - checks localStorage first for saved name, then falls back to backend alias
      * This ensures edited names persist across the app
      */
+    isLegacyCard (card) {
+      const activeContract = card.contracts?.find(contract => contract.is_active) || card.contract
+      return normalizeVersionLabel(activeContract?.version) === 'v1'
+    },
+
     getCardDisplayName (card) {
       if (!card || !card.id) return 'Card'
       
@@ -580,7 +595,11 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-
+.legacy-card-badge {
+  position: absolute;
+  top: 100%;
+  left: 0;
+}
 </style>
 
 <style lang="scss">

@@ -161,6 +161,21 @@
         </div>
       </q-card-section>
 
+      <q-card-section v-if="state === 'form' && isLegacyCard" class="q-px-lg q-pt-none">
+        <q-banner
+          dense
+          rounded
+          class="text-body2"
+          style="padding: 12px 16px"
+          :class="$q.dark.isActive ? 'bg-grey-9 text-white' : 'bg-grey-2 text-grey-10'"
+          role="status">
+          <template v-slot:avatar>
+            <q-icon name="warning_amber" size="20px" aria-hidden="true" />
+          </template>
+          {{ $t('LegacyCardActivationUnavailable', {}, 'This legacy card can no longer be activated. Use a V2 card to continue.') }}
+        </q-banner>
+      </q-card-section>
+
       <q-card-section v-if="state === 'processing'" class="q-px-lg q-pt-md q-pb-lg">
         <div class="status-section">
           <div class="status-icon-container q-mb-md">
@@ -290,6 +305,7 @@ export default {
         id: '',
         category: '',
         address: '',
+        version: null,
         isActivated: false
       },
     }
@@ -302,8 +318,11 @@ export default {
     textColorGrey () {
       return 'text-primary';
     },
+    isLegacyCard() {
+      return this.card.version === 'v1';
+    },
     isFormInputValid() {
-      return this.card.category && this.card.address && !this.card.isActivated;
+      return this.card.category && this.card.address && !this.card.isActivated && !this.isLegacyCard;
     }
   },
 
@@ -372,6 +391,7 @@ export default {
         id: card.id,
         category: card.raw?.contract?.ownership_token,
         address: card.cashAddress,
+        version: card.activeContractVersion,
         isActivated: card.isActivated
       }
     },
@@ -394,6 +414,7 @@ export default {
           id: fetchedCard.id,
           category: fetchedCard.raw?.contract?.ownership_token,
           address: fetchedCard.cashAddress,
+          version: fetchedCard.activeContractVersion,
           isActivated: fetchedCard.isActivated
         };
       }
@@ -429,6 +450,11 @@ export default {
         const lastAttempt = retry ? await getCardActivationAttempt(user.wallet.walletHash) : null;
         const category = lastAttempt?.ownershipCategory || this.card.category;
         const card = await user.fetchCardByIdentifier(category);
+        if (card.activeContractVersion === 'v1') {
+          this.card.version = 'v1';
+          this.state = 'form';
+          return;
+        }
 
         await card.activate(this.onProgress, lastAttempt)
         this.state = "success";
