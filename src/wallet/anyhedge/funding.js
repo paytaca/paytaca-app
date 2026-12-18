@@ -1,11 +1,11 @@
 import axios from 'axios'
-import { binToHex, decodeTransactionBCH, hexToBin } from '@bitauth/libauth'
+import { binToHex, decodeTransactionBCH, hexToBin } from 'bitauth-libauth-v3'
 import { AnyHedgeManager, ContractData, encodeExtendedJson } from '@generalprotocols/anyhedge'
 import Watchtower from 'watchtower-cash-js'
 import { Wallet } from '../index'
 import { generalProtocolLPBackend, generalProtocolLPAuthToken, anyhedgeBackend } from './backend'
 import { castBigIntSafe, getContractAccessKeys, getContractStatus, txHexToHash } from './utils'
-import { encodePrivateKeyWif } from '@bitauth/libauth'
+import { encodePrivateKeyWif } from 'bitauth-libauth-v3'
 
 
 export const LIQUIDITY_FEE_NAME = 'Liquidity premium'

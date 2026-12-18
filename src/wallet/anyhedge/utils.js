@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { wifToPublicKey } from 'src/utils/bch-keys'
-import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256, hexToBin } from '@bitauth/libauth';
+import { decodePrivateKeyWif, binToHex, secp256k1, utf8ToBin, sha256, hexToBin } from 'bitauth-libauth-v3';
 import { IncorrectWIFError, decodeExtendedJson } from '@generalprotocols/anyhedge'
 import { ContractData } from '@generalprotocols/anyhedge';
 import { Wallet } from '../index'
@@ -13,8 +13,9 @@ import { Wallet } from '../index'
  * @param {String} privateKeyWIF 
  */
  export async function getContractAccessKeys(contractAddress, privateKeyWIF) {
-    const privateKeyBin = decodePrivateKeyWif(privateKeyWIF).privateKey
-	if(typeof privateKeyBin === 'string') throw(new IncorrectWIFError(privateKeyWIF))
+    const decodedWif = decodePrivateKeyWif(privateKeyWIF)
+	if(typeof decodedWif === 'string') throw(new IncorrectWIFError(privateKeyWIF))
+    const privateKeyBin = decodedWif.privateKey
 
     const publicKeyBin = secp256k1.derivePublicKeyCompressed(privateKeyBin)
     if(typeof publicKeyBin === 'string') throw new Error(publicKeyBin)
