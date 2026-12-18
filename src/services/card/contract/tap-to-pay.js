@@ -2,7 +2,7 @@
 import { cardLogger } from 'src/utils/debug-logger.js'
 import { SignatureTemplate, Contract, TransactionBuilder, Network, ElectrumNetworkProvider } from 'cashscript';
 import { DUST_LIMIT, P2PKH_DUST } from '../constants.js';
-import { binToHex } from '@bitauth/libauth';
+import { binToHex } from 'bitauth-libauth-v3';
 import { pubkeyToPkHash } from '../utils.js';
 import { decodeCommitment, encodeCommitment, encodeMerchantHash } from '../auth-nft.js';
 import artifact from './TapToPay.json';

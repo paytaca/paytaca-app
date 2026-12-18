@@ -8,7 +8,7 @@ import {
   deriveHdPublicNode,
   encodePrivateKeyWif,
   sha256,
-} from "@bitauth/libauth"
+} from "bitauth-libauth-v3"
 import { mnemonicToSeedSync } from 'bip39'
 import { getMnemonicByHash } from 'src/wallet'
 import { pubkeyToAddress } from 'src/utils/crypto'

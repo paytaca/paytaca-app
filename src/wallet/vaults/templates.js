@@ -6,7 +6,7 @@ import {
   hash160,
   hexToBin,
   secp256k1,
-} from '@bitauth/libauth'
+} from 'bitauth-libauth-v3'
 
 export const VAULT_CONTRACT_TYPE = 'p2sh32'
 const GENERAL_PROTOCOLS_ORACLE_PUBKEY = '02d09db08af1ff4e8453919cc866a4be427d7bfe18f2c05e5444c196fcf6fd2818'
@@ -92,7 +92,7 @@ function networkPrefix(isChipnet) {
 }
 
 export function pkhToAddress(pkh, isChipnet) {
-  return encodeCashAddress(networkPrefix(isChipnet), CashAddressType.p2pkh, hexToBin(pkh))
+  return encodeCashAddress({ prefix: networkPrefix(isChipnet), type: CashAddressType.p2pkh, payload: hexToBin(pkh) }).address
 }
 
 export function addressToPkh(address, isChipnet) {

@@ -13,11 +13,12 @@ import {
   cashAddressToLockingBytecode,
   type HdPrivateNodeValid,
   type TransactionBCH,
-} from "@bitauth/libauth"
+} from "bitauth-libauth-v3"
 import { HashType, SignatureTemplate, utils } from "cashscript"
 import type { Contract, Output as CashscriptOutput, Recipient, Utxo as CashscriptUtxo } from "cashscript"
 import { createSighashPreimage } from "cashscript/dist/utils"
 import { cashscriptTxToLibauth, unlockP2PKH } from "./transaction-utils"
+import { deriveHdPathFromNode } from "src/utils/bch-keys"
 import { toTokenAddress, pubkeyToAddress } from "src/utils/crypto"
 import { getStablehedgeBackend } from './api'
 
@@ -114,7 +115,6 @@ export class StablehedgeWallet {
     const mnemonicBin = new Uint8Array(mnemonicToSeedSync(this.mnemonic))
     const node = deriveHdPrivateNodeFromSeed(mnemonicBin)
     // const node = deriveHdPrivateNodeFromBip39Mnemonic(this.mnemonic);
-    if (!node.valid) throw new Error('Invalid HD private node derived from seed')
     const mainNode = deriveHdPath(node, this.derivationPath);
     if (typeof mainNode === 'string') throw new Error(mainNode)
     return mainNode;
@@ -124,7 +124,7 @@ export class StablehedgeWallet {
     if (!path?.startsWith('m/') && !path.startsWith('M/')) path = 'm/' + path
     if (!path?.startsWith('m') && !path.startsWith('M')) path = 'm' + path
     const mainNode = this.getMainNode()
-    const node = deriveHdPath(mainNode, path)
+    const node = deriveHdPathFromNode(mainNode, path)
     return node
   }
 
@@ -409,9 +409,9 @@ export class StablehedgeWallet {
     transaction.inputs[0]!.unlockingBytecode = unlockResult.inputScript
 
     return {
-      input: transaction.inputs[0],
-      output: transaction.outputs[0],
-      source: sourceOutputs[0],
+      input: transaction.inputs[0]!,
+      output: transaction.outputs[0]!,
+      source: sourceOutputs[0]!,
       signatureData: {
         signature: unlockResult.signature,
         pubkey: unlockResult.pubkey,

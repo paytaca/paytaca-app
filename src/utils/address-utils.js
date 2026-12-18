@@ -1,4 +1,4 @@
-import { CashAddressType, decodeCashAddress, encodeCashAddress, CashAddressNetworkPrefix} from '@bitauth/libauth'
+import { CashAddressType, decodeCashAddress, encodeCashAddress, CashAddressNetworkPrefix} from 'bitauth-libauth-v3'
 
 /**
  * Util function
@@ -27,20 +27,24 @@ export const shortenAddressForDisplay = (addressObject /* :string|{address:strin
 
 export const toP2pkhTestAddress = (p2pkhAddress /* :string */) => {
   const decodedAddress = decodeCashAddress(p2pkhAddress)
-  return encodeCashAddress(CashAddressNetworkPrefix.testnet, CashAddressType.p2pkh, decodedAddress.payload)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
+  return encodeCashAddress({ prefix: CashAddressNetworkPrefix.testnet, type: CashAddressType.p2pkh, payload: decodedAddress.payload }).address
 }
 
 export const toP2pkhTestTokenAddress = (p2pkhAddress /* :string */) => {
   const decodedAddress = decodeCashAddress(p2pkhAddress)
-  return encodeCashAddress(CashAddressNetworkPrefix.testnet, CashAddressType.p2pkhWithTokens, decodedAddress.payload)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
+  return encodeCashAddress({ prefix: CashAddressNetworkPrefix.testnet, type: CashAddressType.p2pkhWithTokens, payload: decodedAddress.payload }).address
 }
 
 export const toP2shTestAddress = (p2shAddress /* :string */) => {
   const decodedAddress = decodeCashAddress(p2shAddress)
-  return encodeCashAddress(CashAddressNetworkPrefix.testnet, CashAddressType.p2sh, decodedAddress.payload)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
+  return encodeCashAddress({ prefix: CashAddressNetworkPrefix.testnet, type: CashAddressType.p2sh, payload: decodedAddress.payload }).address
 }
 
 export const toP2shTestTokenAddress = (p2shAddress /* :string */) => {
   const decodedAddress = decodeCashAddress(p2shAddress)
-  return encodeCashAddress(CashAddressNetworkPrefix.testnet, CashAddressType.p2shWithTokens, decodedAddress.payload)
+  if (typeof decodedAddress === 'string') throw new Error(decodedAddress)
+  return encodeCashAddress({ prefix: CashAddressNetworkPrefix.testnet, type: CashAddressType.p2shWithTokens, payload: decodedAddress.payload }).address
 }

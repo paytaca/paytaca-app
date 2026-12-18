@@ -1,6 +1,6 @@
 import { Contract, ElectrumNetworkProvider } from 'cashscript'
-import { binToHex, hexToBin } from '@bitauth/libauth'
-import { sha256 } from '@bitauth/libauth'
+import { binToHex, hexToBin } from 'bitauth-libauth-v3'
+import { sha256 } from 'bitauth-libauth-v3'
 import TransferWithTimeoutArtifact from 'src/cashscripts/vaults/TransferWithTimeout.json'
 import TimeDepositArtifact from 'src/cashscripts/vaults/TimeDeposit.json'
 import HodlVaultArtifact from 'src/cashscripts/vaults/HodlVault.json'

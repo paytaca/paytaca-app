@@ -1,5 +1,5 @@
 import { Contract, ElectrumNetworkProvider, SignatureTemplate } from 'cashscript';
-import { binToHex, cashAddressToLockingBytecode, hexToBin } from '@bitauth/libauth';
+import { binToHex, cashAddressToLockingBytecode, hexToBin } from 'bitauth-libauth-v3';
 import { createContractTransaction } from 'src/utils/cashscript-utils.js';
 import { pubkeyToPkHash, wifToPubkey } from 'src/utils/crypto';
 import { ESCROW_TX_FEE, P2PKH_DUST, CASHTOKEN_DUST } from '../../constants.js';

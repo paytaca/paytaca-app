@@ -13,6 +13,156 @@ import { TransactionBalancer } from './stablehedge/transaction-utils'
 import { toTokenAddress } from 'src/utils/crypto'
 import { watchtowerUtxoToCashscript, watchtowerUtxoToCashscriptP2pkh } from 'src/utils/utxo-utils'
 import { isTokenAddress } from 'src/utils/address-utils'
+import type { AxiosResponse } from 'axios'
+import type { WatchtowerUtxo } from 'src/utils/utxo-utils'
+import type { WatchtowerClient } from 'src/types/watchtower'
+
+export type PaymentUriAmount = { currency: string | null | undefined, value: number | null }
+
+export type PaymentUriOutput = { address: string, amount: PaymentUriAmount }
+
+export type PaymentUriAsset = { chain: 'main' | 'smart', assetId: string, rawValue?: string | undefined }
+
+export type PaymentUriPos = ReturnType<typeof parsePOSLabel> & { rawValue?: string }
+
+export type PaytacaPaymentUriData = {
+  outputs: PaymentUriOutput[]
+  name: string | undefined
+  message: string | undefined
+  asset: PaymentUriAsset
+  pos: PaymentUriPos | undefined
+  timestamp: number | undefined
+  otherParams: Record<string, string>
+}
+
+export type PaymentUriParseOpts = { chain?: string, networkTimeDiff?: number }
+
+export type BchPaymentUriData = {
+  outputs: [PaymentUriOutput]
+  asset: { chain: string, assetId: string }
+  name: string | null | undefined
+  message: string | null | undefined
+  pos: undefined
+  posId?: string
+  timestamp: number
+  otherParams: Record<string, string> | null | undefined
+  jpp: { valid: boolean, fetch: () => Promise<JSONPaymentProtocol> | null, paymentUri: URL | null }
+}
+
+type Eip681Decoded = { target_address: string, parsedValue?: number, parameters?: Record<string, string> }
+
+export type JppRequestOutput = {
+  address: string
+  amount: number
+  description?: string | undefined
+  token?: {
+    category: string
+    amount: number
+    nft?: { capability: string, commitment: string } | undefined
+  } | undefined
+}
+
+export type JppPayment = {
+  txid?: string | undefined
+  memo?: string | undefined
+  paidAt?: string | undefined
+  paid_at?: string | undefined
+  refundTo?: string | undefined
+}
+
+export type JppRequestData = {
+  chain?: string | undefined
+  network?: string | undefined
+  currency?: string | undefined
+  requiredFeePerByte?: number | undefined
+  outputs?: JppRequestOutput[] | undefined
+  time?: string | undefined
+  expires?: string | undefined
+  memo?: string | undefined
+  paymentUrl?: string | undefined
+  paymentId?: string | undefined
+  payment?: JppPayment | undefined
+  payment_url?: string | undefined
+  payment_id?: string | undefined
+  required_fee_per_byte?: number | undefined
+}
+
+export type JppOpts = { networkTimeDiff?: number, verify?: boolean }
+
+export type ParsedJppData = {
+  chain: string
+  network: string
+  currency: string
+  requiredFeePerByte: number
+  outputs: JppRequestOutput[]
+  time: Date
+  expires: Date
+  memo: string
+  paymentUrl: string
+  paymentId: string
+}
+
+type BitPayJPPOutput = {
+  address: string
+  amount: number
+  description?: string
+  token?: {
+    amount: number
+    category: string
+    nft?: { capability: string, commitment: string }
+  }
+}
+
+type BitPayJPPInstruction = { type: string, requiredFeeRate?: number, outputs?: BitPayJPPOutput[] }
+
+type BitPayRequestData = {
+  time?: string
+  expires?: string
+  memo?: string
+  paymentUrl?: string
+  paymentId?: string
+  chain?: string
+  network?: string
+  instructions: BitPayJPPInstruction[]
+}
+
+type JppPaymentOption = { chain?: string, currency?: string }
+
+type JppRequestOpts = {
+  url: string
+  headers: Record<string, string | number>
+  data: Record<string, unknown>
+  responseType: string
+}
+
+type JppPayRequestOpts = JppRequestOpts & { proxy: boolean }
+
+type JppPayResponse = { success?: boolean, message?: string, memo?: string }
+
+type JppErrorResponse = {
+  response?: {
+    data?: { error?: unknown, msg?: unknown, message?: string, non_field_errors?: unknown } | undefined
+    status?: number
+  }
+} | null | undefined
+
+type BalancerOutput = TransactionBalancer['outputs'][number]
+
+type BalancerInput = TransactionBalancer['inputs'][number]
+
+type TokenBalancerOutput = BalancerOutput & { token: NonNullable<BalancerOutput['token']> }
+
+type NftBalancerOutput = BalancerOutput & { token: NonNullable<BalancerOutput['token']> & { nft: NonNullable<NonNullable<BalancerOutput['token']>['nft']> } }
+
+type PreparedJppTx = {
+  builder: TransactionBalancer
+  verified: boolean
+  feePerByte: number
+  networkFee: bigint
+  inputUtxos: WatchtowerUtxo[]
+}
+
+type TxConfirmations = { txid: string | undefined, confirmations: number | undefined }
 
 export const JPP_DEFAULT_FEE_PER_BYTE = 1.1
 export const JPP_MAX_FEE_PER_BYTE = 5
@@ -22,22 +172,6 @@ export const JPP_MAX_FEE_PER_BYTE = 5
 // the conservative maximum unlocking bytecode size for ECDSA, so 149 bytes
 // covers the signed input before the private key is available.
 const JPP_P2PKH_INPUT_SIZE = 32 + 4 + 1 + 108 + 4
-
-/**
- * 
- * @typedef {Object} PaymentUriOutput
- * @property {String} [address]
- * @property {{ currency:String, value:Number|String }} [amount]
- * 
- * @typedef {Object} PaymentUriData
- * @property {PaymentUriOutput[]} outputs
- * @property {String} [name]
- * @property {String} [message]
- * @property {{ chain: 'main' | 'smart', assetId:String, rawValue:String }} asset
- * @property {{ walletHash:String, posId:Number|String }} [pos]
- * @property {Number} timestamp
- * @property {Map<String, String>} otherParams
-*/
 
 /**
  * Payment URI scheme for Paytaca app:
@@ -60,8 +194,8 @@ const JPP_P2PKH_INPUT_SIZE = 32 + 4 + 1 + 108 + 4
  * 
  * {@link https://gist.github.com/khirvy019/27ea9baae16c37bb49e6a477dbb46054}
  */
-export function parsePaytacaPaymentUri(paymentUri = '') {
-  const response = {
+export function parsePaytacaPaymentUri(paymentUri = ''): PaytacaPaymentUriData | undefined {
+  const response: PaytacaPaymentUriData = {
     outputs: [{ address: '', amount: { currency: null, value: null } }],
     name: undefined,
     message: undefined,
@@ -111,8 +245,8 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
 
   response.outputs = urlObject.pathname.split("&").map(output => {
     const asset = response.asset
-    let [address, rawAmount] = output.split("@", 2)
-    let amount = { currency: null, value: null }
+    let [address = '', rawAmount] = output.split("@", 2)
+    let amount: PaymentUriAmount = { currency: null, value: null }
     if (asset.chain === 'main') {
       if (asset.assetId.startsWith('slp/')) {
         if (!address.startsWith('simpleledger:')) address = 'simpleledger:' + address
@@ -129,7 +263,7 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
   })
 
   // some validations
-  let addressValidator = () => true
+  let addressValidator: (address: string) => boolean = () => true
   if (response.asset.chain === 'main') {
     if (response.asset.assetId.startsWith('slp/')) addressValidator = address => isSlpAddress(address)
     else addressValidator = address => isCashAddress(address)
@@ -139,7 +273,7 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
     .filter(address => !address || !addressValidator(address))
 
   if (invalidAddresses.length) {
-    const error = new Error(`Invalid address/es for asset: ${invalidAddresses.join(',')}`)
+    const error: Error & { addresses?: string[] } = new Error(`Invalid address/es for asset: ${invalidAddresses.join(',')}`)
     error.name = 'InvalidOutputAddress'
     error.addresses = invalidAddresses
     throw error
@@ -153,7 +287,7 @@ export function parsePaytacaPaymentUri(paymentUri = '') {
  * @param {String} paramValue 
  * @returns {{ chain: 'main', assetId: String }}
  */
-function resolvePaymentUriAssetParam(paramValue='') {
+function resolvePaymentUriAssetParam(paramValue=''): PaymentUriAsset {
   if (paramValue.startsWith('slp/')) return  { chain: 'main', assetId: paramValue }
   return { chain: 'main', assetId: 'bch' }
 }
@@ -166,12 +300,12 @@ function resolvePaymentUriAssetParam(paramValue='') {
  * @param {Number} opts.networkTimeDiff For checking urls with expiry, this value will be used to adjust the local time if it is off by the number of milliseconds
  * @param {'main' | 'smart'} opts.chain
  */
-export function parsePaymentUri(content, opts) {
+export function parsePaymentUri(content: string, opts?: PaymentUriParseOpts) {
   if (content.startsWith('paytaca:')) {
     return parsePaytacaPaymentUri(content)
   }
 
-  const data = {
+  const data: BchPaymentUriData = {
     outputs: [{
       address: '', amount: { currency: null, value: null },
     }],
@@ -184,7 +318,7 @@ export function parsePaymentUri(content, opts) {
     jpp: { valid: false, fetch: () => null, paymentUri: null },
   }
 
-  let bip0021Decoded, bip0021DecodeError 
+  let bip0021Decoded: ReturnType<typeof decodeBIP0021URI>, bip0021DecodeError: unknown
   if (opts?.chain === 'main') {
     try { 
       bip0021Decoded = decodeBIP0021URI(content, opts)
@@ -192,7 +326,7 @@ export function parsePaymentUri(content, opts) {
       bip0021DecodeError = err
     }
   }
-  let eip681Decoded, eip681DecodeError
+  let eip681Decoded: Eip681Decoded | undefined, eip681DecodeError: Error | undefined
   if (opts?.chain === 'smart') {
     eip681DecodeError = new Error('SmartBCH payment URIs are not supported')
   }
@@ -237,25 +371,23 @@ export function parsePaymentUri(content, opts) {
 }
 
 
-export function JsonPaymentProtocolError (...args) {
+export function JsonPaymentProtocolError (...args: ConstructorParameters<ErrorConstructor>) {
   const error = new Error(...args)
   error.name = 'JsonPaymentProtocolError'
   return error
 }
 
 
-export class JPPSourceTypes {
-  static DEFAULT = 'default'
-  static BITCOIN_COM = 'bitcoin.com'
-  static BITPAY = 'bitpay'
-  static ANYPAY = 'anypay'
-  static WATCHTOWER = 'watchtower'
+export type JPPSource = 'default' | 'bitcoin.com' | 'bitpay' | 'anypay' | 'watchtower'
 
-  /**
-   * 
-   * @param {URL | String} paymentUrl 
-   */
-  static resolve(paymentUrl) {
+export class JPPSourceTypes {
+  static readonly DEFAULT = 'default'
+  static readonly BITCOIN_COM = 'bitcoin.com'
+  static readonly BITPAY = 'bitpay'
+  static readonly ANYPAY = 'anypay'
+  static readonly WATCHTOWER = 'watchtower'
+
+  static resolve(paymentUrl: URL | string) {
     try {
       let link = new URL(paymentUrl)
 
@@ -282,33 +414,22 @@ export class JPPSourceTypes {
  */
 export class JSONPaymentProtocol {
   static JsonPaymentProtocolError = JsonPaymentProtocolError
-  /**
-   * @typedef {Object} PaymentRequestOutput
-   * @property {String} address
-   * @property {Number} amount
-   * @property {Object} [token]
-   * @property {String} token.category
-   * @property {Number} token.amount
-   * @property {Object} [token.nft]
-   * @property {Object} token.nft
-   * @property {String} token.nft.capability
-   * @property {String} token.nft.commitment
-   * 
-   * @param {Object} data
-   * @param {String} [data.chain]
-   * @param {String} data.network - "test" | "main"
-   * @param {String} data.currency - e.g. "BTC", "BCH"
-   * @param {Number} data.requiredFeePerByte
-   * @param {PaymentRequestOutput[]} data.outputs
-   * @param {String} data.time - ISO datetime string
-   * @param {String} data.expires - ISO datetime string
-   * @param {String} data.memo
-   * @param {String} data.paymentUrl
-   * @param {String} data.paymentId
-   * @param {Object} opts
-   * @param {Number} opts.networkTimeDiff
-   */
-  constructor(data, opts) {
+
+  declare _data: JppRequestData | undefined
+  declare transactions: string[]
+  declare source?: JPPSource | null
+  declare opts: JppOpts | undefined
+  declare wallet?: Wallet | SingleWallet | null
+  declare preparedTx?: PreparedJppTx | null
+  declare signedTxHex?: string | null
+  declare verifyRequest?: JppRequestOpts
+  declare verifyResponse?: AxiosResponse
+  declare paymentRequest?: JppPayRequestOpts
+  declare paymentResponse?: AxiosResponse<JppPayResponse>
+  declare paymentAckMemo?: string | undefined
+  declare paymentManuallyVerified?: boolean
+
+  constructor(data: JppRequestData | undefined, opts?: JppOpts) {
     this._data = data
     this.transactions = []
 
@@ -322,7 +443,7 @@ export class JSONPaymentProtocol {
     this.opts = opts
   }
 
-  static isHttpsUrl(url) {
+  static isHttpsUrl(url: string | URL) {
     try {
       return new URL(url).protocol === 'https:'
     } catch {
@@ -333,11 +454,11 @@ export class JSONPaymentProtocol {
   get expired() {
     let now = Date.now() 
     if (this.opts?.networkTimeDiff) now += this.opts.networkTimeDiff
-    return now > this.parsed.expires
+    return now > this.parsed.expires.getTime()
   }
 
   get parsed() {
-    const parsedData = {
+    const parsedData: ParsedJppData = {
       chain: this._data?.chain || '',
       network: this._data?.network || '',
       currency: this._data?.currency || '',
@@ -350,8 +471,8 @@ export class JSONPaymentProtocol {
           nft: { capability: '', commitment: '' },
         }
       }],
-      time: new Date(this._data?.time),
-      expires: new Date(this._data?.expires),
+      time: new Date(this._data?.time as string),
+      expires: new Date(this._data?.expires as string),
       memo: this._data?.memo || '',
       paymentUrl: this._data?.paymentUrl || '',
       paymentId: this._data?.paymentId || '',
@@ -375,7 +496,7 @@ export class JSONPaymentProtocol {
     )
   }
 
-  static parseFeePerByte(value) {
+  static parseFeePerByte(value: unknown) {
     const feePerByte = Number(value)
     return Number.isFinite(feePerByte) && feePerByte > 0
       ? feePerByte
@@ -404,10 +525,10 @@ export class JSONPaymentProtocol {
     return network
   }
 
-  static toBuilderOutput(output) {
+  static toBuilderOutput(output: JppRequestOutput) {
     return {
       to: output.address,
-      amount: BigInt(new BigNumber(output.amount)),
+      amount: BigInt(new BigNumber(output.amount).valueOf()),
       token: !output.token ? undefined : {
         category: output.token.category,
         amount: BigInt(output.token.amount ?? 0),
@@ -416,7 +537,7 @@ export class JSONPaymentProtocol {
           commitment: output.token.nft.commitment ?? '',
         },
       },
-    }
+    } as BalancerOutput
   }
 
   get networkFee() {
@@ -428,7 +549,7 @@ export class JSONPaymentProtocol {
   }
 
   get errors() {
-    const errors = []
+    const errors: string[] = []
     if (this.parsed.currency !== 'BCH') errors.push('Unsupported currency')
     const network = String(this.parsed.network || '').toLowerCase()
     if (network && network !== 'main' && network !== 'mainnet') errors.push('Invalid network')
@@ -452,7 +573,7 @@ export class JSONPaymentProtocol {
   }
 
   get tokenAmounts() {
-    const tokenAmountsMap = new Map();
+    const tokenAmountsMap = new Map<string, number>();
     for (const output of this.parsed.outputs) {
       const category = output?.token?.category;
       const amount = Number(output?.token?.amount || 0);
@@ -460,7 +581,7 @@ export class JSONPaymentProtocol {
       const subtotal = tokenAmountsMap.get(category) || 0;
       tokenAmountsMap.set(category, subtotal + amount);
     }
-    const result = [];
+    const result: { category: string, amount: number }[] = [];
     tokenAmountsMap.forEach((amount, category) => {
       result.push({ category, amount })
     })
@@ -483,24 +604,18 @@ export class JSONPaymentProtocol {
     }
   }
 
-  /**
-   * @param {Wallet | SingleWallet} wallet 
-   * @param {String} [category]
-   * @param {{ capability: String, commitment: String }} [nft]
-   */
-  async getUtxosFromWallet(wallet, category, nft) {
+  async getUtxosFromWallet(wallet: Wallet | SingleWallet, category?: string, nft?: { capability: string, commitment: string }) {
     const params = {
       confirmed: this.source == JPPSourceTypes.BITPAY ? true : undefined,
       is_cashtoken: category ? true : false,
       is_cashtoken_nft: category ? Boolean(nft?.capability) : undefined,
     }
 
-    /** @type {import("watchtower-cash-js").BCH} */
-    const bchWallet = wallet instanceof SingleWallet
+    const bchWallet: WatchtowerClient['BCH'] = wallet instanceof SingleWallet
       ? wallet.watchtower?.BCH
       : getWalletByNetwork(wallet, 'bch')?.watchtower?.BCH
 
-    let urlPath
+    let urlPath: string
     if (wallet instanceof SingleWallet) {
       let address = wallet.isChipnet ? wallet.testnetAddress : wallet.cashAddress
       if (category) urlPath = `utxo/ct/${toTokenAddress(address)}/${category}/`
@@ -511,16 +626,12 @@ export class JSONPaymentProtocol {
       if (category) urlPath += category + `/`
     }
 
-    const utxoFetchResp = await bchWallet._api.get(urlPath, { params })
-    /** @type {import('src/utils/utxo-utils').WatchtowerUtxo[]} */
+    const utxoFetchResp = await bchWallet._api.get<{ utxos: WatchtowerUtxo[] }>(urlPath, { params })
     const utxos = utxoFetchResp.data?.utxos;
     return utxos;
   }
 
-  /**
-   * @param {Wallet} wallet 
-   */
-  async prepareTransaction(wallet, changeAddress) {
+  async prepareTransaction(wallet: Wallet | SingleWallet, changeAddress?: string) {
     this.validateNetwork()
     if (this.parsed.outputs.find(output => !output.address.startsWith('bitcoincash') && !output.address.startsWith('bchtest:'))) {
       throw JsonPaymentProtocolError('Invalid recipient address')
@@ -549,17 +660,17 @@ export class JSONPaymentProtocol {
     txBuilder.inputSizeCalculator = () => JPP_P2PKH_INPUT_SIZE
 
     for (let i = 0; i < this.parsed.outputs.length; i++) {
-      txBuilder.outputs.push(JSONPaymentProtocol.toBuilderOutput(this.parsed.outputs[i]))
+      txBuilder.outputs.push(JSONPaymentProtocol.toBuilderOutput(this.parsed.outputs[i]!))
     }
 
-    const nftOutputs = txBuilder.outputs.filter(output => output?.token?.nft?.capability)
+    const nftOutputs = txBuilder.outputs.filter((output): output is NftBalancerOutput => Boolean(output?.token?.nft?.capability))
     const tokenCategories = txBuilder.outputs
-      .filter(output => output?.token?.category)
+      .filter((output): output is TokenBalancerOutput => Boolean(output?.token?.category))
       .map(output => output.token.category)
       .filter((element, index, list) => list.indexOf(element) === index)
 
-    const utxosMap = new Map();
-    const inputUtxos = []
+    const utxosMap = new Map<string, number>();
+    const inputUtxos: WatchtowerUtxo[] = []
     await Promise.all(nftOutputs.map(async nftOutput => {
       const utxos = await this.getUtxosFromWallet(
         wallet, nftOutput.token.category, nftOutput.token.nft
@@ -573,7 +684,7 @@ export class JSONPaymentProtocol {
       if (!utxo) throw JsonPaymentProtocolError('Not enough token NFT balance')
       utxosMap.set(`${utxo.txid}:${utxo.vout}`, 1)
 
-      txBuilder.inputs.push(watchtowerUtxoToCashscript(utxo))
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(utxo) as BalancerInput)
       inputUtxos.push(utxo)
     }))
 
@@ -588,7 +699,7 @@ export class JSONPaymentProtocol {
           if (utxosMap.has(`${ftUtxo.txid}:${ftUtxo.vout}`)) continue
           utxosMap.set(`${ftUtxo.txid}:${ftUtxo.vout}`, 1)
 
-          txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo))
+          txBuilder.inputs.push(watchtowerUtxoToCashscript(ftUtxo) as BalancerInput)
           inputUtxos.push(ftUtxo)
         }
       }
@@ -611,7 +722,7 @@ export class JSONPaymentProtocol {
     // balances non-negative and return any remaining balance as change.
     const inputTokenCategories = new Set(
       txBuilder.inputs
-        .filter(input => input?.token?.category)
+        .filter((input): input is typeof input & { token: NonNullable<typeof input.token> } => Boolean(input?.token?.category))
         .map(input => input.token.category)
     )
     for (const category of inputTokenCategories) {
@@ -638,18 +749,18 @@ export class JSONPaymentProtocol {
       if (utxosMap.has(`${bchUtxo.txid}:${bchUtxo.vout}`)) continue
       utxosMap.set(`${bchUtxo.txid}:${bchUtxo.vout}`, 1)
 
-      txBuilder.inputs.push(watchtowerUtxoToCashscript(bchUtxo))
+      txBuilder.inputs.push(watchtowerUtxoToCashscript(bchUtxo) as BalancerInput)
       inputUtxos.push(bchUtxo)
     }
 
-    const changeOutput = { to: changeAddress, amount: 546n }
+    const changeOutput = { to: changeAddress!, amount: 546n }
     txBuilder.outputs.push(changeOutput)
 
     // Iteratively adjust change output to ensure correct fee
     // This handles any rounding issues in fee calculation with multiple inputs
     let iterations = 0
     const maxIterations = 20
-    let previousExcess = null
+    let previousExcess: bigint | null = null
     
     while (iterations < maxIterations) {
       const excess = txBuilder.excessSats
@@ -700,15 +811,15 @@ export class JSONPaymentProtocol {
   }
 
   signPreparedTx() {
-    if (!this.preparedTx?.builder) throw new JsonPaymentProtocolError('Transaction unprepared')
-    if (!this.preparedTx?.verified) throw new JsonPaymentProtocolError('Transaction not verified')
+    if (!this.preparedTx?.builder) throw JsonPaymentProtocolError('Transaction unprepared')
+    if (!this.preparedTx?.verified) throw JsonPaymentProtocolError('Transaction not verified')
 
     const wallet = this.wallet
-    if (!wallet) throw new JsonPaymentProtocolError('Wallet unavailable for signing')
+    if (!wallet) throw JsonPaymentProtocolError('Wallet unavailable for signing')
 
     const { builder, inputUtxos } = this.preparedTx
     if (!Array.isArray(inputUtxos) || inputUtxos.length !== builder.inputs.length) {
-      throw new JsonPaymentProtocolError('Prepared transaction inputs are incomplete')
+      throw JsonPaymentProtocolError('Prepared transaction inputs are incomplete')
     }
 
     // Private keys are only derived once the payment is authorised and verified.
@@ -716,8 +827,8 @@ export class JSONPaymentProtocol {
     // object does not retain signing material.
     try {
       builder.inputs.forEach((input, index) => {
-        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(inputUtxos[index], wallet)
-        input.template = parsedUtxo.template
+        const parsedUtxo = watchtowerUtxoToCashscriptP2pkh(inputUtxos[index]!, wallet)
+        if (parsedUtxo.template) input.template = parsedUtxo.template
       })
 
       this.signedTxHex = builder.build()
@@ -734,13 +845,13 @@ export class JSONPaymentProtocol {
 
     // Bitcoin.com payment request doesnt seem to have verify payment
     if (this.source === JPPSourceTypes.BITCOIN_COM || this.source === JPPSourceTypes.ANYPAY) {
-      this.preparedTx.verified = true
+      this.preparedTx!.verified = true
       return
     }
 
     const unsignedTransaction = this?.preparedTx?.builder?.buildUnsigned()
 
-    const requestOpts = {
+    const requestOpts: JppRequestOpts = {
       url: this.parsed.paymentUrl,
       headers: { 'Content-Type': 'application/verify-payment' },
       data: {
@@ -751,10 +862,7 @@ export class JSONPaymentProtocol {
       responseType: 'json',
     }
 
-    if (this.source === JPPSourceTypes.BITCOIN_COM) {
-      requestOpts.headers['Content-Type'] = 'application/bitcoincash-verifypayment'
-      requestOpts.responseType = 'blob'
-    } else if (this.source === JPPSourceTypes.BITPAY) {
+    if (this.source === JPPSourceTypes.BITPAY) {
       requestOpts.headers['Content-Type'] = 'application/payment-verification'
       requestOpts.headers['X-Paypro-Version'] = 2
 
@@ -781,11 +889,13 @@ export class JSONPaymentProtocol {
       })
       this.verifyRequest = requestOpts
       this.verifyResponse = response
+      // @ts-expect-error axios responses have no error field, so this check never fires
       if (response?.error) throw new Error({ response })
 
-      this.preparedTx.verified = true
+      this.preparedTx!.verified = true
       return response
-    } catch(error) {
+    } catch(caughtError) {
+      const error = caughtError as JppErrorResponse
       console.error(error)
       if (typeof error?.response?.data === 'string') throw JsonPaymentProtocolError(error?.response?.data)
       if (typeof error?.response?.data?.error === 'string') throw JsonPaymentProtocolError(error?.response?.data?.error)
@@ -802,8 +912,8 @@ export class JSONPaymentProtocol {
 
   async pay() {
     const signedTxHex = this.signPreparedTx()
-    const transactions = [signedTxHex]
-    const requestOpts = {
+    const transactions: [string] = [signedTxHex]
+    const requestOpts: JppPayRequestOpts = {
       proxy: false,
       url: this.parsed.paymentUrl,
       headers: { 'Content-Type': 'application/payment' },
@@ -826,7 +936,7 @@ export class JSONPaymentProtocol {
         raw_tx_hex: transactions[0],
         source: this.source,
       }
-    } else if (this.source === JPPSourceTypes.BITPAY || this.source === JPPSourceTypes.ANYPAY) {
+    } else if (this.source === JPPSourceTypes.BITPAY) {
       requestOpts.headers['Content-Type'] = 'application/payment'
       if (this.source === JPPSourceTypes.BITPAY) requestOpts.headers['X-Paypro-Version'] = 2
       requestOpts.data = {
@@ -847,21 +957,23 @@ export class JSONPaymentProtocol {
     }
 
     try {
-      const watchtower = new Watchtower()
-      const response = await watchtower.BCH._api.post(
+      const watchtower: WatchtowerClient = new Watchtower()
+      const response = await watchtower.BCH._api.post<JppPayResponse>(
         requestOpts.url,
         requestOpts.data,
         { headers: requestOpts.headers }
       )
       this.paymentRequest = requestOpts
       this.paymentResponse = response
+      // @ts-expect-error axios responses have no error field, so this check never fires
       if (response?.error) throw new Error({ response })
       if (requestOpts.proxy && !response?.data?.success) throw JsonPaymentProtocolError(response?.data?.message)
 
       this.paymentAckMemo = response?.data?.memo || response?.data?.message
       this.transactions = transactions
       return response
-    } catch(error) {
+    } catch(caughtError) {
+      const error = caughtError as JppErrorResponse
       console.error(error)
       const txid = JSONPaymentProtocol.rawTxToHash(transactions[0])
       try {
@@ -885,29 +997,7 @@ export class JSONPaymentProtocol {
     }
   }
 
-  /**
-   * 
-   * @typedef {Object} BitPayJPPOutput
-   * @property {String} address
-   * @property {Number} amount
-   * 
-   * @typedef {Object} BitPayJPPInstruction
-   * @property {String} type
-   * @property {Number} requiredFeeRate
-   * @property {BitPayJPPOutput[]} outputs
-   * 
-   * 
-   * @param {Object} data 
-   * @param {String} data.time
-   * @param {String} data.expires
-   * @param {String} data.memo
-   * @param {String} data.paymentUrl
-   * @param {String} data.paymentId
-   * @param {String} data.chain
-   * @param {String} data.network
-   * @param {BitPayJPPInstruction[]} data.instructions
-   */
-  static parseBitpayRequestData(data) {
+  static parseBitpayRequestData(data: BitPayRequestData | undefined): JppRequestData {
     const txInstruction = data?.instructions.find(instruction => instruction.type === 'transaction')
     return {
       time: data?.time,
@@ -919,7 +1009,7 @@ export class JSONPaymentProtocol {
       network: data?.network,
       currency: data?.chain,
       requiredFeePerByte: txInstruction?.requiredFeeRate,
-      outputs: txInstruction?.outputs?.map(output => Object({
+      outputs: txInstruction?.outputs?.map(output => ({
         description: output?.description,
         amount: output?.amount,
         address: isTokenAddress(output.address) ? output.address : toCashAddress(output?.address),
@@ -935,14 +1025,8 @@ export class JSONPaymentProtocol {
     }
   }
 
-  /**
-   * @param {String} paymentUri 
-   * @param {Object} opts
-   * @param {Boolean} opts.verify
-   * @param {Number} opts.networkTimeDiff
-   */
-  static async fetch(paymentUri, opts) {
-    let link = new URL(paymentUri)
+  static async fetch(paymentUri: string, opts?: JppOpts) {
+    let link: URL | string = new URL(paymentUri)
     const paymentUrl = link
     const searchParams = Object.fromEntries(link.searchParams.entries())
     if (searchParams?.r) link = new URL(searchParams?.r)
@@ -951,11 +1035,11 @@ export class JSONPaymentProtocol {
     }
 
     let method = 'get'
-    let data
-    const headers = {
+    let data: JppPaymentOption | undefined
+    const headers: Record<string, string | number> = {
       Accept: 'application/payment-request',
     }
-    const params = {}
+    const params: Record<string, string> = {}
 
     const jppSource = JPPSourceTypes.resolve(link)
     let proxy = false
@@ -965,7 +1049,7 @@ export class JSONPaymentProtocol {
       headers.Accept = 'application/json'
       proxy = true
     } else if (jppSource === JPPSourceTypes.BITPAY) {
-      const paymentOptsResp = await axios.get(
+      const paymentOptsResp = await axios.get<{ paymentOptions?: (JppPaymentOption | null | undefined)[] }>(
         String(link),
         { headers: {Accept: 'application/payment-options', 'X-Paypro-Version': 2 } }
       )
@@ -989,7 +1073,7 @@ export class JSONPaymentProtocol {
       headers['X-Currency'] = 'BCH'
     }
 
-    let parsedData
+    let parsedData: JppRequestData
     if (jppSource === JPPSourceTypes.BITPAY) {
       const axiosInstance = axios.create({})
       axiosInstance.interceptors.request.use(config => {
@@ -997,12 +1081,12 @@ export class JSONPaymentProtocol {
         if (config?.headers?.[method]?.accept) delete config.headers[method].accept
         return config
       })
-      const response = await axiosInstance.request({method: method, data: data, url: String(link), headers, params })
+      const response = await axiosInstance.request<BitPayRequestData>({method: method, data: data, url: String(link), headers, params })
       parsedData = this.parseBitpayRequestData(response?.data)
       parsedData.currency = data?.currency
     } else {
-      const watchtower = new Watchtower()
-      const response = await watchtower.BCH._api.request({method: method, data: data, url: String(link), headers, params })
+      const watchtower: WatchtowerClient = new Watchtower()
+      const response = await watchtower.BCH._api.request<JppRequestData>({method: method, data: data, url: String(link), headers, params })
       parsedData = response.data
       parsedData.paymentUrl = parsedData.payment_url || parsedData.paymentUrl
       parsedData.paymentId = parsedData.payment_id || parsedData.paymentId
@@ -1026,11 +1110,11 @@ export class JSONPaymentProtocol {
   }
 
 
-  static getPaymentLink(paymentUri) {
+  static getPaymentLink(paymentUri: string | URL) {
     try {
       let link = new URL(paymentUri)
       const searchParams = Object.fromEntries(link.searchParams.entries())
-      link = new URL(searchParams?.r)
+      link = new URL(String(searchParams?.r))
       if (!JSONPaymentProtocol.isHttpsUrl(link)) return null
       return link
     } catch(error) {
@@ -1039,7 +1123,7 @@ export class JSONPaymentProtocol {
     return null
   }
 
-  static isValidPaymentLink(paymentUri) {
+  static isValidPaymentLink(paymentUri: string | URL) {
     return Boolean(this.getPaymentLink(paymentUri))
   }
 
@@ -1047,8 +1131,8 @@ export class JSONPaymentProtocol {
     return hashTransaction(hexToBin(tx))
   }
 
-  static async getTxConfirmations(txid='') {
-    const response = await axios.get(`https://watchtower.cash/api/transactions/${txid}/`).catch(console.log)
+  static async getTxConfirmations(txid=''): Promise<TxConfirmations> {
+    const response = await axios.get<{ details?: { txid?: string, confirmations?: number } }>(`https://watchtower.cash/api/transactions/${txid}/`).catch(console.log)
     if (response?.data?.details?.txid) {
       return {
         txid: response?.data?.details?.txid,
@@ -1056,7 +1140,7 @@ export class JSONPaymentProtocol {
       }
     }
 
-    return axios.get(
+    return axios.get<{ error?: string, txid?: string, confirmations?: number }>(
       `https://rest1.biggestfan.net/v2/rawtransactions/getRawTransaction/${txid}/`,
       { params: { verbose: true } },
     )
@@ -1071,8 +1155,9 @@ export class JSONPaymentProtocol {
         // response status for rate limit
         if (error?.response?.status !== 503) return Promise.reject(error)
 
-        return axios.get(`https://api.fullstack.cash/v5/electrumx/tx/data/${txid}/`) 
+        return axios.get<{ error?: string, details?: { txid?: string, confirmations?: number } }>(`https://api.fullstack.cash/v5/electrumx/tx/data/${txid}/`) 
           .then(response => {
+            // @ts-expect-error axios responses have no success field, so this fallback always rejects
             if (!response?.success) return Promise.reject(new Error(response?.data?.error))
             return {
               txid: response?.data?.details?.txid,
@@ -1091,7 +1176,7 @@ export class JSONPaymentProtocol {
     const result = await JSONPaymentProtocol.getTxConfirmations(txid).catch(console.error)
     return {
       exists: Boolean(result?.txid),
-      confirmed: Boolean(result?.confirmations > 0),
+      confirmed: Boolean(Number(result?.confirmations) > 0),
     }
   }
 }

@@ -264,7 +264,7 @@ import {
   getDerivationPathForWalletType
 } from 'src/utils/address-generation-utils'
 // import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
-// import { ConsensusCommon, vmNumberToBigInt } from '@bitauth/libauth'
+// import { ConsensusCommon, vmNumberToBigInt } from 'bitauth-libauth-v3'
 
 // SideShift network ids, the chain they belong to, and the token standard for non-native coins
 const CHAIN_LABELS = {

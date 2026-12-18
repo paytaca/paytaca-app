@@ -4,6 +4,7 @@ import { getMultisigWorker } from '../../workers/index';
 // Trust callers, validate at boundaries if needed. Prevents code smell.
 
 /**
+ * @param {import('vuex').ActionContext<ReturnType<typeof import('./state').default>, import('src/store').RootState>} context
  * @param {Object} payload
  * @param {Object} payload.multisigWallet - The multisig wallet object
  * @param {string} payload.multisigWallet.walletHash - Wallet hash

@@ -2,7 +2,7 @@ import Watchtower from 'watchtower-cash-js'
 import { hdNodeFromSeed, deriveHdNode, hdNodeToPublicKey, hdNodeToWif, hdNodeToCashAddress, hdNodeToXPub, isCashAddress, toCashAddress, signMessage as signBchMessage, verifyMessage as verifyBchMessage } from 'src/utils/bch-keys'
 import { mnemonicToSeed } from 'bip39'
 import { sha256 } from 'js-sha256'
-import { decodeTransaction, hexToBin, lockingBytecodeToCashAddress, binToHex } from '@bitauth/libauth'
+import { decodeTransaction, hexToBin, lockingBytecodeToCashAddress, binToHex } from 'bitauth-libauth-v3'
 import type { HdPrivateNodeValid, HdPublicNodeValid } from 'bitauth-libauth-v3'
 import type { WatchtowerClient } from 'src/types/watchtower'
 import { getWatchtowerApiUrl, convertCashAddress } from './chipnet'
@@ -475,7 +475,8 @@ export class BchWallet {
         // Match outputs to recipients
         decoded.outputs.forEach((output, outputIndex) => {
           try {
-            const outputAddress = lockingBytecodeToCashAddress(output.lockingBytecode)
+            const outputAddressResult = lockingBytecodeToCashAddress({ bytecode: output.lockingBytecode })
+            const outputAddress = typeof outputAddressResult === 'string' ? undefined : outputAddressResult.address
             if (typeof outputAddress === 'string') {
               const normalizedOutputAddr = this._normalizeAddress(outputAddress)
               

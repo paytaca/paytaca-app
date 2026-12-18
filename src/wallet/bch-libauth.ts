@@ -7,8 +7,9 @@ import {
   encodePrivateKeyWif,
   sha256,
   type HdPrivateNodeValid,
-} from "@bitauth/libauth"
+} from "bitauth-libauth-v3"
 import { pubkeyToAddress, toTokenAddress } from 'src/utils/crypto'
+import { deriveHdPathFromNode } from 'src/utils/bch-keys'
 
 export class LibauthHDWallet {
   declare mnemonic: string
@@ -50,7 +51,6 @@ export class LibauthHDWallet {
     const mnemonicBin = new Uint8Array(mnemonicToSeedSync(this.mnemonic))
     const node = deriveHdPrivateNodeFromSeed(mnemonicBin)
     // const node = deriveHdPrivateNodeFromBip39Mnemonic(this.mnemonic);
-    if (!node.valid) throw new Error('Invalid HD private node derived from seed')
     const mainNode = deriveHdPath(node, this.derivationPath);
     if (typeof mainNode === 'string') throw new Error(mainNode)
     return mainNode;
@@ -60,7 +60,7 @@ export class LibauthHDWallet {
     if (!path?.startsWith('m/') && !path.startsWith('M/')) path = 'm/' + path
     if (!path?.startsWith('m') && !path.startsWith('M')) path = 'm' + path
     const mainNode = this.getMainNode()
-    const node = deriveHdPath(mainNode, path)
+    const node = deriveHdPathFromNode(mainNode, path)
     return node
   }
 

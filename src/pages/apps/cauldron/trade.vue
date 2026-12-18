@@ -415,7 +415,7 @@ import { getExplorerLink } from 'src/utils/send-page-utils'
 import { hexToRef } from 'src/utils/reference-id-utils'
 import { useCauldronValueFormatters } from 'src/composables/cauldron/ui-helpers';
 import { ExchangeLab } from '@cashlab/cauldron';
-import { binToHex } from '@bitauth/libauth';
+import { binToHex } from 'bitauth-libauth-v3';
 import { debounce, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useStore } from 'vuex'

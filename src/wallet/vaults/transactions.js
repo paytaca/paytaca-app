@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { SignatureTemplate, TransactionBuilder } from 'cashscript'
-import { binToHex, hash160, hexToBin } from '@bitauth/libauth'
+import { binToHex, hash160, hexToBin } from 'bitauth-libauth-v3'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { buildVaultContract, getVaultProvider } from 'src/wallet/vaults/contract'
 import {

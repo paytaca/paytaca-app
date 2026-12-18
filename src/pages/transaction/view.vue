@@ -460,9 +460,9 @@ async function loadPsbt () {
     const psbtOutputs = psbt.outputMap?.outputs || []
     tx.outputs.forEach((o, i) => {
       let address = ''
-      try {
-        address = lockingBytecodeToCashAddress({ bytecode: o.lockingBytecode, prefix: networkPrefix.value })
-      } catch { address = o.lockingBytecode ? binToHex(o.lockingBytecode) : '' }
+      const addressResult = lockingBytecodeToCashAddress({ bytecode: o.lockingBytecode, prefix: networkPrefix.value })
+      if (typeof addressResult === 'string') address = o.lockingBytecode ? binToHex(o.lockingBytecode) : ''
+      else address = addressResult.address
       const der = psbtOutputs[i]?.getBip32Derivation?.() || {}
       const isChange = Object.keys(der).length > 0
       let token = null

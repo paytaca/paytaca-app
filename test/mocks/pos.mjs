@@ -17,7 +17,7 @@ export const authToken = {
 }
 
 export function parsePOSLabel (label) {
-  return label
+  return { label }
 }
 
 export function resetPosMock () {

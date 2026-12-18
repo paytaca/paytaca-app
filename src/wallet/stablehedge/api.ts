@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { type AxiosInstance } from "axios";
 import { requestManager } from "src/utils/request-manager";
 
 const baseURLs = {
@@ -9,11 +9,9 @@ const baseURLs = {
   // chipnet: 'http://localhost:8000/api',
 }
 
-/** @typedef {import("axios").AxiosInstance} AxiosInstance */
-/** @type {{ mainnet: AxiosInstance, chipnet: AxiosInstance }} */
-const backend = { mainnet: null, chipnet: null }
+const backend: { mainnet: AxiosInstance | null, chipnet: AxiosInstance | null } = { mainnet: null, chipnet: null }
 
-export function getStablehedgeBackend(chipnet=false) {
+export function getStablehedgeBackend(chipnet=false): AxiosInstance {
   if (!chipnet && !backend.mainnet) {
     backend.mainnet = axios.create({ baseURL: baseURLs.mainnet })
     requestManager.attachTo(backend.mainnet)
@@ -22,5 +20,5 @@ export function getStablehedgeBackend(chipnet=false) {
     requestManager.attachTo(backend.chipnet)
   }
 
-  return chipnet ? backend.chipnet : backend.mainnet
+  return (chipnet ? backend.chipnet : backend.mainnet) as AxiosInstance
 }

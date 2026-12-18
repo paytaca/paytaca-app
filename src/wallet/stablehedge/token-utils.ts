@@ -1,3 +1,20 @@
+export interface PriceMessageApiData {
+  pubkey: string
+  message: string
+  signature: string
+  price_value: number
+  price_sequence: number
+  message_sequence: number
+  message_timestamp: number
+}
+
+export interface TokenApiData {
+  category: string
+  currency: string
+  decimals: number
+  price_message?: PriceMessageApiData | null | undefined
+}
+
 /**
  * @param {Object} data
  * @param {String} data.category
@@ -12,8 +29,13 @@
  * @param {Number} data.price_message.message_sequence
  * @param {Number} data.price_message.message_timestamp
  */
-export function parseTokenData(data) {
-  const result = {
+export function parseTokenData(data: TokenApiData | null | undefined) {
+  const result: {
+    category: string | undefined
+    currency: string | undefined
+    decimals: number | undefined
+    priceMessage?: ReturnType<typeof parsePriceMessage>
+  } = {
     category: data?.category,
     currency: data?.currency,
     decimals: data?.decimals,
@@ -35,7 +57,7 @@ export function parseTokenData(data) {
  * @param {Number} data.message_sequence
  * @param {Number} data.message_timestamp
  */
-export function parsePriceMessage(data) {
+export function parsePriceMessage(data: PriceMessageApiData | null | undefined) {
   if (!data) return data
 
   return {
@@ -56,7 +78,7 @@ export function parsePriceMessage(data) {
  * @param {Boolean} [ceil=false]
  * @returns 
  */
-export function satoshisToToken(satoshis, priceValue, ceil) {
+export function satoshisToToken(satoshis: number | bigint | string, priceValue: number | bigint | string, ceil?: boolean) {
   satoshis = BigInt(satoshis)
   const tokenUnitsPerBch = BigInt(priceValue)
 
@@ -73,7 +95,7 @@ export function satoshisToToken(satoshis, priceValue, ceil) {
  * @param {Boolean} [ceil=false]
  * @returns 
  */
-export function tokenToSatoshis(tokenUnits, priceValue, ceil) {
+export function tokenToSatoshis(tokenUnits: number | bigint | string, priceValue: number | bigint | string, ceil?: boolean) {
   tokenUnits = BigInt(tokenUnits)
   const tokenUnitsPerBch = BigInt(priceValue)
   const satsPerBch = BigInt(10 ** 8)

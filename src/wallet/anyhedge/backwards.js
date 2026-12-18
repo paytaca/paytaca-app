@@ -6,7 +6,7 @@
  * 
  */
 
-import { binToHex, hexToBin } from '@bitauth/libauth';
+import { binToHex, hexToBin } from 'bitauth-libauth-v3';
 import { castContractDataV1toContractDataV2 } from '@generalprotocols/anyhedge';
 import { UnsupportedAnyHedgeArtifacts } from '@generalprotocols/anyhedge-contracts';
 import { OracleData } from '@generalprotocols/price-oracle';

@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
-import { binToHex, decodePrivateKeyWif, instantiateSecp256k1, instantiateSha256 } from '@bitauth/libauth'
+import { binToHex, decodePrivateKeyWif, instantiateSecp256k1, instantiateSha256 } from 'bitauth-libauth-v3'
 import { getWalletByNetwork, getWatchtowerApiUrl } from 'src/wallet/chipnet'
 import { loadWallet } from 'src/wallet'
 import { addressToPkh, pkhToAddress, pubkeyToPkh } from 'src/wallet/vaults/templates'

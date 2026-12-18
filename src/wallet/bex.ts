@@ -1,6 +1,5 @@
 import { computed, ref, type Component } from 'vue'
 import { Dialog, Notify } from 'quasar'
-import { deriveHdPath } from '@bitauth/libauth'
 import { decodePrivateKeyWif, lockingBytecodeToCashAddress } from 'bitauth-libauth-v3'
 import { Store } from 'src/store'
 import { i18n } from 'src/boot/i18n'
@@ -11,6 +10,7 @@ import { parseExtendedJson, privateKeyToCashAddress } from 'src/wallet/bch-sign'
 import { parseSessionRequest, signBchTransaction, signMessage } from 'src/wallet/walletconnect2'
 import { decodeWcTransaction } from 'src/wallet/walletconnect2/tx-sign-utils'
 import { shortenAddressForDisplay } from 'src/utils/address-utils'
+import { deriveHdPathFromNode } from 'src/utils/bch-keys'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import {
   BEX_PROVIDER_STATE_KEY,
@@ -249,7 +249,7 @@ async function receiveAddressOptions () {
   const prefix = addressPrefix()
   const options: { index: number, address: string }[] = []
   for (let index = currentReceiveIndex(); index >= 0 && options.length < RECEIVE_ADDRESS_OPTIONS; index--) {
-    const node = deriveHdPath(mainNode, `m/0/${index}`)
+    const node = deriveHdPathFromNode(mainNode, `m/0/${index}`)
     if (typeof node === 'string') throw new BexRpcError(-32603, node)
     options.push({ index, address: privateKeyToCashAddress(node.privateKey, prefix) })
   }

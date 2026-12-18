@@ -535,4 +535,37 @@ await scenario('does not verify a signature against another key\'s address or a 
   assert.equal(keys.verifyMessage('not an address', signature, 'hello'), false)
 })
 
+await scenario('derives an m/ path relative to the account node, as libauth v2 deriveHdPath did', async () => {
+  for (const expected of BCHJS.hd) {
+    const master = keys.hdNodeFromSeed(await mnemonicToSeed(expected.mnemonic))
+    const account = keys.deriveHdNode(master, expected.path)
+    const publicAccount = keys.hdNodeFromXPub(expected.xpub)
+    for (const address of expected.addresses) {
+      assert.equal(keys.hdNodeToWif(keys.deriveHdPathFromNode(account, `m/${address.sub}`)), address.wif)
+      assert.equal(keys.hdNodeToPublicKey(keys.deriveHdPathFromNode(publicAccount, `M/${address.sub}`)), address.publicKey)
+    }
+    assert.equal(keys.deriveHdPathFromNode(account, 'm'), account)
+    for (const path of ['', 'm/', 'm/0/', 'M/0/0', 'm/a', '0/0']) {
+      assert.equal(typeof keys.deriveHdPathFromNode(account, path), 'string', path)
+    }
+    assert.equal(typeof keys.deriveHdPathFromNode(publicAccount, 'm/0/0'), 'string')
+  }
+})
+
+await scenario('LibauthHDWallet derives the bch-js keys and refuses an empty path', async () => {
+  const { LibauthHDWallet } = await import('../src/wallet/bch-libauth.ts')
+  for (const expected of BCHJS.hd.filter(hd => hd.path === "m/44'/145'/0'")) {
+    const wallet = new LibauthHDWallet(expected.mnemonic, expected.path)
+    for (const address of expected.addresses) {
+      assert.equal(wallet.getPrivateKeyWifAt(address.sub), address.wif)
+      assert.equal(wallet.getPrivateKeyWifAt(`m/${address.sub}`), address.wif)
+      assert.equal(wallet.getPubkeyAt(address.sub), address.publicKey)
+      assert.equal(wallet.getAddressAt({ path: address.sub }), address.cash)
+    }
+    for (const path of ['', 'm/', undefined]) {
+      assert.throws(() => wallet.getPrivateKeyWifAt(path))
+    }
+  }
+})
+
 console.log('\nbch-keys smoke test passed')

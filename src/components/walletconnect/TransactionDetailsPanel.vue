@@ -139,7 +139,7 @@
   </div>
 </template>
 <script setup>
-import { binToHex, isArbitraryDataOutput, isHex } from "@bitauth/libauth"
+import { binToHex, isArbitraryDataOutput, isHex } from "bitauth-libauth-v3"
 import { ellipsisText, formatUnits } from "src/wallet/anyhedge/formatters"
 import { useQuasar } from "quasar"
 import { computed, inject } from "vue"

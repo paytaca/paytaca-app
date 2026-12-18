@@ -1,4 +1,4 @@
-import { binToHex } from '@bitauth/libauth'
+import { binToHex } from 'bitauth-libauth-v3'
 import { ElectrumNetworkProvider, SignatureTemplate, TransactionBuilder } from 'cashscript'
 import { pubkeyToAddress, toTokenAddress } from '../crypto'
 

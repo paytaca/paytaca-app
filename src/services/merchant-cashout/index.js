@@ -4,14 +4,14 @@ import {
   binToHex,
   deriveHdPath,
   deriveHdPrivateNodeFromSeed,
-  importAuthenticationTemplate,
-  authenticationTemplateToCompilerBCH,
-  authenticationTemplateP2pkhNonHd,
+  importWalletTemplate,
+  walletTemplateToCompilerBCH,
+  walletTemplateP2pkhNonHd,
   decodePrivateKeyWif,
   cashAddressToLockingBytecode,
   generateTransaction,
   encodeTransaction
-} from '@bitauth/libauth'
+} from 'bitauth-libauth-v3'
 import { mnemonicToSeedSync } from 'bip39'
 import Watchtower from 'src/lib/watchtower'
 
@@ -30,7 +30,7 @@ const watchtower = new Watchtower()
  */
 export default class CashoutTransactionBuilder {
   constructor () {
-    this.compiler = authenticationTemplateToCompilerBCH(this.buildTemplate())
+    this.compiler = walletTemplateToCompilerBCH(this.buildTemplate())
     this.transaction = {
       inputs: [],
       locktime: 0,
@@ -94,8 +94,8 @@ export default class CashoutTransactionBuilder {
   }
 
   buildTemplate () {
-    const template = importAuthenticationTemplate(
-      authenticationTemplateP2pkhNonHd
+    const template = importWalletTemplate(
+      walletTemplateP2pkhNonHd
     )
 
     if (typeof template === 'string') {
@@ -232,7 +232,7 @@ export default class CashoutTransactionBuilder {
 
   retrievePrivateKey (mnemonic, derivationPath, addressPath) {
     const seedBuffer = mnemonicToSeedSync(mnemonic)
-    const masterHDNode = deriveHdPrivateNodeFromSeed(seedBuffer, true)
+    const masterHDNode = deriveHdPrivateNodeFromSeed(seedBuffer, { assumeValidity: true })
     const child = deriveHdPath(masterHDNode, `${derivationPath}/${addressPath}`)
     if (typeof child === 'string') {
       throw new Error(child)

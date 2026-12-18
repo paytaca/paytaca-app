@@ -69,7 +69,7 @@ import { ref, computed } from 'vue'
 import { useDialogPluginComponent } from 'quasar'
 import { useI18n } from 'vue-i18n'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
-import { decodeCashAddress } from '@bitauth/libauth'
+import { decodeCashAddress } from 'bitauth-libauth-v3'
 
 const { t } = useI18n()
 const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent()

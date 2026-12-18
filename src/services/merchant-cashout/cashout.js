@@ -4,14 +4,14 @@ import {
   binToHex,
   deriveHdPath,
   deriveHdPrivateNodeFromSeed,
-  importAuthenticationTemplate,
-  authenticationTemplateToCompilerBCH,
-  authenticationTemplateP2pkhNonHd,
+  importWalletTemplate,
+  walletTemplateToCompilerBCH,
+  walletTemplateP2pkhNonHd,
   decodePrivateKeyWif,
   cashAddressToLockingBytecode,
   generateTransaction,
   encodeTransaction
-} from '@bitauth/libauth'
+} from 'bitauth-libauth-v3'
 import { mnemonicToSeedSync } from 'bip39'
 import Watchtower from 'src/lib/watchtower'
 
@@ -62,7 +62,7 @@ export async function getBchUtxosByAddress (address) {
 
 function retrievePrivateKey (mnemonic, derivationPath, addressPath) {
   const seedBuffer = mnemonicToSeedSync(mnemonic)
-  const masterHDNode = deriveHdPrivateNodeFromSeed(seedBuffer, true)
+  const masterHDNode = deriveHdPrivateNodeFromSeed(seedBuffer, { assumeValidity: true })
   const child = deriveHdPath(masterHDNode, `${derivationPath}/${addressPath}`)
   if (typeof child === 'string') {
     throw new Error(child)
@@ -78,8 +78,8 @@ export async function sendUtxos (params) {
   const broadcast = params?.broadcast
   const priceId = params?.priceId
 
-  const template = importAuthenticationTemplate(
-    authenticationTemplateP2pkhNonHd
+  const template = importWalletTemplate(
+    walletTemplateP2pkhNonHd
   )
 
   if (typeof template === 'string') {
@@ -89,7 +89,7 @@ export async function sendUtxos (params) {
     }
   }
 
-  const compiler = authenticationTemplateToCompilerBCH(template)
+  const compiler = walletTemplateToCompilerBCH(template)
   const transaction = {
     inputs: [],
     locktime: 0,

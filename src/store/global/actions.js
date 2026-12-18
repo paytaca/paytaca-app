@@ -2,7 +2,7 @@ import axios from 'axios'
 import { sha224 as sha224Hash } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import Watchtower from 'watchtower-cash-js'
-import { decodePrivateKeyWif } from '@bitauth/libauth'
+import { decodePrivateKeyWif } from 'bitauth-libauth-v3'
 import WatchtowerExtended from '../../lib/watchtower'
 import { deleteAuthToken } from 'src/exchange/auth'
 import { decryptWalletName } from 'src/marketplace/chat/encryption'
@@ -1148,6 +1148,7 @@ export async function loadWalletAddresses (context) {
     try {
       const wif = libauthWallet.getPrivateKeyWifAt(`0/${i}`)
       const decodedPrivkey = decodePrivateKeyWif(wif)
+      if (typeof decodedPrivkey === 'string') throw new Error(decodedPrivkey)
       let cashAddress = privateKeyToCashAddress(decodedPrivkey.privateKey)
 
       if (context.state.isChipnet) {
@@ -1279,6 +1280,7 @@ export async function depositAddressIsFromWallet(context, {address, addressIndex
   if (addressIndex !== undefined && addressIndex !== null) {
     const wif = libauthWallet.getPrivateKeyWifAt(`0/${addressIndex}`)
     const decodedPrivkey = decodePrivateKeyWif(wif)
+    if (typeof decodedPrivkey === 'string') throw new Error(decodedPrivkey)
     let cashAddress = privateKeyToCashAddress(decodedPrivkey.privateKey)
     if (context.state.isChipnet) {
       cashAddress = toP2pkhTestAddress(cashAddress)
@@ -1314,6 +1316,7 @@ export async function depositAddressIsFromWallet(context, {address, addressIndex
     if (path) {
       const wif = libauthWallet.getPrivateKeyWifAt(path)
       const decodedPrivkey = decodePrivateKeyWif(wif)
+      if (typeof decodedPrivkey === 'string') throw new Error(decodedPrivkey)
       let cashAddress = privateKeyToCashAddress(decodedPrivkey.privateKey)
       if (isChipnet) {
         cashAddress = toP2pkhTestAddress(cashAddress)
