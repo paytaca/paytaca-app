@@ -236,7 +236,7 @@ import {
   CashAddressNetworkPrefix,
   CashAddressType,
   encodeCashAddress
-} from '@bitauth/libauth'
+} from 'bitauth-libauth-v3'
 import { shortenAddressForDisplay } from 'src/utils/address-utils'
 import { isReadOnlyVaultEntry } from 'src/lib/readonly-wallet'
 import { useI18n } from 'vue-i18n'
@@ -379,7 +379,7 @@ const formatAddressForDisplay = (address, lockingBytecode = null) => {
       if (isPayToScriptHash20(lockingBytecode) || isPayToScriptHash32(lockingBytecode)) {
         const prefix = isChipnet.value ? CashAddressNetworkPrefix.testnet : CashAddressNetworkPrefix.mainnet
         const addressType = settings.value?.addressDisplayFormat === 'tokenaddr' ? CashAddressType.p2shWithTokens : CashAddressType.p2sh
-        return shortenAddressForDisplay(encodeCashAddress(prefix, addressType, decodedAddress.payload))
+        return shortenAddressForDisplay(encodeCashAddress({ prefix, type: addressType, payload: decodedAddress.payload }).address)
       }
     }
 
