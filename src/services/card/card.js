@@ -374,7 +374,7 @@ export class Card {
    * @param {string} [opts.version] - Contract version ('v1' or 'v2'); defaults to active.
    * @returns {Promise<number>}
    */
-  async getBchBalance({ version } = {}) {
+  async getBchBalance({ version, requireValidBalance = false } = {}) {
     const params = {}
     if (version) params.version = version
     const response = await backend.get(`/cards/${this.id}/bch-balance/`, { params })
@@ -382,7 +382,15 @@ export class Card {
       cardLogger.error('Error fetching BCH balance:', error.message);
       throw error;
     });
-    return response.data?.bch_balance || 0;
+    const balance = response.data?.bch_balance;
+    if (requireValidBalance) {
+      const numeric = typeof balance === 'number' || (typeof balance === 'string' && /^\d+$/.test(balance));
+      if (!numeric || !Number.isSafeInteger(Number(balance)) || Number(balance) < 0) {
+        throw new Error('Unable to verify the BCH balance. Please retry.');
+      }
+      return Number(balance);
+    }
+    return balance || 0;
   }
 
   /**
@@ -1800,11 +1808,17 @@ export class Card {
       attempt = await updateCardMigrationAttempt(migrationKey, { status: CardMigrationStatus.POINTER_COMMITTED });
     }
 
-    // 4. Move BCH origin -> target.
+    // 4. Move any remaining BCH from the origin to the target.
     let bchResult = null;
     if (attempt.status < CardMigrationStatus.BCH_SWEPT) {
-      this._notifyCallbackFn(onProgress, 'Moving BCH to target contract...');
-      bchResult = await this.sweepFromVersion(source, targetLabel, { broadcast });
+      const balance = await this.getBchBalance({ version: source, requireValidBalance: true });
+      if (balance > 0) {
+        this._notifyCallbackFn(onProgress, 'Moving BCH to target contract...');
+        bchResult = await this.sweepFromVersion(source, targetLabel, { broadcast });
+        if (bchResult?.success !== true) {
+          throw new Error(bchResult?.message || 'Unable to complete the BCH sweep. Please retry.');
+        }
+      }
       attempt = await updateCardMigrationAttempt(migrationKey, { status: CardMigrationStatus.BCH_SWEPT });
     }
 
@@ -1910,6 +1924,10 @@ export function friendlyActivateVersionError(error) {
   const text = String(typeof data === 'string' ? data : (data?.detail || data?.message || data?.error || ''));
   if (error?.response?.status === 400 && /read-only|already migrated/i.test(text)) {
     return 'Already migrated — V1 is view-only.';
+  }
+  const activationCodes = ['activation_paused', 'activation_pending', 'legacy_balance_remaining', 'activation_check_unavailable'];
+  if (text && [409, 503].includes(error?.response?.status) && activationCodes.includes(data?.code)) {
+    return text;
   }
   return null;
 }
