@@ -3,6 +3,7 @@ import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { getMnemonic, getMnemonicByHash, getMnemonicByIndexLegacy, storeMnemonicByHash, Wallet } from 'src/wallet'
 import { Store } from 'src/store'
 import { isDeletedWalletHash, pruneDeletedWalletHashes } from 'src/utils/wallet-storage'
+import { recordWalletDiagnostic } from '../debug-logger'
 import sha256 from 'js-sha256'
 
 import initialAssetState from 'src/store/assets/state'
@@ -444,6 +445,7 @@ async function resolveMnemonicForRecovery (index, walletHash) {
         // Keystore failure / undecryptable ciphertext: do not treat it as
         // "no wallet here", surface it so a later boot can retry.
         console.error(`[Wallet Recovery] Could not read the legacy mnemonic at index ${index}:`, error)
+        recordWalletDiagnostic('wallet_recovery_mnemonic_unreadable', { reason: 'legacy-index-read-failed' })
     }
     if (!legacyMnemonic) return { mnemonic: null, fromLegacyIndexKey: false, walletHash: walletHash || null }
 
@@ -456,7 +458,7 @@ async function resolveMnemonicForRecovery (index, walletHash) {
     return { mnemonic: legacyMnemonic, fromLegacyIndexKey: true, walletHash: legacyHash }
 }
 
-async function recoverWallet(index, save=false, previousActiveWallet=null) {
+async function recoverWallet(index, save=false, previousActiveWallet=null, options={}) {
     const store = Store
     const walletVault = store.getters['global/getVault']
     const existingVaultEntry = walletVault?.[index]
@@ -499,7 +501,7 @@ async function recoverWallet(index, save=false, previousActiveWallet=null) {
         getVaultWalletHash(entry) === recoveredWalletHash)
     if (duplicateIndex >= 0 && duplicateIndex !== index) {
         console.warn(`[Wallet Recovery] Index ${index} holds the same wallet as index ${duplicateIndex}; skipping duplicate entry.`)
-        await rekeyLegacyMnemonic(index, mnemonic, recoveredWalletHash, fromLegacyIndexKey)
+        await rekeyLegacyMnemonic(index, mnemonic, recoveredWalletHash, fromLegacyIndexKey, options.rekey !== false)
         return recoveredWalletHash
     }
 
@@ -549,7 +551,7 @@ async function recoverWallet(index, save=false, previousActiveWallet=null) {
         chipnetSnapshot: vaultEntry.chipnet,
     })
 
-    await rekeyLegacyMnemonic(index, mnemonic, recoveredWalletHash, fromLegacyIndexKey)
+    await rekeyLegacyMnemonic(index, mnemonic, recoveredWalletHash, fromLegacyIndexKey, options.rekey !== false)
 
     return recoveredWalletHash || null
 }
@@ -568,8 +570,8 @@ async function recoverWallet(index, save=false, previousActiveWallet=null) {
  * @param {string} walletHash
  * @param {boolean} fromLegacyIndexKey
  */
-async function rekeyLegacyMnemonic (index, mnemonic, walletHash, fromLegacyIndexKey) {
-    if (!fromLegacyIndexKey || !walletHash) return
+async function rekeyLegacyMnemonic (index, mnemonic, walletHash, fromLegacyIndexKey, allowRekey = true) {
+    if (!fromLegacyIndexKey || !walletHash || !allowRekey) return
     try {
         await storeMnemonicByHash(mnemonic, walletHash)
         const legacyKey = index === 0 ? 'mn' : `mn${index}`
@@ -579,7 +581,7 @@ async function rekeyLegacyMnemonic (index, mnemonic, walletHash, fromLegacyIndex
     }
 }
 
-export async function recoverWalletsFromStorage() {
+export async function recoverWalletsFromStorage(options = {}) {
     const vault = Store.state.global.vault
 
     // Capture the persisted active wallet before recovery overwrites
@@ -726,11 +728,19 @@ export async function recoverWalletsFromStorage() {
         return
     }
 
+    if (hasRecoverableWallets) {
+        recordWalletDiagnostic('wallet_recovery_from_storage_started', {
+            source: 'storage',
+            count: recoverableIndices.length
+        })
+    }
+
     Store.commit('global/setWalletsRecovered', false)
 
     // Await the first wallet only
     const firstIndex = recoverableIndices[0]
-    await recoverWallet(firstIndex, true, previousActiveWallet).catch(error => {
+    await recoverWallet(firstIndex, true, previousActiveWallet, options).catch(error => {
+        recordWalletDiagnostic('wallet_recovery_failed', { source: 'storage', reason: 'first-wallet-failed' })
         Store.commit('global/setWalletRecoveryMessage', String(error))
         return Promise.reject(error)
     })
@@ -740,7 +750,7 @@ export async function recoverWalletsFromStorage() {
     recoverableIndices.shift()
 
     // Start the recovery process for remaining wallets in parallel so it wont block boot
-    const promises = recoverableIndices.map(index => recoverWallet(index, false, previousActiveWallet))
+    const promises = recoverableIndices.map(index => recoverWallet(index, false, previousActiveWallet, options))
     Promise.all(promises).then(() => {
         // Mark all recovered indices as processed
         markIndicesAsProcessed(recoverableIndices)
@@ -750,6 +760,7 @@ export async function recoverWalletsFromStorage() {
         // the lowest recovered index.
         selectPreviouslyActiveRecoveredWallet(previousActiveWallet)
     }).catch(error => {
+        recordWalletDiagnostic('wallet_recovery_failed', { source: 'storage', reason: 'remaining-wallets-failed' })
         Store.commit('global/setWalletRecoveryMessage', String(error))
     })
 }
@@ -888,6 +899,15 @@ export async function recoverWalletsFromMnemonicKeys () {
         }
         // Reopen the wallet the user was on before the vault was lost.
         selectPreviouslyActiveRecoveredWallet(previousActiveWallet)
+    }
+
+    if (recovered > 0 || unreadable > 0) {
+        recordWalletDiagnostic('wallet_recovery_from_mnemonic_keys', {
+            source: 'mnemonic-keys',
+            recovered,
+            failed: unreadable,
+            count: orphanHashes.length
+        })
     }
 
     // Only mark done once every remaining key was read. Unreadable keys are

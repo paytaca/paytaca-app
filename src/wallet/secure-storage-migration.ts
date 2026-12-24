@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { SecureStoragePlugin, SECURE_STORAGE_KEY_MISSING } from 'capacitor-secure-storage-plugin'
+import { recordWalletDiagnostic } from '../utils/debug-logger'
 
 /**
  * One-time migration of secrets from the legacy (web-only) secure storage
@@ -209,7 +210,14 @@ export async function preflightSecureStorage (platform = Capacitor.getPlatform()
     }
   }
 
-  if (result.unreadable.length > 0) result.status = PREFLIGHT_STATUS.UNREADABLE
+  if (result.unreadable.length > 0) {
+    result.status = PREFLIGHT_STATUS.UNREADABLE
+    recordWalletDiagnostic('secure_storage_preflight_unreadable', {
+      platform,
+      status: result.status,
+      count: result.unreadable.length
+    })
+  }
   return result
 }
 
@@ -278,9 +286,11 @@ export async function migrateSecureStorageToNative () {
       await SecureStoragePlugin.set({ key: MIGRATION_FLAG_KEY, value: 'true' }).catch(() => {})
       return { migrated, skipped, failed, scrubbed, reason: 'ok' }
     }
+    recordWalletDiagnostic('secure_storage_migration_partial', { status: 'partial', migrated, failed })
     return { migrated, skipped, failed, reason: 'partial' }
   } catch (err) {
     console.error('[SecureStorageMigration] Migration failed:', err)
+    recordWalletDiagnostic('secure_storage_migration_failed', { status: 'error' })
     return { migrated: 0, skipped: 0, failed: 0, reason: 'error' }
   }
 }

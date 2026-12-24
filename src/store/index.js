@@ -4,6 +4,8 @@ import createPersistedState from 'vuex-persistedstate'
 // import localforage from 'localforage'
 // import { sanitizeForIndexedDB } from 'src/utils/migrate-localstorage-to-indexdb'
 
+import { loadPrimaryVuexState, writePersistedVuexState } from 'src/utils/indexed-db-rollback/rollback-vuex-storage'
+import { recordWalletDiagnostic } from 'src/utils/debug-logger'
 import anyhedge from './anyhedge'
 import global from './global'
 import darkmode from './darkmode'
@@ -316,6 +318,7 @@ function reducer(state) {
             delete serializedGlobal.walletSwitchInProgress
             delete serializedGlobal.walletSwitchLoading
             delete serializedGlobal.bootHydrated
+            delete serializedGlobal.nativeWalletsDetected
           }
           serialized[moduleName] = serializedGlobal
         } else if (moduleName === 'wizardconnect') {
@@ -351,6 +354,7 @@ let pendingState = null
 let pendingKey = null
 let persistTimer = null
 let persistMaxTimer = null
+let persistFailureReported = false
 
 function writePersistedState () {
   if (pendingState === null) return
@@ -361,12 +365,27 @@ function writePersistedState () {
   clearPersistTimers()
   try {
     const serialized = reducer(state)
-    window.localStorage.setItem(key, JSON.stringify(serialized))
+    const result = writePersistedVuexState(serialized, { key })
+    if (!result.ok) {
+      // localStorage quota is ~5MB and shared by the whole app. A failed write
+      // must not silently drop wallet state on subsequent mutations, so log it
+      // loudly; the in-memory store remains authoritative.
+      console.error('Error setting persisted state:', result.errorName, result.issues)
+      if (!persistFailureReported) {
+        recordWalletDiagnostic('vuex_persist_failed', {
+          reason: result.errorName || result.issues?.[0] || 'invalid-state'
+        })
+        persistFailureReported = true
+      }
+      return
+    }
+    persistFailureReported = false
   } catch (err) {
-    // localStorage quota is ~5MB and shared by the whole app. A failed write
-    // must not silently drop wallet state on subsequent mutations, so log it
-    // loudly; the in-memory store remains authoritative.
     console.error('Error setting persisted state:', err)
+    if (!persistFailureReported) {
+      recordWalletDiagnostic('vuex_persist_failed', { reason: err?.name || 'write-error' })
+      persistFailureReported = true
+    }
   }
 }
 
@@ -435,9 +454,8 @@ export const Store = createStore({
       // on every mutation.
       getState: (key) => {
         try {
-          const value = window.localStorage.getItem(key)
-          if (!value) return null
-          const parsed = JSON.parse(value)
+          const parsed = loadPrimaryVuexState({ key })
+          if (!parsed) return null
           // Filter out undefined module states to prevent overwriting defaults
           if (parsed && typeof parsed === 'object') {
             for (const moduleName in parsed) {

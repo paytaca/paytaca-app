@@ -4,6 +4,7 @@ import { computeWalletHash, isSecureStorageDecryptError } from './index'
 import { validateMnemonic, wordlists } from 'bip39'
 import { isNativeMigrationPlatform, isWebPlatform } from './secure-storage-migration'
 import { aes256Decrypt } from '../utils/crypto'
+import { recordWalletDiagnostic } from '../utils/debug-logger'
 
 const MIGRATION_FLAG_KEY = 'mnemonic_migration_completed'
 
@@ -90,6 +91,55 @@ async function listNativeKeys () {
   const result = await SecureStoragePlugin.keys()
   if (!Array.isArray(result?.value)) throw new Error('Cannot list native storage')
   return new Set(result.value)
+}
+
+interface NativeKeyDetectionOptions {
+  platform?: string
+}
+
+/**
+ * Report whether native secure storage contains mnemonic-shaped keys without
+ * reading or exposing any secret values. Used when local wallet metadata is
+ * missing so setup can offer recovery instead of wallet creation.
+ */
+export async function detectNativeWalletKeys (options: NativeKeyDetectionOptions = {}) {
+  const platform = options.platform || Capacitor.getPlatform()
+  if (!isNativeMigrationPlatform(platform)) {
+    return {
+      status: 'unavailable' as const,
+      platform,
+      reason: 'not-native',
+      hashedCount: 0,
+      legacyCount: 0
+    }
+  }
+
+  try {
+    const keys = await listNativeKeys()
+    let hashedCount = 0
+    let legacyCount = 0
+    for (const key of keys) {
+      if (/^mn_[a-f0-9]{64}$/.test(key)) {
+        hashedCount++
+      } else if (/^mn([1-9]\d*)?$/.test(key)) {
+        legacyCount++
+      }
+    }
+    return {
+      status: hashedCount + legacyCount > 0 ? 'found' as const : 'none' as const,
+      platform,
+      hashedCount,
+      legacyCount
+    }
+  } catch {
+    return {
+      status: 'unavailable' as const,
+      platform,
+      reason: 'keys-failed',
+      hashedCount: 0,
+      legacyCount: 0
+    }
+  }
 }
 
 async function readNativeKey (key: string) {
@@ -179,6 +229,7 @@ export async function recoverNativeWallets (options: NativeRecoveryOptions) {
       failed++
     }
   }
+  recordWalletDiagnostic('native_wallet_recovery_result', { recovered, failed })
   return { recovered, failed }
 }
 
@@ -204,6 +255,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
   const flag = await readSecureValue(MIGRATION_FLAG_KEY)
   if (flag.fatal) {
     console.error('[Mnemonic Migration] Stored secrets are unreadable; leaving storage untouched:', flag.error)
+    recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'flag-unreadable' })
     return { status: 'unreadable' }
   }
 
@@ -215,6 +267,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
       const read = await readLegacyMnemonicAt(checkIndex)
       if (read.fatal) {
         console.error('[Mnemonic Migration] Stored secrets are unreadable; leaving storage untouched:', read.error)
+        recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'legacy-unreadable' })
         return { status: 'unreadable' }
       }
       if (!read.mnemonic) continue
@@ -222,16 +275,19 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
       checkedCount++
       if (!validateMnemonic(read.mnemonic, wordlists.EN)) {
         console.error(`[Mnemonic Migration] Stored mnemonic at index ${checkIndex} is corrupt; leaving storage untouched`)
+        recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'legacy-corrupt' })
         return { status: 'unreadable' }
       }
       const walletHash = computeWalletHash(read.mnemonic)
       const newMnemonicData = await readSecureValue(`mn_${walletHash}`)
       if (newMnemonicData.fatal) {
         console.error('[Mnemonic Migration] Stored secrets are unreadable; leaving storage untouched:', newMnemonicData.error)
+        recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'hash-unreadable' })
         return { status: 'unreadable' }
       }
       if (newMnemonicData.value && !validateMnemonic(newMnemonicData.value, wordlists.EN)) {
         console.error(`[Mnemonic Migration] Stored mnemonic for ${walletHash} is corrupt; leaving storage untouched`)
+        recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'hash-corrupt' })
         return { status: 'unreadable' }
       }
       if (!newMnemonicData.value) {
@@ -278,6 +334,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     const read = await readLegacyMnemonicAt(index)
     if (read.fatal) {
       console.error('[Mnemonic Migration] Stored secrets are unreadable; aborting without writing the flag:', read.error)
+      recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'legacy-unreadable' })
       return { status: 'unreadable' }
     }
     if (!read.mnemonic) continue
@@ -285,6 +342,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     const { mnemonic, oldKey } = read
     if (!validateMnemonic(mnemonic, wordlists.EN)) {
       console.error(`[Mnemonic Migration] Stored mnemonic at index ${index} is corrupt; aborting without writing the flag`)
+      recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'legacy-corrupt' })
       return { status: 'unreadable' }
     }
     const walletHash = computeWalletHash(mnemonic)
@@ -294,10 +352,12 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     const existingMnemonic = await readSecureValue(newKey)
     if (existingMnemonic.fatal) {
       console.error('[Mnemonic Migration] Stored secrets are unreadable; aborting without writing the flag:', existingMnemonic.error)
+      recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'hash-unreadable' })
       return { status: 'unreadable' }
     }
     if (existingMnemonic.value && !validateMnemonic(existingMnemonic.value, wordlists.EN)) {
       console.error(`[Mnemonic Migration] Stored mnemonic for ${walletHash} is corrupt; aborting without writing the flag`)
+      recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'hash-corrupt' })
       return { status: 'unreadable' }
     }
     if (existingMnemonic.value) continue
@@ -315,6 +375,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     const verified = await readSecureValue(newKey)
     if (verified.fatal) {
       console.error('[Mnemonic Migration] Stored secrets are unreadable; aborting without writing the flag:', verified.error)
+      recordWalletDiagnostic('mnemonic_migration_unreadable', { platform, reason: 'verify-unreadable' })
       return { status: 'unreadable' }
     }
     if (verified.value !== mnemonic) {
@@ -335,6 +396,7 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
   // despite errors makes those wallets look like they have no mnemonic.
   if (errorCount > 0) {
     console.error(`[Mnemonic Migration] ${errorCount} error(s) during migration; not marking migration complete.`)
+    recordWalletDiagnostic('mnemonic_migration_partial', { platform, migrated: migratedCount, errorCount })
     return { status: 'partial', migrated: migratedCount }
   }
   try {

@@ -28,6 +28,20 @@
             </div>
           </transition>
 
+          <q-banner
+            v-if="nativeWalletDetected && isVaultEmpty"
+            rounded
+            dense
+            class="wallet-recovery-banner q-mb-md text-bow"
+          >
+            <div class="row items-center no-wrap q-gutter-sm">
+              <q-icon name="mdi-shield-key-outline" size="20px" />
+              <div class="text-body2">
+                {{ $t('NativeWalletDetectedOnDevice', {}, 'A saved wallet was found on this device. Recover it below without creating a new wallet.') }}
+              </div>
+            </div>
+          </q-banner>
+
           <!-- Action Buttons - Minimal Glassmorphic with Staggered Animation -->
           <div class="actions-container">
             <transition appear @enter="onButtonEnter" :style="{ '--delay': '0.4s' }">
@@ -739,6 +753,7 @@ const EN_WORDLIST = wordlists.EN
 import { recoverNativeWallets } from 'src/wallet/mnemonic-migration'
 import { isNativeMigrationPlatform } from 'src/wallet/secure-storage-migration'
 import { isDeletedWalletHash } from 'src/utils/wallet-storage'
+import { recordWalletDiagnostic } from 'src/utils/debug-logger'
 import { Device } from '@capacitor/device'
 import { NativeBiometric } from 'capacitor-native-biometric'
 import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
@@ -1016,6 +1031,9 @@ export default {
     },
     isVaultEmpty() {
       return this.$store.getters['global/isVaultEmpty']
+    },
+    nativeWalletDetected () {
+      return this.$store.getters['global/nativeWalletsDetected']
     },
     nativeRecoveryAvailable () {
       return isNativeMigrationPlatform() && (this.isVaultEmpty || this.$store.getters['global/isUnlocked'])
@@ -1867,6 +1885,7 @@ export default {
         })
         if (!active()) return
         if (recovered) {
+          this.$store.commit('global/setNativeWalletsDetected', false)
           const vault = getVault()
           let targetIndex = previousActiveHash
             ? vault.findIndex(entry => entry && !entry.deleted && entryHash(entry) === previousActiveHash)
@@ -1896,6 +1915,9 @@ export default {
         }
       } catch {
         if (active()) {
+          recordWalletDiagnostic('native_wallet_recovery_failed', {
+            reason: authenticated ? 'recovery-failed' : 'auth-required'
+          })
           this.$q.notify({
             type: 'error',
             message: authenticated
@@ -3639,6 +3661,11 @@ export default {
   max-width: 400px;
   margin: 0 auto;
   padding: 0 16px;
+}
+
+.wallet-recovery-banner {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: rgba(128, 128, 128, 0.12);
 }
 
 .center-viewport {

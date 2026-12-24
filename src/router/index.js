@@ -4,6 +4,7 @@ import { getMnemonic, isSecureStorageDecryptError } from '../wallet'
 import routes from './routes'
 import useStore from '../store'
 import { requestManager } from '../utils/request-manager'
+import { recordWalletDiagnostic } from '../utils/debug-logger'
 
 /*
  * If not building with SSR mode, you can
@@ -46,6 +47,7 @@ function showWalletRecoveryDialog (options) {
     return Dialog.create(options)
   } catch (err) {
     console.error('[Router] Unable to show wallet recovery dialog:', err)
+    recordWalletDiagnostic('wallet_recovery_dialog_failed', { reason: err?.name || 'dialog-error' })
     return null
   }
 }
@@ -225,6 +227,22 @@ export default function () {
             else next()
             return
           }
+          if (store.getters['global/nativeWalletsDetected']) {
+            recordWalletDiagnostic('native_wallet_recovery_prompted', { source: 'router' })
+            const dialog = showWalletRecoveryDialog({
+              title: 'Saved wallet found on this device',
+              message: 'A saved wallet was found in this device\'s secure storage. Recover it without creating a new wallet.',
+              persistent: true,
+              ok: {
+                flat: true,
+                color: 'primary',
+                label: 'Recover wallet'
+              }
+            })
+            if (dialog) dialog.onOk(() => next('/accounts'))
+            else next('/accounts')
+            return
+          }
           // No wallet data at all - go to account creation
           next('/accounts')
           return
@@ -307,6 +325,7 @@ export default function () {
           // The stored mnemonic could not be decrypted (e.g. the device
           // encryption key was lost after clearing browser data). The wallet
           // cannot be opened from this storage; warn and route to restore.
+          recordWalletDiagnostic('mnemonic_read_failed', { reason: 'decrypt-failed' })
           store.commit(
             'global/setWalletRecoveryMessage',
             'Your saved wallet could not be decrypted on this device. Restore it from your seed phrase backup.'
@@ -327,6 +346,7 @@ export default function () {
           // A vault entry exists but its mnemonic could not be read/decrypted.
           // On Android a lost Keystore key is indistinguishable from a missing
           // value, so always warn instead of silently dropping to onboarding.
+          recordWalletDiagnostic('mnemonic_read_failed', { reason: 'missing-or-unreadable' })
           store.commit(
             'global/setWalletRecoveryMessage',
             'Your saved wallet could not be read on this device. Restore it from your seed phrase backup.'
@@ -346,6 +366,7 @@ export default function () {
         }
       } catch (err) {
         console.error('[Router] Router error:', err)
+        recordWalletDiagnostic('router_guard_failed', { reason: err?.name || 'router-error' })
         // Only fall back to onboarding when there is genuinely no wallet data.
         // A recoverable vault must never be presented as an empty wallet.
         const vault = store.getters['global/getVault']

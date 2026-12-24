@@ -14,9 +14,21 @@
 import assert from 'node:assert/strict'
 
 const { preflightSecureStorage, PREFLIGHT_STATUS } = await import('../src/wallet/secure-storage-migration.ts')
-const { migrateMnemonicsToWalletHash } = await import('../src/wallet/mnemonic-migration.ts')
+const { detectNativeWalletKeys, migrateMnemonicsToWalletHash } = await import('../src/wallet/mnemonic-migration.ts')
 const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin')
 const { computeWalletHash } = await import('./mocks/wallet-index.mjs')
+const {
+  VUEX_BACKUP_KEY,
+  VUEX_SCHEMA_VERSION_KEY,
+  VUEX_STATE_SCHEMA_VERSION,
+  VUEX_STORAGE_KEY,
+  loadPersistedVuexState,
+  migrateVuexStorage,
+  validateAndRepairVuexState,
+  writePersistedVuexState,
+  writeVaultBackup
+} = await import('../src/utils/indexed-db-rollback/rollback-vuex-storage.js')
+const { getWalletDiagnostics, recordWalletDiagnostic } = await import('../src/utils/debug-logger.js')
 
 function makeLocalStorage (initial = {}) {
   const map = new Map(Object.entries(initial))
@@ -170,6 +182,200 @@ await scenario('an already-migrated flag with a matching hash key is a no-op', a
   assert.equal(result.status, 'already-migrated')
   assert.equal(writes.length, 0)
   assert.ok(hasKey('mn'))
+})
+
+const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
+const validState = (vaultEntry = { wallet: { bch: { walletHash: 'hash-one' } }, name: 'Main' }) => ({
+  global: {
+    vault: [vaultEntry],
+    walletIndex: 0,
+    wallets: { bch: { walletHash: 'hash-one', lastAddressIndex: 4 } },
+    chipnet__wallets: {}
+  },
+  other: { keep: 1 }
+})
+
+function spyStorage (base) {
+  const writesByKey = {}
+  return {
+    writesByKey,
+    get length () { return base.length },
+    key (i) { return base.key(i) },
+    getItem (k) { return base.getItem(k) },
+    setItem (k, v) {
+      writesByKey[k] = (writesByKey[k] || 0) + 1
+      base.setItem(k, v)
+    },
+    removeItem (k) { base.removeItem(k) },
+    clear () { base.clear() }
+  }
+}
+
+await scenario('native key detection counts shapes without reading secret values', async () => {
+  reset({ platform: 'android', secrets: { mn: phrase, mn2: phrase, [`mn_${computeWalletHash(phrase)}`]: phrase, unrelated: 'x' } })
+  const result = await detectNativeWalletKeys({ platform: 'android' })
+  assert.equal(result.status, 'found')
+  assert.equal(result.hashedCount, 1)
+  assert.equal(result.legacyCount, 2)
+})
+
+await scenario('native key detection reports storage failures', async () => {
+  reset({ platform: 'android' })
+  const originalKeys = SecureStoragePlugin.keys
+  try {
+    SecureStoragePlugin.keys = async () => { throw new Error('keystore unavailable') }
+    const result = await detectNativeWalletKeys({ platform: 'android' })
+    assert.equal(result.status, 'unavailable')
+    assert.equal(result.reason, 'keys-failed')
+  } finally {
+    SecureStoragePlugin.keys = originalKeys
+  }
+})
+
+await scenario('web key detection is unavailable and never treats legacy keys as native', async () => {
+  reset({ platform: 'web', secrets: { mn: phrase } })
+  const result = await detectNativeWalletKeys({ platform: 'web' })
+  assert.equal(result.status, 'unavailable')
+  assert.equal(result.reason, 'not-native')
+})
+
+await scenario('state validator repairs vault entries and invalid wallet index', async () => {
+  const state = {
+    global: {
+      vault: [null, 'not-an-entry', { wallet: { bch: { walletHash: 'hash-one' } } }],
+      walletIndex: 9
+    }
+  }
+  const result = validateAndRepairVuexState(state, { schemaVersion: 1 })
+  assert.equal(result.valid, true)
+  assert.deepEqual(result.state.global.vault, [null, null, { wallet: { bch: { walletHash: 'hash-one' } } }])
+  assert.equal(result.state.global.walletIndex, 2)
+  assert.ok(result.issues.includes('invalid-vault-entry-1'))
+  assert.ok(result.issues.includes('wallet-index-out-of-range'))
+  assert.deepEqual(result.migrations, ['v1-to-v2'])
+})
+
+await scenario('state validator rejects a non-array vault without mutating storage', async () => {
+  reset({ platform: 'web' })
+  globalThis.localStorage.setItem(VUEX_STORAGE_KEY, '{"global":{"vault":"bad"}}')
+  const raw = JSON.parse(globalThis.localStorage.getItem(VUEX_STORAGE_KEY))
+  const validation = validateAndRepairVuexState(raw)
+  assert.equal(validation.valid, false)
+  assert.deepEqual(validation.issues, ['vault-not-array'])
+  const result = writePersistedVuexState(raw)
+  assert.equal(result.ok, false)
+  assert.equal(result.errorName, 'InvalidState')
+  assert.equal(globalThis.localStorage.getItem(VUEX_STORAGE_KEY), '{"global":{"vault":"bad"}}')
+  assert.equal(globalThis.localStorage.getItem(VUEX_BACKUP_KEY), null)
+})
+
+await scenario('state writer persists versioned primary and compact vault backup', async () => {
+  reset({ platform: 'web' })
+  const result = writePersistedVuexState(validState())
+  assert.equal(result.ok, true)
+  assert.equal(result.backupWritten, true)
+  assert.equal(globalThis.localStorage.getItem(VUEX_SCHEMA_VERSION_KEY), String(VUEX_STATE_SCHEMA_VERSION))
+  const primary = JSON.parse(globalThis.localStorage.getItem(VUEX_STORAGE_KEY))
+  assert.equal(primary.other.keep, 1)
+  const backup = JSON.parse(globalThis.localStorage.getItem(VUEX_BACKUP_KEY))
+  assert.equal(backup.schemaVersion, VUEX_STATE_SCHEMA_VERSION)
+  assert.deepEqual(backup.state.global.vault, primary.global.vault)
+  assert.deepEqual(backup.state.global.wallets, primary.global.wallets)
+  assert.equal(backup.state.other, undefined)
+})
+
+await scenario('backup rewrite is skipped for unrelated state changes and runs for vault changes', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  const state = validState()
+  const first = writePersistedVuexState(state, { storage })
+  assert.equal(first.backupWritten, true)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], 1)
+  state.other.keep = 2
+  const second = writePersistedVuexState(state, { storage })
+  assert.equal(second.backupWritten, false)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], 1)
+  state.global.walletIndex = 0
+  state.global.vault.push({ wallet: { bch: { walletHash: 'hash-two' } } })
+  const third = writePersistedVuexState(state, { storage })
+  assert.equal(third.backupWritten, true)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], 2)
+})
+
+await scenario('corrupt or invalid primary restores compact backup without throwing', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  writeVaultBackup(validState(), { storage })
+  storage.setItem(VUEX_STORAGE_KEY, '{"global":{"vault":"bad"}}')
+  storage.setItem(VUEX_SCHEMA_VERSION_KEY, String(VUEX_STATE_SCHEMA_VERSION))
+  const loaded = loadPersistedVuexState({ storage })
+  assert.equal(loaded.source, 'backup')
+  assert.equal(loaded.primaryStatus, 'invalid')
+  assert.deepEqual(loaded.issues, ['vault-not-array'])
+  assert.equal(loaded.state.global.vault.length, 1)
+  const restored = writePersistedVuexState(loaded.state, { storage, forceBackup: true })
+  assert.equal(restored.ok, true)
+  assert.equal(JSON.parse(storage.getItem(VUEX_STORAGE_KEY)).global.vault[0].wallet.bch.walletHash, 'hash-one')
+})
+
+await scenario('corrupt primary and corrupt backup yield no state and no throw', async () => {
+  reset({ platform: 'web' })
+  globalThis.localStorage.setItem(VUEX_STORAGE_KEY, '{broken')
+  globalThis.localStorage.setItem(VUEX_BACKUP_KEY, '{also-broken')
+  const loaded = loadPersistedVuexState()
+  assert.equal(loaded.source, 'none')
+  assert.equal(loaded.primaryCorrupted, true)
+  assert.equal(loaded.backupCorrupted, true)
+  assert.equal(loaded.state, null)
+})
+
+await scenario('legacy unversioned primary is accepted with migration marker', async () => {
+  reset({ platform: 'web' })
+  globalThis.localStorage.setItem(VUEX_STORAGE_KEY, JSON.stringify(validState()))
+  const loaded = loadPersistedVuexState()
+  assert.equal(loaded.source, 'primary')
+  assert.equal(loaded.schemaVersion, 1)
+  assert.deepEqual(loaded.migrations, ['v1-to-v2'])
+})
+
+await scenario('rollback migration preserves corrupt primary and usable backup', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  writeVaultBackup(validState(), { storage })
+  storage.setItem(VUEX_STORAGE_KEY, '{broken')
+  await migrateVuexStorage({ storage })
+  assert.equal(storage.getItem(VUEX_STORAGE_KEY), '{broken')
+  const loaded = loadPersistedVuexState({ storage })
+  assert.equal(loaded.source, 'backup')
+  assert.equal(loaded.state.global.vault.length, 1)
+})
+
+await scenario('diagnostics keep bounded safe details and drop secret fields', async () => {
+  reset({ platform: 'web' })
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    for (let i = 0; i < 55; i++) {
+      recordWalletDiagnostic(`diag_${i}`, {
+        source: 'backup',
+        recovered: i,
+        walletHash: 'should-not-be-recorded',
+        mnemonic: phrase,
+        issues: ['invalid-vault-entry-0', 'bad value'],
+        platform: 'ios'
+      })
+    }
+  } finally {
+    console.warn = warn
+  }
+  const events = getWalletDiagnostics()
+  assert.equal(events.length, 50)
+  assert.equal(events[0].event, 'diag_5')
+  assert.equal(events.at(-1).event, 'diag_54')
+  assert.equal(events.at(-1).source, 'backup')
+  assert.deepEqual(events.at(-1).issues, ['invalid-vault-entry-0'])
+  assert.equal(events.at(-1).walletHash, undefined)
+  assert.equal(events.at(-1).mnemonic, undefined)
 })
 
 SecureStoragePlugin.set = originalSet

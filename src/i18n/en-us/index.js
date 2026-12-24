@@ -1151,6 +1151,7 @@ export default {
   ErrorPreparingFunds: "Error preparing funds",
   ErrorRestoringWallet: "Error restoring wallet",
   RecoverNativeWallets: "Recover wallets from this device",
+  NativeWalletDetectedOnDevice: "A saved wallet was found on this device. Recover it below without creating a new wallet.",
   NativeRecoveryComplete: "Wallets recovered on this device: {count}",
   PartialNativeRecovery: "Some wallets were recovered. Other entries could not be verified. Keep your app data and try again.",
   NativeRecoveryUnreadable: "Saved wallets could not be verified. Keep your app data and try again.",
