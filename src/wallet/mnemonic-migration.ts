@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { computeWalletHash, isSecureStorageDecryptError } from './index'
-import { isWebPlatform } from './secure-storage-migration'
+import { validateMnemonic, wordlists } from 'bip39'
+import { isNativeMigrationPlatform, isWebPlatform } from './secure-storage-migration'
 import { aes256Decrypt } from '../utils/crypto'
 
 const MIGRATION_FLAG_KEY = 'mnemonic_migration_completed'
@@ -70,6 +71,117 @@ async function readLegacyMnemonicAt (index: number) {
   return { mnemonic: stored.value, oldKey }
 }
 
+interface NativeRecoveryOptions {
+  authenticate: () => Promise<void>
+  canRecover: (hash: string) => boolean
+  restore: (mnemonic: string, hash: string) => Promise<void>
+}
+
+const MISSING_KEY_MESSAGE = 'Item with given key does not exist'
+
+function isMissingKeyError (error: unknown) {
+  const message = error instanceof Error
+    ? error.message
+    : (typeof error === 'string' ? error : '')
+  return message === MISSING_KEY_MESSAGE
+}
+
+async function listNativeKeys () {
+  const result = await SecureStoragePlugin.keys()
+  if (!Array.isArray(result?.value)) throw new Error('Cannot list native storage')
+  return new Set(result.value)
+}
+
+async function readNativeKey (key: string) {
+  try {
+    const result = await SecureStoragePlugin.get({ key })
+    return { status: 'present' as const, value: typeof result?.value === 'string' ? result.value : '' }
+  } catch (error) {
+    if (isMissingKeyError(error)) return { status: 'missing' as const }
+    return { status: 'error' as const }
+  }
+}
+
+async function ensureLegacyHashCopy (target: string, mnemonic: string, canRecover: () => boolean) {
+  const existing = await readNativeKey(target)
+  if (existing.status === 'present') {
+    return existing.value === mnemonic
+  }
+  if (existing.status !== 'missing') return false
+
+  const currentKeys = await listNativeKeys()
+  if (currentKeys.has(target)) {
+    const concurrent = await readNativeKey(target)
+    return concurrent.status === 'present' && concurrent.value === mnemonic
+  }
+
+  const preWrite = await readNativeKey(target)
+  if (preWrite.status === 'present') {
+    return preWrite.value === mnemonic
+  }
+  if (preWrite.status !== 'missing' || !canRecover()) return false
+
+  await SecureStoragePlugin.set({ key: target, value: mnemonic })
+  const verified = await readNativeKey(target)
+  return verified.status === 'present' && verified.value === mnemonic
+}
+
+export async function recoverNativeWallets (options: NativeRecoveryOptions) {
+  if (!isNativeMigrationPlatform()) throw new Error('Native storage required')
+  await options.authenticate()
+  const knownKeys = await listNativeKeys()
+
+  let recovered = 0
+  let failed = 0
+  for (const key of [...knownKeys]) {
+    const hashed = /^mn_([a-f0-9]{64})$/.exec(key)
+    const legacy = /^mn([1-9]\d*)?$/.exec(key)
+    if (!hashed && !legacy) continue
+    try {
+      let mnemonic: string | null = null
+      if (hashed) {
+        const stored = await readNativeKey(key)
+        if (stored.status === 'present') mnemonic = stored.value
+      } else {
+        const stored = await readLegacyMnemonicAt(Number(legacy?.[1] || 0))
+        mnemonic = stored.fatal ? null : (stored.mnemonic ?? null)
+      }
+      if (!mnemonic || !validateMnemonic(mnemonic, wordlists.EN)) {
+        failed++
+        continue
+      }
+
+      const hash = computeWalletHash(mnemonic)
+      if (hashed && hashed[1] !== hash) {
+        failed++
+        continue
+      }
+      if (!options.canRecover(hash)) continue
+
+      if (legacy) {
+        const target = `mn_${hash}`
+        if (knownKeys.has(target)) continue
+        const copied = await ensureLegacyHashCopy(
+          target,
+          mnemonic,
+          () => options.canRecover(hash)
+        )
+        if (!copied) {
+          failed++
+          continue
+        }
+        knownKeys.add(target)
+      }
+
+      await options.restore(mnemonic, hash)
+      recovered++
+    } catch {
+      failed++
+    }
+  }
+  return { recovered, failed }
+}
+
 /**
  * Migrate mnemonics from index-based keys to wallet-hash-based keys.
  *
@@ -108,10 +220,18 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
       if (!read.mnemonic) continue
 
       checkedCount++
+      if (!validateMnemonic(read.mnemonic, wordlists.EN)) {
+        console.error(`[Mnemonic Migration] Stored mnemonic at index ${checkIndex} is corrupt; leaving storage untouched`)
+        return { status: 'unreadable' }
+      }
       const walletHash = computeWalletHash(read.mnemonic)
       const newMnemonicData = await readSecureValue(`mn_${walletHash}`)
       if (newMnemonicData.fatal) {
         console.error('[Mnemonic Migration] Stored secrets are unreadable; leaving storage untouched:', newMnemonicData.error)
+        return { status: 'unreadable' }
+      }
+      if (newMnemonicData.value && !validateMnemonic(newMnemonicData.value, wordlists.EN)) {
+        console.error(`[Mnemonic Migration] Stored mnemonic for ${walletHash} is corrupt; leaving storage untouched`)
         return { status: 'unreadable' }
       }
       if (!newMnemonicData.value) {
@@ -163,6 +283,10 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     if (!read.mnemonic) continue
 
     const { mnemonic, oldKey } = read
+    if (!validateMnemonic(mnemonic, wordlists.EN)) {
+      console.error(`[Mnemonic Migration] Stored mnemonic at index ${index} is corrupt; aborting without writing the flag`)
+      return { status: 'unreadable' }
+    }
     const walletHash = computeWalletHash(mnemonic)
     const newKey = `mn_${walletHash}`
 
@@ -170,6 +294,10 @@ export async function migrateMnemonicsToWalletHash (options: MigrationOptions = 
     const existingMnemonic = await readSecureValue(newKey)
     if (existingMnemonic.fatal) {
       console.error('[Mnemonic Migration] Stored secrets are unreadable; aborting without writing the flag:', existingMnemonic.error)
+      return { status: 'unreadable' }
+    }
+    if (existingMnemonic.value && !validateMnemonic(existingMnemonic.value, wordlists.EN)) {
+      console.error(`[Mnemonic Migration] Stored mnemonic for ${walletHash} is corrupt; aborting without writing the flag`)
       return { status: 'unreadable' }
     }
     if (existingMnemonic.value) continue

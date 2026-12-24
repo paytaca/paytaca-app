@@ -2165,7 +2165,8 @@ export default {
         reason: 'For easy log in',
         title: 'Security Authentication',
         subtitle: 'Verify your account using fingerprint.',
-        description: ''
+        description: '',
+        useFallback: true
       })
         .then(() => {
           // Authentication successful

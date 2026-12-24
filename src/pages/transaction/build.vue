@@ -1632,7 +1632,8 @@ export default {
         reason: vm.$t('NativeBiometricReason2'),
         title: vm.$t('SecurityAuthentication'),
         subtitle: vm.$t('NativeBiometricSubtitle'),
-        description: ''
+        description: '',
+        useFallback: true
       }).then(
         () => {
           // Authentication successful

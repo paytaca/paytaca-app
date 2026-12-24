@@ -103,7 +103,7 @@ await scenario('preflight reports encrypted values as unreadable when the key st
 })
 
 await scenario('native with no vault only sets the completion flag (0.27.2 parity)', async () => {
-  reset({ platform: 'android', secrets: { mn: 'abandon abandon about' } })
+  reset({ platform: 'android', secrets: { mn: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' } })
   const result = await migrateMnemonicsToWalletHash({ platform: 'android', getVault: () => [] })
   assert.equal(result.status, 'no-vault')
   assert.deepEqual(writes, [{ op: 'set', key: 'mnemonic_migration_completed' }])
@@ -112,7 +112,7 @@ await scenario('native with no vault only sets the completion flag (0.27.2 parit
 })
 
 await scenario('native with a vault migrates and drops the legacy key', async () => {
-  const mnemonic = 'abandon abandon about'
+  const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
   reset({ platform: 'android', secrets: { mn: mnemonic } })
   const result = await migrateMnemonicsToWalletHash({
     platform: 'android',
@@ -126,7 +126,7 @@ await scenario('native with a vault migrates and drops the legacy key', async ()
 })
 
 await scenario('web with an empty vault still migrates (recovery retained)', async () => {
-  const mnemonic = 'abandon abandon about'
+  const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
   reset({ platform: 'web', secrets: { mn: mnemonic } })
   const result = await migrateMnemonicsToWalletHash({ platform: 'web' })
   assert.equal(result.status, 'ok')
@@ -151,7 +151,7 @@ await scenario('web aborts without writing when a mnemonic is unreadable', async
 await scenario('web aborts without writing when the migration flag is unreadable', async () => {
   reset({
     platform: 'web',
-    secrets: { mn: 'abandon abandon about' },
+    secrets: { mn: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' },
     errors: { mnemonic_migration_completed: 'SECURE_STORAGE_KEY_MISSING' }
   })
   const result = await migrateMnemonicsToWalletHash({ platform: 'web' })
@@ -161,7 +161,7 @@ await scenario('web aborts without writing when the migration flag is unreadable
 })
 
 await scenario('an already-migrated flag with a matching hash key is a no-op', async () => {
-  const mnemonic = 'abandon abandon about'
+  const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
   reset({ platform: 'web' })
   SecureStoragePlugin._store.set('mnemonic_migration_completed', 'true')
   SecureStoragePlugin._store.set(`mn_${computeWalletHash(mnemonic)}`, mnemonic)
