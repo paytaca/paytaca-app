@@ -49,3 +49,8 @@ yarn-error.log*
 .opencode
 RELEASE.md
 RELEASE_NOTES.md
+
+# Generated release collateral
+/public/releases/
+/scripts/releases/
+/scripts/generate-release.mjs
