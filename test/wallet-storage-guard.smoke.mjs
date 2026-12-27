@@ -284,6 +284,81 @@ await scenario('state writer persists versioned primary and compact vault backup
   assert.equal(backup.state.other, undefined)
 })
 
+await scenario('backup snapshot preserves wallet metadata but strips address WIFs', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  const state = {
+    global: {
+      vault: [{ wallet: { bch: { walletHash: 'hash-one' } }, name: 'Main' }],
+      walletIndex: 0,
+      wallets: {
+        bch: {
+          walletHash: 'hash-one',
+          lastAddress: 'addr-4',
+          lastChangeAddress: 'chg-4',
+          lastAddressIndex: 4,
+          connectedAddress: 'addr-4',
+          connectedAddressIndex: '4/0',
+          connectedSites: { 'addr-4': { origin: 'https://shop.example', permissions: ['addresses'] } },
+          lastAddressAndIndex: { address: 'addr-4', address_index: 4 },
+          connectedApps: [{ app_id: 7, name: 'Shop', url: 'https://shop.example', address: 'addr-4' }],
+          walletAddresses: [
+            { address_index: 0, address: 'addr-0', wif: 'wif-mainnet-secret' },
+            { address_index: 4, address: 'addr-4' }
+          ]
+        },
+        slp: { walletHash: 'slp-one', derivationPath: "m/44'/245'/0'" }
+      },
+      chipnet__wallets: {
+        bch: {
+          walletHash: 'chip-hash',
+          lastAddressIndex: 2,
+          connectedSites: { 'chip-addr': { origin: 'https://chip.example' } },
+          connectedApps: [{ app_id: 9, name: 'Chip Shop', address: 'chip-addr' }],
+          walletAddresses: [{ address_index: 2, address: 'chip-addr', wif: 'wif-chipnet-secret' }]
+        }
+      }
+    },
+    other: { keep: 1 }
+  }
+
+  const first = writePersistedVuexState(state, { storage })
+  assert.equal(first.ok, true)
+  assert.equal(first.backupWritten, true)
+
+  const backupRaw = storage.getItem(VUEX_BACKUP_KEY)
+  assert.equal(backupRaw.includes('wif'), false)
+  assert.equal(backupRaw.includes('wif-mainnet-secret'), false)
+  assert.equal(backupRaw.includes('wif-chipnet-secret'), false)
+
+  const primary = JSON.parse(storage.getItem(VUEX_STORAGE_KEY))
+  assert.equal(primary.global.wallets.bch.walletAddresses[0].wif, 'wif-mainnet-secret')
+
+  const backup = JSON.parse(backupRaw).state.global
+  assert.deepEqual(backup.wallets.bch.connectedSites, state.global.wallets.bch.connectedSites)
+  assert.deepEqual(backup.wallets.bch.connectedApps, state.global.wallets.bch.connectedApps)
+  assert.deepEqual(backup.wallets.bch.lastAddressAndIndex, state.global.wallets.bch.lastAddressAndIndex)
+  assert.deepEqual(backup.wallets.bch.walletAddresses, [
+    { address_index: 0, address: 'addr-0' },
+    { address_index: 4, address: 'addr-4' }
+  ])
+  assert.deepEqual(backup.chipnet__wallets.bch.connectedApps, state.global.chipnet__wallets.bch.connectedApps)
+  assert.deepEqual(backup.chipnet__wallets.bch.walletAddresses, [
+    { address_index: 2, address: 'chip-addr' }
+  ])
+
+  state.global.wallets.bch.connectedSites['addr-4'].permissions.push('sign')
+  const second = writePersistedVuexState(state, { storage })
+  assert.equal(second.backupWritten, true)
+
+  storage.setItem(VUEX_STORAGE_KEY, '{broken')
+  const loaded = loadPersistedVuexState({ storage })
+  assert.equal(loaded.source, 'backup')
+  assert.deepEqual(loaded.state.global.wallets.bch.connectedSites, state.global.wallets.bch.connectedSites)
+  assert.deepEqual(loaded.state.global.wallets.bch.connectedApps, state.global.wallets.bch.connectedApps)
+  assert.equal(loaded.state.global.chipnet__wallets.bch.lastAddressIndex, 2)
+})
+
 await scenario('backup rewrite is skipped for unrelated state changes and runs for vault changes', async () => {
   reset({ platform: 'web' })
   const storage = spyStorage(globalThis.localStorage)
@@ -318,6 +393,44 @@ await scenario('corrupt or invalid primary restores compact backup without throw
   assert.equal(JSON.parse(storage.getItem(VUEX_STORAGE_KEY)).global.vault[0].wallet.bch.walletHash, 'hash-one')
 })
 
+await scenario('valid primary loads even when backup is corrupt', async () => {
+  reset({ platform: 'web' })
+  writePersistedVuexState(validState())
+  globalThis.localStorage.setItem(VUEX_BACKUP_KEY, '{broken')
+  const loaded = loadPersistedVuexState()
+  assert.equal(loaded.source, 'primary')
+  assert.equal(loaded.primaryStatus, 'ok')
+  assert.equal(loaded.backupStatus, 'skipped')
+  assert.equal(loaded.state.global.vault.length, 1)
+})
+
+await scenario('repaired primary writes primary and backup once without double-writing backup', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  const raw = validState()
+  raw.global.walletIndex = 9
+  storage.setItem(VUEX_STORAGE_KEY, JSON.stringify(raw))
+  storage.setItem(VUEX_SCHEMA_VERSION_KEY, String(VUEX_STATE_SCHEMA_VERSION))
+
+  const primaryWrites = storage.writesByKey[VUEX_STORAGE_KEY] || 0
+  const backupWrites = storage.writesByKey[VUEX_BACKUP_KEY] || 0
+  const loaded = loadPersistedVuexState({ storage })
+  assert.equal(loaded.source, 'primary')
+  assert.equal(loaded.repaired, true)
+  assert.equal(loaded.state.global.walletIndex, 0)
+  assert.equal(storage.writesByKey[VUEX_STORAGE_KEY] || 0, primaryWrites)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY] || 0, backupWrites)
+
+  const result = writePersistedVuexState(loaded.state, { storage, forceBackup: true })
+  assert.equal(result.ok, true)
+  assert.equal(storage.writesByKey[VUEX_STORAGE_KEY], primaryWrites + 1)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], backupWrites + 1)
+
+  const second = writePersistedVuexState(loaded.state, { storage })
+  assert.equal(second.backupWritten, false)
+  assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], backupWrites + 1)
+})
+
 await scenario('corrupt primary and corrupt backup yield no state and no throw', async () => {
   reset({ platform: 'web' })
   globalThis.localStorage.setItem(VUEX_STORAGE_KEY, '{broken')
@@ -336,6 +449,36 @@ await scenario('legacy unversioned primary is accepted with migration marker', a
   assert.equal(loaded.source, 'primary')
   assert.equal(loaded.schemaVersion, 1)
   assert.deepEqual(loaded.migrations, ['v1-to-v2'])
+})
+
+await scenario('v1 primary repair rewrites versioned state and reloads clean', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  const entry = { wallet: { bch: { walletHash: 'hash-one' } }, name: 'Main' }
+  const v1 = validState(entry)
+  v1.global.vault = [null, entry]
+  v1.global.walletIndex = 9
+  storage.setItem(VUEX_STORAGE_KEY, JSON.stringify(v1))
+
+  await migrateVuexStorage({ storage })
+  const loaded = loadPersistedVuexState({ storage })
+  assert.equal(loaded.source, 'primary')
+  assert.equal(loaded.repaired, true)
+  assert.equal(loaded.schemaVersion, 1)
+  assert.deepEqual(loaded.migrations, ['v1-to-v2'])
+  assert.equal(loaded.state.global.walletIndex, 1)
+
+  const result = writePersistedVuexState(loaded.state, { storage, forceBackup: true })
+  assert.equal(result.ok, true)
+  assert.equal(storage.getItem(VUEX_SCHEMA_VERSION_KEY), String(VUEX_STATE_SCHEMA_VERSION))
+  const rewritten = JSON.parse(storage.getItem(VUEX_STORAGE_KEY))
+  assert.deepEqual(rewritten.global.vault, [null, entry])
+  assert.equal(rewritten.global.walletIndex, 1)
+
+  const reloaded = loadPersistedVuexState({ storage })
+  assert.equal(reloaded.schemaVersion, VUEX_STATE_SCHEMA_VERSION)
+  assert.equal(reloaded.repaired, false)
+  assert.equal(reloaded.state.global.walletIndex, 1)
 })
 
 await scenario('rollback migration preserves corrupt primary and usable backup', async () => {

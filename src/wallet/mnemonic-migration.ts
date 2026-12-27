@@ -49,27 +49,33 @@ async function readSecureValue (key: string) {
 }
 
 /**
- * Read the legacy index-keyed mnemonic (`mn`, `mn<index>`), including the
- * aes256-encrypted layout used before v0.9.1.
+ * Read the legacy index-keyed mnemonic (`mn`, `mn0`, `mn<index>`), including
+ * the aes256-encrypted layout used before v0.9.1.
  */
-async function readLegacyMnemonicAt (index: number) {
-  const oldKey = index === 0 ? 'mn' : `mn${index}`
+async function readLegacyMnemonicAt (index: number, keyOverride?: string) {
+  const candidateKeys = keyOverride
+    ? [keyOverride]
+    : index === 0 ? ['mn', 'mn0'] : [`mn${index}`]
+  const defaultOldKey = candidateKeys[0]
 
   const secretKey = await readSecureValue('sk')
-  if (secretKey.fatal) return { fatal: true, error: secretKey.error, oldKey }
+  if (secretKey.fatal) return { fatal: true, error: secretKey.error, oldKey: defaultOldKey }
 
-  const stored = await readSecureValue(oldKey)
-  if (stored.fatal) return { fatal: true, error: stored.error, oldKey }
-  if (!stored.value) return { mnemonic: null, oldKey }
+  for (const oldKey of candidateKeys) {
+    const stored = await readSecureValue(oldKey)
+    if (stored.fatal) return { fatal: true, error: stored.error, oldKey }
+    if (!stored.value) continue
 
-  if (secretKey.value) {
-    try {
-      return { mnemonic: aes256Decrypt(secretKey.value, stored.value), oldKey }
-    } catch {
-      // The value is already plaintext (written after the aes256 layout).
+    if (secretKey.value) {
+      try {
+        return { mnemonic: aes256Decrypt(secretKey.value, stored.value), oldKey }
+      } catch {
+        // The value is already plaintext (written after the aes256 layout).
+      }
     }
+    return { mnemonic: stored.value, oldKey }
   }
-  return { mnemonic: stored.value, oldKey }
+  return { mnemonic: null, oldKey: defaultOldKey }
 }
 
 interface NativeRecoveryOptions {
@@ -121,7 +127,7 @@ export async function detectNativeWalletKeys (options: NativeKeyDetectionOptions
     for (const key of keys) {
       if (/^mn_[a-f0-9]{64}$/.test(key)) {
         hashedCount++
-      } else if (/^mn([1-9]\d*)?$/.test(key)) {
+      } else if (/^mn(?:0|[1-9]\d*)?$/.test(key)) {
         legacyCount++
       }
     }
@@ -185,7 +191,7 @@ export async function recoverNativeWallets (options: NativeRecoveryOptions) {
   let failed = 0
   for (const key of [...knownKeys]) {
     const hashed = /^mn_([a-f0-9]{64})$/.exec(key)
-    const legacy = /^mn([1-9]\d*)?$/.exec(key)
+    const legacy = /^mn(?:0|([1-9]\d*))?$/.exec(key)
     if (!hashed && !legacy) continue
     try {
       let mnemonic: string | null = null
@@ -193,7 +199,7 @@ export async function recoverNativeWallets (options: NativeRecoveryOptions) {
         const stored = await readNativeKey(key)
         if (stored.status === 'present') mnemonic = stored.value
       } else {
-        const stored = await readLegacyMnemonicAt(Number(legacy?.[1] || 0))
+        const stored = await readLegacyMnemonicAt(Number(legacy?.[1] || 0), key)
         mnemonic = stored.fatal ? null : (stored.mnemonic ?? null)
       }
       if (!mnemonic || !validateMnemonic(mnemonic, wordlists.EN)) {
@@ -229,7 +235,11 @@ export async function recoverNativeWallets (options: NativeRecoveryOptions) {
       failed++
     }
   }
-  recordWalletDiagnostic('native_wallet_recovery_result', { recovered, failed })
+  recordWalletDiagnostic('native_wallet_recovery_result', {
+    source: 'native-storage',
+    recovered,
+    failed
+  })
   return { recovered, failed }
 }
 
@@ -448,7 +458,11 @@ export async function checkMigrationStatus() {
 }
 
 // Make forceRemigration available globally for debugging (dev builds only)
-if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'production') {
+if (
+  typeof window !== 'undefined' &&
+  Boolean(process.env.DEV) &&
+  process.env.NODE_ENV === 'development'
+) {
   window.forceMnemonicMigration = forceRemigration
   window.checkMnemonicMigrationStatus = checkMigrationStatus
 }

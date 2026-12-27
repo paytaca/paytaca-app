@@ -401,7 +401,8 @@ function restoreAddressBookkeeping (bchWalletsInfo, chipnetWalletsInfo, previous
         const savedIndex = Number(saved.lastAddressIndex)
         if (!Number.isFinite(savedIndex)) return
         const rebuiltIndex = Number(rebuilt.lastAddressIndex)
-        if (Number.isFinite(rebuiltIndex) && rebuiltIndex >= savedIndex) return
+        const sameLastAddress = Boolean(saved.lastAddress) && rebuilt.lastAddress === saved.lastAddress
+        if (Number.isFinite(rebuiltIndex) && rebuiltIndex >= savedIndex && !sameLastAddress) return
         rebuilt.lastAddress = saved.lastAddress || rebuilt.lastAddress
         rebuilt.lastChangeAddress = saved.lastChangeAddress || rebuilt.lastChangeAddress
         rebuilt.lastAddressIndex = savedIndex
@@ -740,7 +741,11 @@ export async function recoverWalletsFromStorage(options = {}) {
     // Await the first wallet only
     const firstIndex = recoverableIndices[0]
     await recoverWallet(firstIndex, true, previousActiveWallet, options).catch(error => {
-        recordWalletDiagnostic('wallet_recovery_failed', { source: 'storage', reason: 'first-wallet-failed' })
+        recordWalletDiagnostic('wallet_recovery_failed', {
+            source: 'storage',
+            reason: 'first-wallet-failed',
+            count: recoverableIndices.length
+        })
         Store.commit('global/setWalletRecoveryMessage', String(error))
         return Promise.reject(error)
     })
@@ -760,7 +765,11 @@ export async function recoverWalletsFromStorage(options = {}) {
         // the lowest recovered index.
         selectPreviouslyActiveRecoveredWallet(previousActiveWallet)
     }).catch(error => {
-        recordWalletDiagnostic('wallet_recovery_failed', { source: 'storage', reason: 'remaining-wallets-failed' })
+        recordWalletDiagnostic('wallet_recovery_failed', {
+            source: 'storage',
+            reason: 'remaining-wallets-failed',
+            count: recoverableIndices.length
+        })
         Store.commit('global/setWalletRecoveryMessage', String(error))
     })
 }

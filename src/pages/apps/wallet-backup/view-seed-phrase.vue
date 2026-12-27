@@ -130,7 +130,7 @@ export default {
         title: this.$t('SecurityAuthentication', {}, 'Security Authentication'),
         subtitle: this.$t('NativeBiometricSubtitle', {}, 'Verify your identity'),
         description: '',
-        useFallback: true
+        useFallback: false
       })
         .then(() => {
           setTimeout(() => {

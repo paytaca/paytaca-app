@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-const { migrateMnemonicsToWalletHash, recoverNativeWallets } = await import('../src/wallet/mnemonic-migration.ts')
+const { detectNativeWalletKeys, migrateMnemonicsToWalletHash, recoverNativeWallets } = await import('../src/wallet/mnemonic-migration.ts')
 const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin')
 const { computeWalletHash } = await import('./mocks/wallet-index.mjs')
 
@@ -113,6 +113,29 @@ await scenario('legacy index key is copied to the hash key and restored', async 
   assert.deepEqual(writes, [{ op: 'set', key: target }])
 })
 
+await scenario('mn0 legacy key is detected, migrated, and recovered', async () => {
+  reset({ secrets: { mn0: phrase } })
+  const detected = await detectNativeWalletKeys({ platform: 'ios' })
+  assert.equal(detected.status, 'found')
+  assert.equal(detected.legacyCount, 1)
+
+  const { options: opts, restoreCalls } = options()
+  assert.deepEqual(await recoverNativeWallets(opts), { recovered: 1, failed: 0 })
+  assert.deepEqual(restoreCalls, [{ mnemonic: phrase, walletHash: hash }])
+  assert.equal(SecureStoragePlugin._store.get(target), phrase)
+  assert.equal(SecureStoragePlugin._store.get('mn0'), phrase)
+
+  reset({ secrets: { mn0: phrase } })
+  const migrated = await migrateMnemonicsToWalletHash({
+    platform: 'ios',
+    getVault: () => [{}]
+  })
+  assert.equal(migrated.status, 'ok')
+  assert.equal(migrated.migrated, 1)
+  assert.equal(SecureStoragePlugin._store.get(target), phrase)
+  assert.equal(SecureStoragePlugin._store.has('mn0'), false)
+})
+
 await scenario('deleted target hash is never restored or written', async () => {
   reset({ secrets: { mn: phrase } })
   const { options: opts, restoreCalls } = options({ canRecover: () => false })
@@ -212,6 +235,27 @@ await scenario('failed readback never publishes a legacy wallet', async () => {
       return originalSet(opts)
     }
   }
+})
+
+await scenario('failed restore stays retryable without marking the wallet recovered', async () => {
+  reset({ secrets: { [target]: phrase } })
+  const vault = new Set()
+  let attempts = 0
+  const opts = {
+    authenticate: async () => {},
+    canRecover: walletHash => !vault.has(walletHash),
+    restore: async (_mnemonic, walletHash) => {
+      attempts++
+      if (attempts === 1) throw new Error('transient restore failure')
+      vault.add(walletHash)
+    }
+  }
+
+  assert.deepEqual(await recoverNativeWallets(opts), { recovered: 0, failed: 1 })
+  assert.equal(vault.size, 0)
+  assert.deepEqual(await recoverNativeWallets(opts), { recovered: 1, failed: 0 })
+  assert.equal(attempts, 2)
+  assert.ok(vault.has(hash))
 })
 
 await scenario('authenticated recovery reports a failing restore without losing stored data', async () => {

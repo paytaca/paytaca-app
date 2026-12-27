@@ -1035,8 +1035,23 @@ export default {
     nativeWalletDetected () {
       return this.$store.getters['global/nativeWalletsDetected']
     },
+    hasUsableVaultWallet () {
+      const vault = this.$store.getters['global/getVault']
+      if (!Array.isArray(vault)) return false
+      return vault.some(entry => {
+        if (!entry || entry.deleted === true) return false
+        const hash = entry?.wallet?.bch?.walletHash ||
+          entry?.wallet?.BCH?.walletHash ||
+          entry?.BCH?.walletHash ||
+          entry?.bch?.walletHash ||
+          entry?.walletHash
+        return typeof hash === 'string' && hash.trim().length > 0
+      })
+    },
     nativeRecoveryAvailable () {
-      return isNativeMigrationPlatform() && (this.isVaultEmpty || this.$store.getters['global/isUnlocked'])
+      return isNativeMigrationPlatform() &&
+        !this.hasUsableVaultWallet &&
+        (this.isVaultEmpty || this.nativeWalletDetected || this.$store.getters['global/isUnlocked'])
     },
     walletNameTaken () {
       return isWalletNameTaken(this.walletName)
@@ -1879,7 +1894,10 @@ export default {
             if (!canRecover(hash)) throw new Error('Recovery cancelled')
             const securityPreference = await this.getRecoveredSecurityPreference(phrase)
             if (!canRecover(hash)) throw new Error('Recovery cancelled')
-            const index = this.initializeVaultEntryForRestore(wallet, snapshot, { securityPreference })
+            const index = this.initializeVaultEntryForRestore(wallet, snapshot, {
+              securityPreference,
+              canCommit: () => active() && canRecover(hash)
+            })
             if (firstRecoveredIndex === null) firstRecoveredIndex = index
           }
         })
@@ -1916,6 +1934,7 @@ export default {
       } catch {
         if (active()) {
           recordWalletDiagnostic('native_wallet_recovery_failed', {
+            source: 'native-storage',
             reason: authenticated ? 'recovery-failed' : 'auth-required'
           })
           this.$q.notify({
@@ -2394,6 +2413,9 @@ export default {
       this.newWalletHash = bchWalletHash
     },
     initializeVaultEntryForRestore (wallet = new Wallet(this.mnemonic), snapshot = this.newWalletSnapshot, options = {}) {
+      if (typeof options.canCommit === 'function' && !options.canCommit()) {
+        throw new Error('Recovery cancelled')
+      }
       // Create vault entry for restore flow using wallet data from createWallets()
       // This allows settings to be saved during step 3
       const walletHash = wallet.BCH.walletHash

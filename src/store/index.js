@@ -319,6 +319,7 @@ function reducer(state) {
             delete serializedGlobal.walletSwitchLoading
             delete serializedGlobal.bootHydrated
             delete serializedGlobal.nativeWalletsDetected
+            delete serializedGlobal.walletRecoveryMessage
           }
           serialized[moduleName] = serializedGlobal
         } else if (moduleName === 'wizardconnect') {

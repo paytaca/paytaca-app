@@ -237,10 +237,21 @@ export default function () {
                 flat: true,
                 color: 'primary',
                 label: 'Recover wallet'
+              },
+              cancel: {
+                flat: true,
+                label: 'Not now'
               }
             })
-            if (dialog) dialog.onOk(() => next('/accounts'))
-            else next('/accounts')
+            if (dialog) {
+              dialog.onOk(() => next('/accounts'))
+              dialog.onCancel(() => {
+                recordWalletDiagnostic('native_wallet_recovery_declined', { source: 'router' })
+                next('/accounts')
+              })
+            } else {
+              next('/accounts')
+            }
             return
           }
           // No wallet data at all - go to account creation

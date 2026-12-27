@@ -20,6 +20,28 @@ function isPlainObject (value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+function sanitizeWalletRecords (wallets) {
+  if (!isPlainObject(wallets)) return wallets
+  const sanitized = {}
+  for (const [type, wallet] of Object.entries(wallets)) {
+    if (!isPlainObject(wallet)) {
+      sanitized[type] = wallet
+      continue
+    }
+    const copy = { ...wallet }
+    if (Array.isArray(wallet.walletAddresses)) {
+      copy.walletAddresses = wallet.walletAddresses.map(entry => {
+        if (!isPlainObject(entry)) return entry
+        const safeEntry = { ...entry }
+        delete safeEntry.wif
+        return safeEntry
+      })
+    }
+    sanitized[type] = copy
+  }
+  return sanitized
+}
+
 function resolveStorage (storage) {
   if (storage) return storage
   try {
@@ -262,26 +284,11 @@ export function loadPrimaryVuexState (options = {}) {
 
 export function getVaultBackupSignature (state) {
   const globalState = isPlainObject(state?.global) ? state.global : {}
-  const summarizeWallets = (wallets) => {
-    if (!isPlainObject(wallets)) return null
-    const summary = {}
-    for (const type of ['bch', 'slp']) {
-      const wallet = wallets[type]
-      if (!isPlainObject(wallet)) continue
-      summary[type] = [
-        wallet.walletHash,
-        wallet.lastAddressIndex,
-        wallet.lastAddress,
-        wallet.lastChangeAddress
-      ]
-    }
-    return summary
-  }
   return JSON.stringify({
     vault: globalState.vault,
     walletIndex: globalState.walletIndex,
-    wallets: summarizeWallets(globalState.wallets),
-    chipnet__wallets: summarizeWallets(globalState.chipnet__wallets)
+    wallets: sanitizeWalletRecords(globalState.wallets),
+    chipnet__wallets: sanitizeWalletRecords(globalState.chipnet__wallets)
   })
 }
 
@@ -297,7 +304,10 @@ export function writeVaultBackup (state, options = {}) {
   const globalState = validation.state.global
   const backupGlobal = {}
   for (const field of VAULT_BACKUP_GLOBAL_FIELDS) {
-    if (globalState[field] !== undefined) backupGlobal[field] = globalState[field]
+    if (globalState[field] === undefined) continue
+    backupGlobal[field] = field === 'wallets' || field === 'chipnet__wallets'
+      ? sanitizeWalletRecords(globalState[field])
+      : globalState[field]
   }
 
   const envelope = {
