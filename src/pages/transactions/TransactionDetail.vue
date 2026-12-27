@@ -545,7 +545,7 @@ import HedgeContractDetailDialog from 'src/components/anyhedge/HedgeContractDeta
 import { JSONPaymentProtocol } from 'src/wallet/payment-uri'
 import JppDetailDialog from 'src/components/JppDetailDialog.vue'
 import * as assetSettings from 'src/utils/asset-settings'
-import { getBcmrBackend, convertIpfsUrl } from 'src/wallet/cashtokens'
+import { getBcmrBackend, convertIpfsUrl, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { binToHex } from '@bitauth/libauth'
 import { showLimitDialogWithDeps } from 'src/composables/useTieredLimitGate'
 import { parseRouteString } from 'src/router/utils'
@@ -2462,17 +2462,11 @@ export default {
     getImageUrl (asset) {
       if (this.denominationTabSelected === this.$t('DEEM') && asset.symbol === 'BCH') {
         return 'assets/img/theme/payhero/deem-logo.png'
-      } else {
-        if (asset.logo) {
-          if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-            return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-          } else {
-            return asset.logo
-          }
-        } else {
-          return 'bch-logo.png'
-        }
       }
+      return getTokenIconUrl(asset, 'bch-logo.png')
+    },
+    onAssetImageError (event) {
+      retryMarketTokenIcon(event, getTokenCategory(this.tx?.asset?.id))
     },
     appendIpfsGatewayToken (url) {
       if (typeof url !== 'string') return url

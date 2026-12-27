@@ -113,7 +113,7 @@ const SCOPED_STUBS = {
   },
   './chipnet': {
     url: mock('hub-runtime.mjs'),
-    parents: [srcFile('wallet/payment-uri.js')]
+    parents: [srcFile('wallet/payment-uri.js'), srcFile('wallet/cashtokens.js')]
   },
   'src/wallet/bch': {
     url: BCH_URI_STUB,

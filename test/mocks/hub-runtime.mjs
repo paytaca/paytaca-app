@@ -26,3 +26,7 @@ export function getWalletByNetwork () {
 export function getWatchtowerApiUrl () {
   return 'http://watchtower.test'
 }
+
+export function getBlockChainNetwork () {
+  return 'mainnet'
+}

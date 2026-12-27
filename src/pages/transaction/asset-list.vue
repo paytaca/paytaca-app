@@ -111,6 +111,8 @@
 			      	    		        class="asset-icon"
 			      	    		        @contextmenu.prevent
 			      	    		        @selectstart.prevent
+			      	    		        @load="$event.currentTarget.style.display = ''"
+			      	    		        @error="onAssetImageError($event, asset)"
 			      	    		      >
 			      	    		    </q-avatar>
 			      	    		  </div>
@@ -182,7 +184,7 @@
 			            </div>
 			            <div class="asset-icon-tile">
 			              <q-avatar>
-			                <img :src="getImageUrl(asset)" class="asset-icon" @contextmenu.prevent @selectstart.prevent>
+			                <img :src="getImageUrl(asset)" class="asset-icon" @contextmenu.prevent @selectstart.prevent @load="$event.currentTarget.style.display = ''" @error="onAssetImageError($event, asset)">
 			              </q-avatar>
 			            </div>
 			            <div class="asset-info">
@@ -222,7 +224,7 @@ import { cachedLoadWallet } from '../../wallet'
 import { markRaw } from 'vue'
 import draggable from 'vuedraggable'
 import axios from 'axios'
-import { convertIpfsUrl } from 'src/wallet/cashtokens'
+import { convertIpfsUrl, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { hideAsset, unhideAsset, getHiddenAssetIds } from 'src/utils/hidden-assets'
 
 import headerNav from 'src/components/header-nav'
@@ -340,19 +342,11 @@ export default {
 	    getImageUrl (asset) {
 	      if (this.denomination === this.$t('DEEM') && asset.symbol === 'BCH') {
 	        return 'assets/img/theme/payhero/deem-logo.png'
-	      } else {
-	        if (asset.logo) {
-	          // Convert ipfs:// URLs to https://ipfs.paytaca.com/ipfs/ format
-	          const convertedLogo = convertIpfsUrl(asset.logo)
-	          if (convertedLogo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-	            return convertedLogo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-	          } else {
-	            return convertedLogo
-	          }
-	        } else {
-	          return this.getFallbackAssetLogo(asset)
-	        }
 	      }
+	      return getTokenIconUrl(asset, this.getFallbackAssetLogo(asset))
+	    },
+	    onAssetImageError (event, asset) {
+	      retryMarketTokenIcon(event, getTokenCategory(asset?.id))
 	    },
 	    async loadData(silent = false) {
 	    	if (!silent) this.isloaded = false

@@ -68,6 +68,8 @@
                   alt=""
                   @contextmenu.prevent
                   @selectstart.prevent
+                  @load="$event.currentTarget.style.display = ''"
+                  @error="onAssetImageError($event, asset)"
                 >
               </div>
               <div class="col q-pl-sm q-pr-sm">
@@ -134,7 +136,7 @@ import { cachedLoadWallet } from 'src/wallet'
 import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination } from 'src/utils/denomination-utils'
 import { convertTokenAmount, getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { convertIpfsUrl } from 'src/wallet/cashtokens'
+import { convertIpfsUrl, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import axios from 'axios'
 
 export default {
@@ -479,18 +481,11 @@ export default {
     getImageUrl (asset) {
       if (this.denomination === this.$t('DEEM') && asset.symbol === 'BCH') {
         return 'assets/img/theme/payhero/deem-logo.png'
-      } else {
-        if (asset.logo) {
-          // Handle IPFS URLs (already converted by convertIpfsUrl)
-          if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-            return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-          } else {
-            return asset.logo
-          }
-        } else {
-          return this.getFallbackAssetLogo(asset)
-        }
       }
+      return getTokenIconUrl(asset, this.getFallbackAssetLogo(asset))
+    },
+    onAssetImageError (event, asset) {
+      retryMarketTokenIcon(event, getTokenCategory(asset?.id))
     },
     checkIfFirstTimeReceiver (asset) {
       // Prepare asset data to pass to receive page

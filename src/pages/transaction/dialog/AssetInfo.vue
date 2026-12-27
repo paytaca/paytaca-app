@@ -20,6 +20,8 @@
               class="asset-logo asset-icon"
               @contextmenu.prevent
               @selectstart.prevent
+              @load="$event.currentTarget.style.display = ''"
+              @error="onAssetImageError"
             >
           </div>
           <div class="asset-name q-mt-xs text-weight-bold" style="font-size: 20px; letter-spacing: 0.3px;">
@@ -274,7 +276,7 @@
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { fetchTokensList } from 'src/wallet/cauldron/tokens'
-import { getBcmrBackend } from 'src/wallet/cashtokens'
+import { getBcmrBackend, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { fetchBchMarketChart } from 'src/utils/bch-market-chart'
 import Chart from 'chart.js/auto'
 import TokenPageDialog from './TokenPageDialog.vue'
@@ -585,15 +587,10 @@ export default {
       }
     },
     getImageUrl (asset) {
-      if (asset.logo) {
-        if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-          return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-        } else {
-          return asset.logo
-        }
-      } else {
-        return this.getFallbackAssetLogo
-      }
+      return getTokenIconUrl(asset, this.fallbackAssetLogo)
+    },
+    onAssetImageError (event) {
+      retryMarketTokenIcon(event, getTokenCategory(this.asset?.id))
     },
     onOKClick () {
       this.hide()

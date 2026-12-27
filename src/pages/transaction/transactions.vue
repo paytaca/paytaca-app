@@ -51,7 +51,7 @@
 					<q-btn class="full-width" align="left"  flat padding="0px">
 					<!-- <q-item clickable v-ripple class="br-15" > -->
 						<q-avatar size="35px">
-				            <img v-if="getAssetImageUrl(selectedAsset)" :src="getAssetImageUrl(selectedAsset)">
+				            <img v-if="getAssetImageUrl(selectedAsset)" :src="getAssetImageUrl(selectedAsset)" @load="$event.currentTarget.style.display = ''" @error="onAssetImageError($event, selectedAsset)">
 				            <q-icon v-else :name="selectedAsset.id === 'all' ? 'list' : 'apps'" size="md" />
 				          </q-avatar>
 						<span class="q-pl-sm">{{ selectedAsset.symbol }}</span>
@@ -123,6 +123,8 @@
 							alt=""
 							@contextmenu.prevent
 							@selectstart.prevent
+							@load="$event.currentTarget.style.display = ''"
+							@error="onAssetImageError($event, selectedAsset)"
 						/>
 					</div>
 
@@ -292,6 +294,7 @@ import { getWalletByNetwork } from 'src/wallet/chipnet'
 import { updateAssetBalanceOnLoad } from 'src/utils/asset-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
+import { getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { registerMemoUser, authMemo } from 'src/utils/transaction-memos'
 import { updateOrCreateKeypair } from 'src/exchange/chat/index'
 import { hexToRef, normalizeRefToHex, refToHex } from 'src/utils/reference-id-utils'
@@ -774,14 +777,10 @@ export default {
 			if (asset?.id === 'all') {
 				return null // "All" option doesn't need an image
 			}
-			if (asset?.logo) {
-				if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-					return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-				} else {
-					return asset.logo
-				}
-			}
-			return 'bch-logo.png' // fallback
+			return getTokenIconUrl(asset, 'bch-logo.png')
+		},
+		onAssetImageError (event, asset) {
+			retryMarketTokenIcon(event, getTokenCategory(asset?.id))
 		},
 		async getBchBalance (id, vm) {
 	      if (!id) {
@@ -981,14 +980,8 @@ this.$nextTick(() => {
       })
 	    },
 	    getTokenImageUrl (asset) {
-	      if (asset?.logo) {
-	        if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-	          return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-	        }
-	        return asset.logo
-	      }
 	      const logoGenerator = this.$store.getters['global/getDefaultAssetLogo']
-	      return logoGenerator(String(asset?.id || ''))
+	      return getTokenIconUrl(asset, logoGenerator(String(asset?.id || '')))
 	    },
 	    tokenAssetLink (assetId) {
 	      if (!assetId) return '#'

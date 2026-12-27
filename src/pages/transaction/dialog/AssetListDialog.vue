@@ -55,6 +55,8 @@
 		              class="asset-icon"
 		              @contextmenu.prevent
 		              @selectstart.prevent
+		              @load="$event.currentTarget.style.display = ''"
+		              @error="onAssetImageError($event, asset)"
 		            >
 		          </q-avatar>
 		        </q-item-section>
@@ -70,7 +72,7 @@
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { cachedLoadWallet } from 'src/wallet'
 import { getWatchtowerApiUrl } from 'src/wallet/chipnet'
-import { convertIpfsUrl } from 'src/wallet/cashtokens'
+import { convertIpfsUrl, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import axios from 'axios'
 
 export default {
@@ -261,14 +263,10 @@ export default {
 			}
 		},
 		getImageUrl (asset) {
-			if (asset?.logo) {
-				if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-					return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-				} else {
-					return asset.logo
-				}
-			}
-			return ''
+			return getTokenIconUrl(asset)
+		},
+		onAssetImageError (event, asset) {
+			retryMarketTokenIcon(event, getTokenCategory(asset?.id))
 		},
 		onOKClick (asset) {
       // if (coin.offline === false) {
