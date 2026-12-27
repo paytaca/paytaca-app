@@ -54,10 +54,14 @@ jobs:
         uses: anomalyco/opencode/github@v1.18.21
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          # The v1.18.x action is a composite that installs the latest CLI
+          # (now v2, which dropped the `github` subcommand) and runs
+          # `opencode github run`. VERSION pins the installer to the last
+          # v1 release that supports it.
+          VERSION: 1.19.6
           # use_github_token makes the CLI authenticate with GITHUB_TOKEN
           # instead of exchanging an OIDC token for an app token. TOKEN is what
-          # the v1.18.x bundled action read; the CLI is installed from the
-          # latest release, so it is kept as a fallback.
+          # the v1.18.x bundled action read, so it is kept as a fallback.
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
