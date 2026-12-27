@@ -38,6 +38,10 @@ export function setWalletRecoveryMessage(state, value) {
   state.walletRecoveryMessage = value
 }
 
+export function setNativeWalletsDetected (state, value) {
+  state.nativeWalletsDetected = Boolean(value)
+}
+
 export function setBackupReminderDismissed (state, value) {
   state.backupReminderDismissed = Boolean(value)
 }

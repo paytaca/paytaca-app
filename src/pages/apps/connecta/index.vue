@@ -438,7 +438,8 @@ export default {
         reason: this.$t('NativeBiometricReason2'),
         title: this.$t('SecurityAuthentication'),
         subtitle: this.$t('NativeBiometricSubtitle'),
-        description: ''
+        description: '',
+        useFallback: true
       })
         .then(() => {
           // Authentication successful

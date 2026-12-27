@@ -669,7 +669,8 @@ export default {
         reason: 'For ownership verification',
         title: 'Security Authentication',
         subtitle: 'Verify your account using fingerprint.',
-        description: ''
+        description: '',
+        useFallback: true
       })
         .then(() => {
           // Authentication successful

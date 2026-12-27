@@ -129,7 +129,8 @@ export default {
         reason: this.$t('NativeBiometricReason2', {}, 'For security verification'),
         title: this.$t('SecurityAuthentication', {}, 'Security Authentication'),
         subtitle: this.$t('NativeBiometricSubtitle', {}, 'Verify your identity'),
-        description: ''
+        description: '',
+        useFallback: false
       })
         .then(() => {
           setTimeout(() => {
