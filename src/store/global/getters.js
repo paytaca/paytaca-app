@@ -18,6 +18,10 @@ export function walletRecoveryMessage(state) {
   return state.walletRecoveryMessage
 }
 
+export function nativeWalletsDetected(state) {
+  return state.nativeWalletsDetected
+}
+
 export function backupReminderDismissed (state) {
   return state.backupReminderDismissed
 }

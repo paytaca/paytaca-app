@@ -8,7 +8,7 @@
       :class="{'ios-safe-area': $q.platform.is.ios, 'mobile-safe-area': isMobile}"
       v-if="mnemonic.length === 0 && importSeedPhrase === false && steps === -1"
     >
-      <div v-if="serverOnline === true" v-cloak>
+      <div v-if="serverOnline === true" v-cloak :inert="recoveringNative">
         <!-- Logo Section with Animation -->
         <transition appear @enter="onLogoEnter">
           <div class="logo-section">
@@ -27,6 +27,20 @@
               <p class="text-subtitle2 q-mt-xs">{{ $t('WalletCreationDescription') || 'Create or restore your wallet' }}</p>
             </div>
           </transition>
+
+          <q-banner
+            v-if="nativeWalletDetected && isVaultEmpty"
+            rounded
+            dense
+            class="wallet-recovery-banner q-mb-md text-bow"
+          >
+            <div class="row items-center no-wrap q-gutter-sm">
+              <q-icon name="mdi-shield-key-outline" size="20px" />
+              <div class="text-body2">
+                {{ $t('NativeWalletDetectedOnDevice', {}, 'A saved wallet was found on this device. Recover it below without creating a new wallet.') }}
+              </div>
+            </div>
+          </q-banner>
 
           <!-- Action Buttons - Minimal Glassmorphic with Staggered Animation -->
           <div class="actions-container">
@@ -117,6 +131,15 @@
           {{ $t('NoInternetConnectionNotice') }} &#128533;
         </div>
       </div>
+      <q-btn
+        v-if="nativeRecoveryAvailable"
+        flat
+        no-caps
+        icon="mdi-shield-key-outline"
+        :label="$t('RecoverNativeWallets', {}, 'Recover wallets from this device')"
+        :loading="recoveringNative"
+        @click="recoverFromDevice"
+      />
     </div>
     <!-- Step 1: Seed Phrase Generation with Animation -->
     <!-- Also show during wallet restoration -->
@@ -724,9 +747,14 @@
 
 <script>
 import { Wallet, storeMnemonic, generateMnemonic, computeWalletHash } from '../../wallet'
-import { getMnemonic } from '../../wallet'
+import { getMnemonic, getPin } from '../../wallet'
 import { validateMnemonic, wordlists } from 'bip39'
 const EN_WORDLIST = wordlists.EN
+import { recoverNativeWallets } from 'src/wallet/mnemonic-migration'
+import { isNativeMigrationPlatform } from 'src/wallet/secure-storage-migration'
+import { isDeletedWalletHash, vaultHasUsableWallet } from 'src/utils/wallet-storage'
+import { assertVaultRestoreCommitAllowed } from 'src/utils/indexed-db-rollback/rollback-vuex-storage'
+import { recordWalletDiagnostic } from 'src/utils/debug-logger'
 import { Device } from '@capacitor/device'
 import { NativeBiometric } from 'capacitor-native-biometric'
 import { getDarkModeClass, isHongKong } from 'src/utils/theme-darkmode-utils'
@@ -768,6 +796,8 @@ const STEP2_DETECTION_TIMEOUT_MS = 60000
 // address, but an unreachable server must not block the restore either, so a
 // timeout falls back to index 0 for that wallet.
 const RESTORE_INDEX_LOOKUP_TIMEOUT_MS = 30000
+
+const NATIVE_RECOVERY_INDEX_LOOKUP_TIMEOUT_MS = 3000
 
 // Keep in sync with country selector data source (code, currency, language).
 const COUNTRIES = require('../../countries-info.json')
@@ -846,6 +876,7 @@ export default {
       walletCreationComplete: false,
       walletRestoreInProgress: false,
       walletRestoreError: '',
+      recoveringNative: false,
       restoreAttemptId: 0,
       mnemonicVerified: false,
       pinDialogAction: '',
@@ -1001,6 +1032,17 @@ export default {
     },
     isVaultEmpty() {
       return this.$store.getters['global/isVaultEmpty']
+    },
+    nativeWalletDetected () {
+      return this.$store.getters['global/nativeWalletsDetected']
+    },
+    hasUsableVaultWallet () {
+      return vaultHasUsableWallet(this.$store.getters['global/getVault'])
+    },
+    nativeRecoveryAvailable () {
+      return isNativeMigrationPlatform() &&
+        !this.hasUsableVaultWallet &&
+        (this.isVaultEmpty || this.nativeWalletDetected || this.$store.getters['global/isUnlocked'])
     },
     walletNameTaken () {
       return isWalletNameTaken(this.walletName)
@@ -1659,6 +1701,7 @@ export default {
       
       // Handle create flow
       if (this.steps === -1) {
+        this.recordNativeRecoveryDismissed('accounts-create')
         // Navigate to step-1 route and start wallet creation
         this.$router.push('/accounts/create/step-1').then(() => {
           this.steps = 0
@@ -1674,6 +1717,7 @@ export default {
       )
       if (!allowed) return
       
+      this.recordNativeRecoveryDismissed('accounts-restore')
       // Set importSeedPhrase flag and navigate to restore step-1
       this.importSeedPhrase = true
       this.$router.push('/accounts/restore/step-1').then(() => {
@@ -1688,6 +1732,7 @@ export default {
       )
       if (!allowed) return
 
+      this.recordNativeRecoveryDismissed('accounts-readonly')
       // Flag importSeedPhrase so the restore steps render, but use the 'xpub'
       // authentication phase so the XPub entry UI is shown.
       this.importSeedPhrase = true
@@ -1695,6 +1740,11 @@ export default {
       this.walletName = nextReadOnlyWalletName()
       this.resetReadOnlyForm()
       this.$router.push({ path: '/accounts/restore/step-2', query: { phase: 'xpub' } })
+    },
+    recordNativeRecoveryDismissed (source) {
+      if (this.nativeWalletDetected && !this.hasUsableVaultWallet) {
+        recordWalletDiagnostic('native_wallet_recovery_dismissed', { source })
+      }
     },
     backToWalletOptions () {
       this.walletName = 'Personal Wallet'
@@ -1797,6 +1847,114 @@ export default {
       }
       return { valid: true, error: '' }
     },
+    async recoverFromDevice () {
+      if (!this.nativeRecoveryAvailable || this.recoveringNative) return
+      this.recoveringNative = true
+      const route = this.$route
+      const active = () => !this._unmounted && this.$route === route
+      const getVault = () => this.$store.getters['global/getVault'] || []
+      const entryHash = entry =>
+        entry?.wallet?.bch?.walletHash ||
+        entry?.wallet?.BCH?.walletHash ||
+        entry?.BCH?.walletHash ||
+        entry?.bch?.walletHash ||
+        entry?.walletHash ||
+        null
+      const previousActiveIndex = this.$store.getters['global/getWalletIndex']
+      const previousActiveEntry = Number.isInteger(previousActiveIndex)
+        ? getVault()[previousActiveIndex]
+        : null
+      const previousActiveHash = previousActiveEntry && !previousActiveEntry.deleted
+        ? entryHash(previousActiveEntry)
+        : null
+      const canRecover = hash => active() &&
+        !isDeletedWalletHash(hash) &&
+        !getVault().some(entry => entryHash(entry) === hash)
+      let authenticated = false
+      let firstRecoveredIndex = null
+      try {
+        const { recovered, failed } = await recoverNativeWallets({
+          authenticate: async () => {
+            await NativeBiometric.verifyIdentity({
+              title: this.$t('SecurityAuthentication'),
+              reason: this.$t('RecoverNativeWallets', {}, 'Recover wallets from this device'),
+              useFallback: true
+            })
+            if (!active()) throw new Error('Recovery cancelled')
+            authenticated = true
+          },
+          canRecover,
+          restore: async (phrase, hash) => {
+            const wallet = new Wallet(phrase)
+            if (wallet.BCH.walletHash !== hash) throw new Error('Wallet mismatch')
+            const snapshot = await this.prepareRestoreData(wallet, false, {
+              indexLookupTimeoutMs: NATIVE_RECOVERY_INDEX_LOOKUP_TIMEOUT_MS
+            })
+            if (!canRecover(hash)) throw new Error('Recovery cancelled')
+            const securityPreference = await this.getRecoveredSecurityPreference(phrase)
+            if (!canRecover(hash)) throw new Error('Recovery cancelled')
+            const index = this.initializeVaultEntryForRestore(wallet, snapshot, {
+              securityPreference,
+              canCommit: () => active() && canRecover(hash)
+            })
+            if (firstRecoveredIndex === null) firstRecoveredIndex = index
+          }
+        })
+        if (!active()) return
+        if (recovered) {
+          this.$store.commit('global/setNativeWalletsDetected', false)
+          const vault = getVault()
+          let targetIndex = previousActiveHash
+            ? vault.findIndex(entry => entry && !entry.deleted && entryHash(entry) === previousActiveHash)
+            : -1
+          if (targetIndex < 0) targetIndex = firstRecoveredIndex
+          if (targetIndex !== null && targetIndex >= 0 && vault[targetIndex]) {
+            this.walletIndex = targetIndex
+            this.$store.commit('global/updateWalletIndex', targetIndex)
+            this.$store.commit('global/updateCurrentWallet', targetIndex)
+            this.$store.commit('assets/updatedCurrentAssets', targetIndex)
+            this.$store.dispatch('global/syncSettingsToModules').catch(() => {})
+          }
+          this.$q.notify({
+            type: failed ? 'warning' : 'positive',
+            message: failed
+              ? this.$t('PartialNativeRecovery', {}, 'Some wallets were recovered. Other entries could not be verified. Keep your app data and try again.')
+              : this.$t('NativeRecoveryComplete', { count: recovered }, 'Wallets recovered on this device: {count}')
+          })
+          await this.$router.replace('/')
+        } else {
+          this.$q.notify({
+            type: 'warning',
+            message: failed
+              ? this.$t('NativeRecoveryUnreadable', {}, 'Saved wallets could not be verified. Keep your app data and try again.')
+              : this.$t('NoNativeWallets', {}, 'No additional wallets found on this device. You can still restore from a backup.')
+          })
+        }
+      } catch {
+        if (active()) {
+          recordWalletDiagnostic('native_wallet_recovery_failed', {
+            source: 'native-storage',
+            reason: authenticated ? 'recovery-failed' : 'auth-required'
+          })
+          this.$q.notify({
+            type: 'error',
+            message: authenticated
+              ? this.$t('NativeRecoveryFailed', {}, 'Could not recover wallets. Keep your app data and try again.')
+              : this.$t('NativeRecoveryAuthRequired', {}, 'Device authentication is required for recovery.'),
+            timeout: 5000
+          })
+        }
+      } finally {
+        this.recoveringNative = false
+      }
+    },
+    async getRecoveredSecurityPreference (mnemonic) {
+      try {
+        const storedPin = await getPin(mnemonic)
+        if (storedPin) return 'pin'
+      } catch {}
+      return 'biometric'
+    },
     async createWallets () {
       const vm = this
 
@@ -1815,7 +1973,9 @@ export default {
       }
       vm.steps += 1
 
-      const wallet = new Wallet(vm.mnemonic)
+      return this.prepareRestoreData(new Wallet(vm.mnemonic), true)
+    },
+    async prepareRestoreData (wallet, trackProgress, options = {}) {
       const walletTypes = [
         { wallet: wallet.BCH, type: 'bch', isChipnet: false },
         { wallet: wallet.BCH_CHIP, type: 'bch', isChipnet: true },
@@ -1834,7 +1994,10 @@ export default {
       // out an already-used address (e.g. when auto-generate is disabled).
       // Lookups run concurrently and are bounded: an unreachable server must
       // never block the restore, it only falls back to index 0.
-      const lastAddressIndices = await this.getRestoreLastAddressIndices(walletTypes)
+      const lastAddressIndices = await this.getRestoreLastAddressIndices(
+        walletTypes,
+        options.indexLookupTimeoutMs
+      )
 
       for (let i = 0; i < walletTypes.length; i++) {
         const { wallet: networkWallet, type, isChipnet } = walletTypes[i]
@@ -1852,14 +2015,14 @@ export default {
           lastChangeAddress: addresses.change,
           lastAddressIndex,
         })
-        vm.steps += 1
+        if (trackProgress) this.steps += 1
 
         xpubKeysInfo.push({
           isChipnet,
           type,
           xPubKey: await networkWallet.getXPubKey(),
         })
-        vm.steps += 1
+        if (trackProgress) this.steps += 1
       }
 
       // Register the resolved addresses with watchtower so the restored wallet
@@ -1898,12 +2061,13 @@ export default {
      * @param {Array<{wallet: Object, type: string, isChipnet: boolean}>} walletTypes
      * @returns {Promise<number[]>} last address index per entry of walletTypes
      */
-    async getRestoreLastAddressIndices (walletTypes) {
+    async getRestoreLastAddressIndices (walletTypes, timeoutMs = RESTORE_INDEX_LOOKUP_TIMEOUT_MS) {
+      if (this.serverOnline === false) return walletTypes.map(() => 1)
       const results = await Promise.all(walletTypes.map(async ({ wallet: networkWallet, type, isChipnet }) => {
         try {
           const index = await withTimeout(
             networkWallet.getLastAddressIndex({ exclude_pos: true }),
-            RESTORE_INDEX_LOOKUP_TIMEOUT_MS,
+            timeoutMs,
             'Last address index lookup timed out'
           )
           if (Number.isInteger(index) && index >= 0) return index
@@ -1929,6 +2093,7 @@ export default {
      * @param {'bch'|'slp'} [walletType]
      */
     async subscribeRestoreAddressRange (networkWallet, lastAddressIndex, walletType) {
+      if (this.serverOnline === false) return
       const batchSize = 50
       const walletHash = networkWallet?.walletHash || 'unknown'
       let subscribedAny = false
@@ -2246,10 +2411,10 @@ export default {
 
       this.newWalletHash = bchWalletHash
     },
-    initializeVaultEntryForRestore () {
+    initializeVaultEntryForRestore (wallet = new Wallet(this.mnemonic), snapshot = this.newWalletSnapshot, options = {}) {
+      assertVaultRestoreCommitAllowed(options)
       // Create vault entry for restore flow using wallet data from createWallets()
       // This allows settings to be saved during step 3
-      const wallet = new Wallet(this.mnemonic)
       const walletHash = wallet.BCH.walletHash
       
       // Build wallet structure from newWalletSnapshot
@@ -2264,7 +2429,7 @@ export default {
       }
       
       // Populate wallet structure from newWalletSnapshot
-      this.newWalletSnapshot.walletInfo.forEach(walletInfo => {
+      snapshot.walletInfo.forEach(walletInfo => {
         if (walletInfo.type === 'bch') {
           if (walletInfo.isChipnet) {
             chipnetStructure.bch = {
@@ -2310,7 +2475,7 @@ export default {
       })
       
       // Populate xPubKeys from newWalletSnapshot
-      this.newWalletSnapshot.xpubKeysInfo.forEach(xPubInfo => {
+      snapshot.xpubKeysInfo.forEach(xPubInfo => {
         if (xPubInfo.type === 'bch') {
           if (xPubInfo.isChipnet && chipnetStructure.bch) {
             chipnetStructure.bch.xPubKey = xPubInfo.xPubKey
@@ -2389,11 +2554,30 @@ export default {
         return normalizedExisting && normalizedNew && normalizedExisting === normalizedNew
       })
       
+      const mergeSlot = (incoming, existing) => {
+        if (!existing) return incoming
+        const existingIdx = Number.isInteger(existing.lastAddressIndex) ? existing.lastAddressIndex : -1
+        const incomingIdx = Number.isInteger(incoming.lastAddressIndex) ? incoming.lastAddressIndex : -1
+        if (existingIdx > incomingIdx) {
+          return {
+            ...incoming,
+            lastAddress: existing.lastAddress || incoming.lastAddress,
+            lastChangeAddress: existing.lastChangeAddress || incoming.lastChangeAddress,
+            lastAddressIndex: existingIdx
+          }
+        }
+        return incoming
+      }
+      
       if (existingIndex !== -1) {
         // Found exact match - this is the same wallet, reuse the entry
+        const existingEntry = existingVault[existingIndex]
+        vaultEntry.wallet.bch = mergeSlot(vaultEntry.wallet.bch, existingEntry?.wallet?.bch)
+        vaultEntry.wallet.slp = mergeSlot(vaultEntry.wallet.slp, existingEntry?.wallet?.slp)
+        vaultEntry.chipnet.bch = mergeSlot(vaultEntry.chipnet.bch, existingEntry?.chipnet?.bch)
+        vaultEntry.chipnet.slp = mergeSlot(vaultEntry.chipnet.slp, existingEntry?.chipnet?.slp)
         this.walletIndex = existingIndex
         this.$store.commit('global/updateWalletIndex', existingIndex)
-        const existingEntry = existingVault[existingIndex]
         this.$store.commit('global/updateWalletSnapshot', {
           index: existingIndex,
           walletSnapshot: vaultEntry.wallet,
@@ -2416,28 +2600,32 @@ export default {
         // Always point the active asset state at this wallet, even when the
         // assets vault entry already existed.
         this.$store.commit('assets/updatedCurrentAssets', existingIndex)
-        return
+        return existingIndex
       }
       
       // No existing match found - create new entry
       this.$store.commit('global/updateVault', vaultEntry)
       const vaultLengthAfter = this.$store.getters['global/getVault'].length
       const newWalletIndex = vaultLengthAfter - 1
+      if (options.securityPreference) {
+        this.$store.commit('global/updateWalletSettings', {
+          index: newWalletIndex,
+          settings: { preferredSecurity: options.securityPreference }
+        })
+      }
       this.walletIndex = newWalletIndex
       this.$store.commit('global/updateWalletIndex', newWalletIndex)
       this.$store.commit('global/updateCurrentWallet', newWalletIndex)
       
       // Initialize assets vault entry
-      const assetsVault = this.$store.getters['assets/getRemovedAssetIds']
-      if (!assetsVault[newWalletIndex]) {
-        const emptyAssets = getAllAssets(initialAssetState())
-        emptyAssets.removedAssetIds = []
-        this.$store.commit('assets/updateVault', {
-          index: newWalletIndex,
-          asset: emptyAssets
-        })
-      }
+      const emptyAssets = getAllAssets(initialAssetState())
+      emptyAssets.removedAssetIds = []
+      this.$store.commit('assets/updateVault', {
+        index: newWalletIndex,
+        asset: emptyAssets
+      })
       this.$store.commit('assets/updatedCurrentAssets', newWalletIndex)
+      return newWalletIndex
     },
     choosePreferedSecurity () {
       this.checkFingerprintAuthEnabled()
@@ -3492,6 +3680,11 @@ export default {
   max-width: 400px;
   margin: 0 auto;
   padding: 0 16px;
+}
+
+.wallet-recovery-banner {
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: rgba(128, 128, 128, 0.12);
 }
 
 .center-viewport {
