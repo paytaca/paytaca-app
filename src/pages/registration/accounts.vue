@@ -752,7 +752,8 @@ import { validateMnemonic, wordlists } from 'bip39'
 const EN_WORDLIST = wordlists.EN
 import { recoverNativeWallets } from 'src/wallet/mnemonic-migration'
 import { isNativeMigrationPlatform } from 'src/wallet/secure-storage-migration'
-import { isDeletedWalletHash } from 'src/utils/wallet-storage'
+import { isDeletedWalletHash, vaultHasUsableWallet } from 'src/utils/wallet-storage'
+import { assertVaultRestoreCommitAllowed } from 'src/utils/indexed-db-rollback/rollback-vuex-storage'
 import { recordWalletDiagnostic } from 'src/utils/debug-logger'
 import { Device } from '@capacitor/device'
 import { NativeBiometric } from 'capacitor-native-biometric'
@@ -1036,17 +1037,7 @@ export default {
       return this.$store.getters['global/nativeWalletsDetected']
     },
     hasUsableVaultWallet () {
-      const vault = this.$store.getters['global/getVault']
-      if (!Array.isArray(vault)) return false
-      return vault.some(entry => {
-        if (!entry || entry.deleted === true) return false
-        const hash = entry?.wallet?.bch?.walletHash ||
-          entry?.wallet?.BCH?.walletHash ||
-          entry?.BCH?.walletHash ||
-          entry?.bch?.walletHash ||
-          entry?.walletHash
-        return typeof hash === 'string' && hash.trim().length > 0
-      })
+      return vaultHasUsableWallet(this.$store.getters['global/getVault'])
     },
     nativeRecoveryAvailable () {
       return isNativeMigrationPlatform() &&
@@ -1710,6 +1701,7 @@ export default {
       
       // Handle create flow
       if (this.steps === -1) {
+        this.recordNativeRecoveryDismissed('accounts-create')
         // Navigate to step-1 route and start wallet creation
         this.$router.push('/accounts/create/step-1').then(() => {
           this.steps = 0
@@ -1725,6 +1717,7 @@ export default {
       )
       if (!allowed) return
       
+      this.recordNativeRecoveryDismissed('accounts-restore')
       // Set importSeedPhrase flag and navigate to restore step-1
       this.importSeedPhrase = true
       this.$router.push('/accounts/restore/step-1').then(() => {
@@ -1739,6 +1732,7 @@ export default {
       )
       if (!allowed) return
 
+      this.recordNativeRecoveryDismissed('accounts-readonly')
       // Flag importSeedPhrase so the restore steps render, but use the 'xpub'
       // authentication phase so the XPub entry UI is shown.
       this.importSeedPhrase = true
@@ -1746,6 +1740,11 @@ export default {
       this.walletName = nextReadOnlyWalletName()
       this.resetReadOnlyForm()
       this.$router.push({ path: '/accounts/restore/step-2', query: { phase: 'xpub' } })
+    },
+    recordNativeRecoveryDismissed (source) {
+      if (this.nativeWalletDetected && !this.hasUsableVaultWallet) {
+        recordWalletDiagnostic('native_wallet_recovery_dismissed', { source })
+      }
     },
     backToWalletOptions () {
       this.walletName = 'Personal Wallet'
@@ -2413,9 +2412,7 @@ export default {
       this.newWalletHash = bchWalletHash
     },
     initializeVaultEntryForRestore (wallet = new Wallet(this.mnemonic), snapshot = this.newWalletSnapshot, options = {}) {
-      if (typeof options.canCommit === 'function' && !options.canCommit()) {
-        throw new Error('Recovery cancelled')
-      }
+      assertVaultRestoreCommitAllowed(options)
       // Create vault entry for restore flow using wallet data from createWallets()
       // This allows settings to be saved during step 3
       const walletHash = wallet.BCH.walletHash

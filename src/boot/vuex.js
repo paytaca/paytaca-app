@@ -12,6 +12,7 @@ import { getAllWalletNames } from 'src/utils/wallet-name-cache'
 import { detectNativeWalletKeys, migrateMnemonicsToWalletHash } from 'src/wallet/mnemonic-migration'
 import { migrateSecureStorageToNative, preflightSecureStorage } from 'src/wallet/secure-storage-migration'
 import { recordWalletDiagnostic } from 'src/utils/debug-logger'
+import { vaultHasUsableWallet } from 'src/utils/wallet-storage'
 import useStore from 'src/store'
 import limitsConfig from 'src/store/subscription/limits.json'
 import wizardconnectDefaultState from 'src/store/wizardconnect/state'
@@ -144,23 +145,6 @@ export default boot(async (obj) => {
     if (!storeInstalled) obj.app.use(store)
   }
 })
-
-function getVaultWalletHash (entry) {
-  if (!entry || entry.deleted === true) return null
-  const hash = entry.wallet?.bch?.walletHash ||
-    entry.wallet?.BCH?.walletHash ||
-    entry.BCH?.walletHash ||
-    entry.bch?.walletHash ||
-    entry.walletHash
-  if (typeof hash !== 'string') return null
-  const trimmed = hash.trim()
-  return trimmed || null
-}
-
-function vaultHasUsableWallet (store) {
-  const vault = store.getters['global/getVault']
-  return Array.isArray(vault) && vault.some(entry => Boolean(getVaultWalletHash(entry)))
-}
 
 function hydrateStore (store) {
   const persisted = loadPersistedVuexState()
@@ -363,7 +347,7 @@ async function detectAndFlagNativeWallets (store) {
     return
   }
   if (result.status !== 'found') return
-  if (vaultHasUsableWallet(store)) return
+  if (vaultHasUsableWallet(store.getters['global/getVault'])) return
 
   store.commit('global/setNativeWalletsDetected', true)
   if (!store.getters['global/walletRecoveryMessage']) {

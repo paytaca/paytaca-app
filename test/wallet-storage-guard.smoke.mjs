@@ -22,8 +22,10 @@ const {
   VUEX_SCHEMA_VERSION_KEY,
   VUEX_STATE_SCHEMA_VERSION,
   VUEX_STORAGE_KEY,
+  assertVaultRestoreCommitAllowed,
   loadPersistedVuexState,
   migrateVuexStorage,
+  restoreAddressBookkeeping,
   validateAndRepairVuexState,
   writePersistedVuexState,
   writeVaultBackup
@@ -377,6 +379,21 @@ await scenario('backup rewrite is skipped for unrelated state changes and runs f
   assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], 2)
 })
 
+await scenario('backup rewrite follows address index advances to keep restore pointers fresh', async () => {
+  reset({ platform: 'web' })
+  const storage = spyStorage(globalThis.localStorage)
+  const state = validState()
+  const first = writePersistedVuexState(state, { storage })
+  assert.equal(first.backupWritten, true)
+  state.global.wallets.bch.lastAddressIndex = 5
+  state.global.wallets.bch.lastAddress = 'addr-5'
+  const second = writePersistedVuexState(state, { storage })
+  assert.equal(second.backupWritten, true)
+  const backup = JSON.parse(storage.getItem(VUEX_BACKUP_KEY))
+  assert.equal(backup.state.global.wallets.bch.lastAddressIndex, 5)
+  assert.equal(backup.state.global.wallets.bch.lastAddress, 'addr-5')
+})
+
 await scenario('corrupt or invalid primary restores compact backup without throwing', async () => {
   reset({ platform: 'web' })
   const storage = spyStorage(globalThis.localStorage)
@@ -393,15 +410,24 @@ await scenario('corrupt or invalid primary restores compact backup without throw
   assert.equal(JSON.parse(storage.getItem(VUEX_STORAGE_KEY)).global.vault[0].wallet.bch.walletHash, 'hash-one')
 })
 
-await scenario('valid primary loads even when backup is corrupt', async () => {
+await scenario('valid primary loads when backup is corrupt and repair rewrites a usable backup', async () => {
   reset({ platform: 'web' })
-  writePersistedVuexState(validState())
-  globalThis.localStorage.setItem(VUEX_BACKUP_KEY, '{broken')
-  const loaded = loadPersistedVuexState()
+  const storage = spyStorage(globalThis.localStorage)
+  writePersistedVuexState(validState(), { storage })
+  storage.setItem(VUEX_BACKUP_KEY, '{broken')
+  const loaded = loadPersistedVuexState({ storage })
   assert.equal(loaded.source, 'primary')
   assert.equal(loaded.primaryStatus, 'ok')
   assert.equal(loaded.backupStatus, 'skipped')
   assert.equal(loaded.state.global.vault.length, 1)
+
+  const repaired = writePersistedVuexState(loaded.state, { storage, forceBackup: true })
+  assert.equal(repaired.ok, true)
+  assert.equal(repaired.backupWritten, true)
+  storage.removeItem(VUEX_STORAGE_KEY)
+  const recovered = loadPersistedVuexState({ storage })
+  assert.equal(recovered.source, 'backup')
+  assert.deepEqual(recovered.state.global.wallets, loaded.state.global.wallets)
 })
 
 await scenario('repaired primary writes primary and backup once without double-writing backup', async () => {
@@ -423,12 +449,52 @@ await scenario('repaired primary writes primary and backup once without double-w
 
   const result = writePersistedVuexState(loaded.state, { storage, forceBackup: true })
   assert.equal(result.ok, true)
+  assert.equal(result.backupWritten, true)
   assert.equal(storage.writesByKey[VUEX_STORAGE_KEY], primaryWrites + 1)
   assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], backupWrites + 1)
 
   const second = writePersistedVuexState(loaded.state, { storage })
   assert.equal(second.backupWritten, false)
   assert.equal(storage.writesByKey[VUEX_BACKUP_KEY], backupWrites + 1)
+})
+
+await scenario('address bookkeeping restores saved pointer when rebuilt index is not behind', async () => {
+  const rebuilt = {
+    bch: { walletHash: 'hash-one', lastAddress: 'rebuilt-4', lastChangeAddress: 'rebuilt-change-4', lastAddressIndex: 5 },
+    slp: { walletHash: 'hash-one', lastAddress: 'rebuilt-slp', lastAddressIndex: 5 }
+  }
+  const chipnet = {
+    bch: { walletHash: 'hash-one', lastAddress: 'rebuilt-chip', lastAddressIndex: 5 },
+    slp: { walletHash: 'hash-other', lastAddress: 'other-slp', lastAddressIndex: 9 }
+  }
+  restoreAddressBookkeeping(rebuilt, chipnet, {
+    walletHash: 'hash-one',
+    mainnet: {
+      bch: { walletHash: 'hash-one', lastAddress: 'saved-2', lastChangeAddress: 'saved-change-2', lastAddressIndex: 2 },
+      slp: { walletHash: 'hash-one', lastAddress: 'saved-slp', lastChangeAddress: 'saved-slp-change', lastAddressIndex: 3 }
+    },
+    chipnet: {
+      bch: { walletHash: 'hash-one', lastAddress: 'saved-chip', lastChangeAddress: 'saved-chip-change', lastAddressIndex: 1 },
+      slp: { walletHash: 'hash-one', lastAddress: 'saved-chip-slp', lastAddressIndex: 7 }
+    }
+  })
+  assert.equal(rebuilt.bch.lastAddressIndex, 2)
+  assert.equal(rebuilt.bch.lastAddress, 'saved-2')
+  assert.equal(rebuilt.bch.lastChangeAddress, 'saved-change-2')
+  assert.equal(rebuilt.slp.lastAddressIndex, 3)
+  assert.equal(chipnet.bch.lastAddressIndex, 1)
+  assert.equal(chipnet.slp.lastAddress, 'other-slp')
+  assert.equal(chipnet.slp.lastAddressIndex, 9)
+})
+
+await scenario('vault restore commit guard cancels before any store mutation', async () => {
+  const commits = []
+  assert.throws(() => {
+    assertVaultRestoreCommitAllowed({ canCommit: () => false })
+    commits.push('global/updateVault')
+  }, /Recovery cancelled/)
+  assert.deepEqual(commits, [])
+  assert.doesNotThrow(() => assertVaultRestoreCommitAllowed({ canCommit: () => true }))
 })
 
 await scenario('corrupt primary and corrupt backup yield no state and no throw', async () => {

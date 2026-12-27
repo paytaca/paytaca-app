@@ -69,6 +69,29 @@ function isUsableVaultEntry (entry) {
   return isPlainObject(entry) && entry.deleted !== true && Boolean(getEntryWalletHash(entry))
 }
 
+export function restoreAddressBookkeeping (bchWalletsInfo, chipnetWalletsInfo, previous) {
+  if (!previous) return
+  const restore = (rebuilt, saved) => {
+    if (!rebuilt || !saved || !saved.walletHash) return
+    if (String(rebuilt.walletHash || '').trim() !== saved.walletHash) return
+    const savedIndex = Number(saved.lastAddressIndex)
+    if (!Number.isFinite(savedIndex)) return
+    rebuilt.lastAddress = saved.lastAddress || rebuilt.lastAddress
+    rebuilt.lastChangeAddress = saved.lastChangeAddress || rebuilt.lastChangeAddress
+    rebuilt.lastAddressIndex = savedIndex
+  }
+  restore(bchWalletsInfo?.bch, previous.mainnet?.bch)
+  restore(bchWalletsInfo?.slp, previous.mainnet?.slp)
+  restore(chipnetWalletsInfo?.bch, previous.chipnet?.bch)
+  restore(chipnetWalletsInfo?.slp, previous.chipnet?.slp)
+}
+
+export function assertVaultRestoreCommitAllowed (options = {}) {
+  if (typeof options.canCommit === 'function' && !options.canCommit()) {
+    throw new Error('Recovery cancelled')
+  }
+}
+
 /**
  * Validate and repair persisted Vuex state before it is handed to
  * store.replaceState(). The version parameter allows future schema migrations

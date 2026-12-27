@@ -246,7 +246,7 @@ export default function () {
             if (dialog) {
               dialog.onOk(() => next('/accounts'))
               dialog.onCancel(() => {
-                recordWalletDiagnostic('native_wallet_recovery_declined', { source: 'router' })
+                recordWalletDiagnostic('native_wallet_recovery_dismissed', { source: 'router' })
                 next('/accounts')
               })
             } else {

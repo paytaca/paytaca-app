@@ -2,7 +2,8 @@ import { Capacitor } from '@capacitor/core'
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin'
 import { getMnemonic, getMnemonicByHash, getMnemonicByIndexLegacy, storeMnemonicByHash, Wallet } from 'src/wallet'
 import { Store } from 'src/store'
-import { isDeletedWalletHash, pruneDeletedWalletHashes } from 'src/utils/wallet-storage'
+import { getVaultWalletHash, isDeletedWalletHash, pruneDeletedWalletHashes } from 'src/utils/wallet-storage'
+import { restoreAddressBookkeeping } from 'src/utils/indexed-db-rollback/rollback-vuex-storage'
 import { recordWalletDiagnostic } from '../debug-logger'
 import sha256 from 'js-sha256'
 
@@ -390,30 +391,6 @@ function captureActiveWalletAddressBookkeeping () {
 }
 
 /**
- * Re-apply the captured address bookkeeping to a rebuilt wallet snapshot.
- * Same wallet hash only: this never moves another wallet's pointers.
- */
-function restoreAddressBookkeeping (bchWalletsInfo, chipnetWalletsInfo, previous) {
-    if (!previous) return
-    const restore = (rebuilt, saved) => {
-        if (!rebuilt || !saved || !saved.walletHash) return
-        if (String(rebuilt.walletHash || '').trim() !== saved.walletHash) return
-        const savedIndex = Number(saved.lastAddressIndex)
-        if (!Number.isFinite(savedIndex)) return
-        const rebuiltIndex = Number(rebuilt.lastAddressIndex)
-        const sameLastAddress = Boolean(saved.lastAddress) && rebuilt.lastAddress === saved.lastAddress
-        if (Number.isFinite(rebuiltIndex) && rebuiltIndex >= savedIndex && !sameLastAddress) return
-        rebuilt.lastAddress = saved.lastAddress || rebuilt.lastAddress
-        rebuilt.lastChangeAddress = saved.lastChangeAddress || rebuilt.lastChangeAddress
-        rebuilt.lastAddressIndex = savedIndex
-    }
-    restore(bchWalletsInfo?.bch, previous.mainnet?.bch)
-    restore(bchWalletsInfo?.slp, previous.mainnet?.slp)
-    restore(chipnetWalletsInfo?.bch, previous.chipnet?.bch)
-    restore(chipnetWalletsInfo?.slp, previous.chipnet?.slp)
-}
-
-/**
  * Resolve the mnemonic for a vault index, tolerating a missing vault entry.
  *
  * A wallet whose vault entry was lost (vault cleared by the reset bug) is still
@@ -796,12 +773,6 @@ function selectPreviouslyActiveRecoveredWallet (previousActiveWallet) {
 
 const MNEMONIC_KEY_RECOVERY_FLAG = 'mnemonic-key-recovery-done'
 const MNEMONIC_HASH_KEY_PATTERN = /^cap_sec_mn_([a-fA-F0-9]{64})$/
-
-function getVaultWalletHash (entry) {
-    if (!entry || entry.deleted === true) return null
-    const hash = entry.wallet?.bch?.walletHash || entry.wallet?.BCH?.walletHash
-    return hash ? String(hash).trim() : null
-}
 
 /**
  * Rebuild vault entries from mnemonic keys stored as `mn_<walletHash>`.

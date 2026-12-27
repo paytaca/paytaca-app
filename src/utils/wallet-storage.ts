@@ -155,12 +155,28 @@ export function getVaultIndexByWalletHash(walletHash: string | null | undefined)
   }
 }
 
+export function getVaultWalletHash (entry: VaultEntry | null | undefined): string | null {
+  if (!entry || entry.deleted === true) return null
+  const hash = entry.wallet?.bch?.walletHash ||
+    entry.wallet?.BCH?.walletHash ||
+    entry.BCH?.walletHash ||
+    entry.bch?.walletHash ||
+    entry.walletHash
+  if (typeof hash !== 'string') return null
+  const trimmed = hash.trim()
+  return trimmed || null
+}
+
+export function vaultHasUsableWallet (vault: VaultEntry[] | null | undefined): boolean {
+  return Array.isArray(vault) && vault.some(entry => Boolean(getVaultWalletHash(entry)))
+}
+
 /**
  * Get wallet from vault by wallet hash
  * @param {string} walletHash - The wallet hash
  * @returns {Object|null} The wallet object or null if not found
  */
-export function getWalletByHash(walletHash: string | null | undefined): VaultEntry | null {
+export function getWalletByHash (walletHash: string | null | undefined): VaultEntry | null {
   try {
     const index = getVaultIndexByWalletHash(walletHash)
     if (index === null) return null
