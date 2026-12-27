@@ -19,6 +19,8 @@
                 class="asset-icon"
                 @contextmenu.prevent
                 @selectstart.prevent
+                @load="$event.currentTarget.style.display = ''"
+                @error="onAssetImageError"
               />
               <q-icon v-else name="apps" size="14px" />
             </q-avatar>
@@ -98,7 +100,7 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useStore } from 'vuex'
 import { useI18n } from 'vue-i18n'
 import { parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
-import { fetchFungibleDecimals } from 'src/wallet/cashtokens'
+import { fetchFungibleDecimals, getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { convertToTokenAmountWithDecimals } from 'src/wallet/chipnet'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { parseAttributeToBadge } from 'src/utils/tx-attributes'
@@ -208,18 +210,14 @@ const assetImageUrl = computed(() => {
     return 'assets/img/theme/payhero/deem-logo.png'
   }
   
-  if (asset.value.logo) {
-    if (asset.value.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-      return asset.value.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-    } else {
-      return asset.value.logo
-    }
-  }
-  
-  // Fallback to default logo generator
   const logoGenerator = $store.getters['global/getDefaultAssetLogo']
-  return logoGenerator ? logoGenerator(String(asset.value.id)) : null
+  const fallback = logoGenerator ? logoGenerator(String(asset.value.id)) : null
+  return getTokenIconUrl(asset.value, fallback)
 })
+
+function onAssetImageError (event) {
+  retryMarketTokenIcon(event, getTokenCategory(asset.value?.id))
+}
 
 const selectedMarketCurrency = computed(() => {
   const currency = $store.getters['market/selectedCurrency']

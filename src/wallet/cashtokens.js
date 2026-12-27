@@ -33,10 +33,90 @@ export const IPFS_DOMAINS = [
   'https://nftstorage.link/ipfs/',
   'https://cloudflare-ipfs.com/ipfs/',
 ]
+
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+const BASE32_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
+
+function decodeBase64Url (value) {
+  const bytes = []
+  let buffer = 0
+  let bits = 0
+  for (const char of value) {
+    const index = BASE64URL_ALPHABET.indexOf(char)
+    if (index === -1) return null
+    buffer = ((buffer << 6) | index) & 0xffff
+    bits += 6
+    if (bits >= 8) {
+      bits -= 8
+      bytes.push((buffer >> bits) & 0xff)
+    }
+  }
+  return bytes
+}
+
+function encodeBase32 (bytes) {
+  let output = ''
+  let buffer = 0
+  let bits = 0
+  for (const byte of bytes) {
+    buffer = ((buffer << 8) | byte) & 0xffff
+    bits += 8
+    while (bits >= 5) {
+      bits -= 5
+      output += BASE32_ALPHABET[(buffer >> bits) & 31]
+    }
+  }
+  if (bits > 0) output += BASE32_ALPHABET[(buffer << (5 - bits)) & 31]
+  return output
+}
+
+export function normalizeIpfsCid (cid) {
+  if (typeof cid !== 'string' || !cid.startsWith('u') || cid.length < 2) return cid
+  const bytes = decodeBase64Url(cid.slice(1))
+  if (!bytes || bytes.length < 2 || bytes[0] !== 1) return cid
+  return 'b' + encodeBase32(bytes)
+}
+
+function normalizeIpfsGatewayUrl (url) {
+  try {
+    const parsed = new URL(url)
+    const endpoint = parsed.origin + parsed.pathname
+    if (!IPFS_DOMAINS.some(domain => endpoint.startsWith(domain))) return url
+    const parts = parsed.pathname.split('/')
+    const index = parts.indexOf('ipfs')
+    if (index === -1 || !parts[index + 1]) return url
+    const normalized = normalizeIpfsCid(parts[index + 1])
+    if (normalized === parts[index + 1]) return url
+    parts[index + 1] = normalized
+    parsed.pathname = parts.join('/')
+    return parsed.href
+  } catch {
+    return url
+  }
+}
+
 export function convertIpfsUrl(url='', baseURL='https://ipfs.paytaca.com/ipfs/') {
   if (typeof url !== 'string') return url
-  if (!url.startsWith('ipfs://')) return url
-  return url.replace('ipfs://', baseURL)
+  if (url.startsWith('ipfs://')) {
+    const rest = url.slice('ipfs://'.length)
+    const slashIndex = rest.indexOf('/')
+    const cid = slashIndex === -1 ? rest : rest.slice(0, slashIndex)
+    const suffix = slashIndex === -1 ? '' : rest.slice(slashIndex)
+    return baseURL + normalizeIpfsCid(cid) + suffix
+  }
+  return normalizeIpfsGatewayUrl(url)
+}
+
+export function getTokenCategory (assetId) {
+  const match = typeof assetId === 'string' ? assetId.match(/^ct\/([a-fA-F0-9]{64})$/) : null
+  return match ? match[1].toLowerCase() : ''
+}
+
+export function getTokenIconUrl (token, fallback = '') {
+  if (!token || typeof token !== 'object') return fallback
+  const logo = token.logo
+  if (typeof logo === 'string' && logo && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(logo)) return logo
+  return getTokenImage(logo, getTokenCategory(token.id)) || fallback
 }
 
 export function getTokenImage(url, category) {
@@ -46,7 +126,9 @@ export function getTokenImage(url, category) {
     const image = new URL(convertIpfsUrl(url))
     if (image.protocol !== 'https:' || image.username || image.password) return mirror
     if (image.origin === 'https://ipfs.paytaca.com' && image.pathname.startsWith('/ipfs/')) {
-      if (process.env.PINATA_GATEWAY_TOKEN) image.searchParams.set('pinataGatewayToken', process.env.PINATA_GATEWAY_TOKEN)
+      if (process.env.PINATA_GATEWAY_TOKEN && !image.searchParams.has('pinataGatewayToken')) {
+        image.searchParams.set('pinataGatewayToken', process.env.PINATA_GATEWAY_TOKEN)
+      }
       return image.href
     }
     return mirror || image.href
@@ -55,8 +137,8 @@ export function getTokenImage(url, category) {
   }
 }
 
-export function marketTokenIcon(category) {
-  if (typeof category !== 'string' || !/^[a-f0-9]{64}$/.test(category) || getBlockChainNetwork() === 'chipnet') return ''
+export function marketTokenIcon(category, network = getBlockChainNetwork()) {
+  if (typeof category !== 'string' || !/^[a-f0-9]{64}$/.test(category) || network === 'chipnet') return ''
   return 'https://meta.riften.net/icon/' + category
 }
 

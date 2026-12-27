@@ -35,6 +35,8 @@
                 class="asset-icon"
                 @contextmenu.prevent
                 @selectstart.prevent
+                @load="$event.currentTarget.style.display = ''"
+                @error="onAssetImageError"
               />
             </q-item-section>
             <q-item-section>
@@ -526,6 +528,7 @@ import { convertTokenAmount, convertCashAddress } from 'src/wallet/chipnet'
 import { getAssetDenomination, parseAssetDenomination, parseFiatCurrency } from 'src/utils/denomination-utils'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { getExplorerLink } from 'src/utils/send-page-utils'
+import { getTokenCategory, getTokenIconUrl, retryMarketTokenIcon } from 'src/wallet/cashtokens'
 import { parseAttributesToGroups } from 'src/utils/tx-attributes'
 import { JSONPaymentProtocol } from 'src/wallet/payment-uri'
 import { extractStablehedgeTxData } from 'src/wallet/stablehedge/history-utils'
@@ -851,17 +854,11 @@ export default {
     getImageUrl (asset) {
       if (this.denomination === this.$t('DEEM') && asset.symbol === 'BCH') {
         return 'assets/img/theme/payhero/deem-logo.png'
-      } else {
-        if (asset.logo) {
-          if (asset.logo.startsWith('https://ipfs.paytaca.com/ipfs')) {
-            return asset.logo + '?pinataGatewayToken=' + process.env.PINATA_GATEWAY_TOKEN
-          } else {
-            return asset.logo
-          }
-        } else {
-          return this.fallbackAssetLogo
-        }
       }
+      return getTokenIconUrl(asset, this.fallbackAssetLogo)
+    },
+    onAssetImageError (event) {
+      retryMarketTokenIcon(event, getTokenCategory(this.transaction?.asset?.id))
     },
     displayAnyhedgeContract(contractAddress) {
       const walletHash = this.$store.getters['global/getWallet']('bch')?.walletHash
