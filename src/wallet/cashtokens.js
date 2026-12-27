@@ -80,6 +80,8 @@ export function normalizeIpfsCid (cid) {
 function normalizeIpfsGatewayUrl (url) {
   try {
     const parsed = new URL(url)
+    const endpoint = parsed.origin + parsed.pathname
+    if (!IPFS_DOMAINS.some(domain => endpoint.startsWith(domain))) return url
     const parts = parsed.pathname.split('/')
     const index = parts.indexOf('ipfs')
     if (index === -1 || !parts[index + 1]) return url
@@ -113,7 +115,7 @@ export function getTokenCategory (assetId) {
 export function getTokenIconUrl (token, fallback = '') {
   if (!token || typeof token !== 'object') return fallback
   const logo = token.logo
-  if (typeof logo === 'string' && logo && !/^(ipfs:\/\/|https?:\/\/)/i.test(logo)) return logo
+  if (typeof logo === 'string' && logo && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(logo)) return logo
   return getTokenImage(logo, getTokenCategory(token.id)) || fallback
 }
 
@@ -135,8 +137,8 @@ export function getTokenImage(url, category) {
   }
 }
 
-export function marketTokenIcon(category) {
-  if (typeof category !== 'string' || !/^[a-f0-9]{64}$/.test(category) || getBlockChainNetwork() === 'chipnet') return ''
+export function marketTokenIcon(category, network = getBlockChainNetwork()) {
+  if (typeof category !== 'string' || !/^[a-f0-9]{64}$/.test(category) || network === 'chipnet') return ''
   return 'https://meta.riften.net/icon/' + category
 }
 
