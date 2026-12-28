@@ -102,7 +102,7 @@
     "vuedraggable": "^4.1.0",
     "vuex": "^4.0.2",
     "vuex-persistedstate": "^4.0.0-beta.2",
-    "watchtower-cash-js": "^0.3.3"
+    "watchtower-cash-js": "^0.3.4"
   },
   "devDependencies": {
     "@babel/plugin-transform-nullish-coalescing-operator": "^7.24.1",
