@@ -2257,12 +2257,16 @@ export default {
           }
 
           const bchBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
-          const utxoSelection = token?.tokenId ? undefined : {
-            amount: toSendBchRecipients.reduce((total, recipient) => {
-              return total + Math.round(Number(recipient.amount || 0) * 1e8)
-            }, 0),
+          // For CashToken sends the SDK derives the token target from the
+          // recipients; maxInputs/order still apply to token and BCH inputs.
+          const utxoSelection = {
             maxInputs: BCH_SEND_MAX_INPUTS,
-            order: 'desc'
+            order: 'desc' as const,
+            ...(token?.tokenId ? {} : {
+              amount: toSendBchRecipients.reduce((total, recipient) => {
+                return total + Math.round(Number(recipient.amount || 0) * 1e8)
+              }, 0),
+            })
           }
           sendPageUtils.withTimeout(
             getWalletByNetwork(vm.wallet, 'bch')
