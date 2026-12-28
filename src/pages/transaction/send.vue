@@ -583,6 +583,9 @@ const erc721IdRegexp = /erc721\/(0x[0-9a-f]{40}):(\d+)/i
 const SEND_SUCCESS_PENDING_KEY = 'paytaca-send-success-pending'
 // Maximum age for pending success state (24 hours in milliseconds)
 const SEND_SUCCESS_PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000
+// Cap BCH inputs so wallets with thousands of UTXOs select the largest
+// handful server-side instead of building an unbounded transaction.
+const BCH_SEND_MAX_INPUTS = 400
 
 export default {
   name: 'Send-page',
@@ -2254,9 +2257,16 @@ export default {
           }
 
           const bchBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
+          const utxoSelection = token?.tokenId ? undefined : {
+            amount: toSendBchRecipients.reduce((total, recipient) => {
+              return total + Math.round(Number(recipient.amount || 0) * 1e8)
+            }, 0),
+            maxInputs: BCH_SEND_MAX_INPUTS,
+            order: 'desc'
+          }
           sendPageUtils.withTimeout(
             getWalletByNetwork(vm.wallet, 'bch')
-              .sendBch(0, '', changeAddress, token, undefined, toSendBchRecipients, priceIdToUse, fiatAmounts, fiatCurrency)
+              .sendBch(0, '', changeAddress, token, undefined, toSendBchRecipients, priceIdToUse, fiatAmounts, fiatCurrency, utxoSelection)
           )
             .then(result => vm.submitPromiseResponseHandler(result, vm.walletType))
             .catch(error => vm.handleBroadcastError(error, bchBalanceBefore))
