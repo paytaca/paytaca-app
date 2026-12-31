@@ -16,7 +16,7 @@
       </div>
 
       <!-- Amount Display -->
-      <div class="amount-section q-mb-lg">
+      <div v-if="hasBchAmount" class="amount-section q-mb-lg">
         <div class="text-caption text-grey q-mb-xs">{{ $t('Amount') }}</div>
         <div class="amount-label text-h4 text-weight-bold text-grad">
           {{ amountFormatted }} {{ denomination }}
@@ -28,7 +28,7 @@
 
       <!-- CashTokens Section -->
       <div v-if="hasTokens" class="tokens-section q-mb-lg">
-        <div class="text-caption text-grey q-mb-xs">{{ $t('Tokens') }}</div>
+        <div class="text-caption text-grey q-mb-xs">{{ hasBchAmount ? $t('Tokens') : $t('Amount') }}</div>
         <div class="tokens-list">
           <div v-for="(tokenData, index) in jpp.tokenAmounts" :key="`token-${index}`" class="token-item">
             <q-img
@@ -136,7 +136,14 @@ export default {
       return this.isCashToken
     },
     totalBCHAmount () {
-      return this.jpp?.total / 10 ** 8 || 0
+      const outputs = this.jpp?.parsed?.outputs || []
+      return outputs.reduce((total, output) => {
+        if (output?.token?.category) return total
+        return total + Number(output?.amount || 0)
+      }, 0) / 10 ** 8
+    },
+    hasBchAmount () {
+      return this.totalBCHAmount > 0
     },
     amountFormatted () {
       if (!this.totalBCHAmount) return '0'
