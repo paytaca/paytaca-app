@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Восстановить, если невостребовано",
   RecoverFromDevice: "Восстановить с устройства",
   RecoverNativeWallets: "Восстановить кошельки с этого устройства",
+  RecoverNativeWalletsReason: "Восстановить кошельки с этого устройства",
   RecoveredSettingsApplyToAll: "Эти настройки будут применены ко всем восстановленным кошелькам.",
   Recovered: "Восстановлено",
   RecoveringGift: "Возвращение дара...",

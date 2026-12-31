@@ -628,6 +628,7 @@ export async function setPin (mnemonic: string, pin: string) {
 
 export async function removePin (mnemonic: string) {
   await SecureStoragePlugin.remove({ key: `pin-${sha256(mnemonic)}` })
+  await SecureStoragePlugin.remove({ key: `pin ${mnemonic}` }).catch(() => {})
 }
 
 /**

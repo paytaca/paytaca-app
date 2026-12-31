@@ -1950,7 +1950,7 @@ export default {
           authenticate: async () => {
             await NativeBiometric.verifyIdentity({
               title: this.$t('SecurityAuthentication'),
-              reason: this.$t('RecoverNativeWallets', {}, 'Recover wallets from this device'),
+              reason: this.$t('RecoverNativeWalletsReason', {}, 'Recover wallets from this device'),
               useFallback: true
             })
             if (!active()) throw new Error('Recovery cancelled')

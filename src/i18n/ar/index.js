@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "استرداد إذا لم يطالب بها أحد",
   RecoverFromDevice: "استعادة من الجهاز",
   RecoverNativeWallets: "استعادة المحافظ من هذا الجهاز",
+  RecoverNativeWalletsReason: "استعادة المحافظ من هذا الجهاز",
   RecoveredSettingsApplyToAll: "ستُطبَّق هذه الإعدادات على جميع المحافظ المستعادة.",
   Recovered: "تعافى",
   RecoveringGift: "استعادة الهدية...",

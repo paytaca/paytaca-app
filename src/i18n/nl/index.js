@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Herstel indien niet geclaimd",
   RecoverFromDevice: "Herstel vanaf apparaat",
   RecoverNativeWallets: "Herstel portemonnees van dit apparaat",
+  RecoverNativeWalletsReason: "Herstel portemonnees van dit apparaat",
   RecoveredSettingsApplyToAll: "Deze instellingen worden toegepast op alle herstelde portemonnees.",
   Recovered: "Hersteld",
   RecoveringGift: "Cadeau terugkrijgen...",

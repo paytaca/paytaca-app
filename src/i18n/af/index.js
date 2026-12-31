@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Herstel indien onopgeëis",
   RecoverFromDevice: "Herwin vanaf toestel",
   RecoverNativeWallets: "Herwin beursies vanaf hierdie toestel",
+  RecoverNativeWalletsReason: "Herwin beursies vanaf hierdie toestel",
   RecoveredSettingsApplyToAll: "Hierdie instellings sal op alle herwinte beursies van toepassing wees.",
   Recovered: "Herwin",
   RecoveringGift: "Herwin tans geskenk...",

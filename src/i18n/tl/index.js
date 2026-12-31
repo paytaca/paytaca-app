@@ -2475,6 +2475,7 @@ export default {
   RecoverIfUnclaimed: "Mabawi kung hindi na-claim",
   RecoverFromDevice: "I-recover mula sa device",
   RecoverNativeWallets: "I-recover ang mga wallet mula sa device na ito",
+  RecoverNativeWalletsReason: "I-recover ang mga wallet mula sa device na ito",
   RecoveredSettingsApplyToAll: "Ilalapat ang mga setting na ito sa lahat ng na-recover na wallet.",
   Recovered: "Nakabawi",
   RecoveringGift: "Binabawi ang regalo...",

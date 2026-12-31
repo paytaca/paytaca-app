@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Wiederherstellung, wenn keine Inanspruchnahme erfolgt",
   RecoverFromDevice: "Vom Gerät wiederherstellen",
   RecoverNativeWallets: "Stellen Sie Geldbörsen von diesem Gerät wieder her",
+  RecoverNativeWalletsReason: "Stellen Sie Geldbörsen von diesem Gerät wieder her",
   RecoveredSettingsApplyToAll: "Diese Einstellungen gelten für alle wiederhergestellten Geldbörsen.",
   Recovered: "Wiederhergestellt",
   RecoveringGift: "Geschenk zurückholen...",

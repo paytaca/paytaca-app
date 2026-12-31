@@ -2483,6 +2483,7 @@ export default {
   RecoverIfUnclaimed: "Recuperar si no es reclamado",
   RecoverFromDevice: "Recuperar desde el dispositivo",
   RecoverNativeWallets: "Recuperar billeteras de este dispositivo",
+  RecoverNativeWalletsReason: "Recuperar billeteras de este dispositivo",
   RecoveredSettingsApplyToAll: "Estos ajustes se aplicarán a todas las billeteras recuperadas.",
   Recovered: "Recuperado",
   RecoveringGift: "Recuperando regalo...",

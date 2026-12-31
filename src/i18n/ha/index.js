@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Maida idan ba a yi da'awar ba",
   RecoverFromDevice: "Mai da daga na'urar",
   RecoverNativeWallets: "Mai da wallet daga wannan na'urar",
+  RecoverNativeWalletsReason: "Mai da wallet daga wannan na'urar",
   RecoveredSettingsApplyToAll: "Wadannan saitunan za su shafi duk wallet ɗin da aka dawo da su.",
   Recovered: "An warke",
   RecoveringGift: "Kyauta na farfadowa...",

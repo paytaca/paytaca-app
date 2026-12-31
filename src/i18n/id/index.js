@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Pulihkan jika tidak diklaim",
   RecoverFromDevice: "Pulihkan dari perangkat",
   RecoverNativeWallets: "Pulihkan dompet dari perangkat ini",
+  RecoverNativeWalletsReason: "Pulihkan dompet dari perangkat ini",
   RecoveredSettingsApplyToAll: "Pengaturan ini akan berlaku untuk semua dompet yang dipulihkan.",
   Recovered: "Sembuh",
   RecoveringGift: "Memulihkan hadiah...",
