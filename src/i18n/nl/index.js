@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "Cadeau terugkrijgen voltooid!",
   RecoverGiftDescription: "Recover gift of {amount} BCH.Doorgaan?",
   RecoverIfUnclaimed: "Herstel indien niet geclaimd",
+  RecoverFromDevice: "Herstel vanaf apparaat",
   RecoverNativeWallets: "Herstel portemonnees van dit apparaat",
   Recovered: "Hersteld",
   RecoveringGift: "Cadeau terugkrijgen...",

@@ -2472,6 +2472,7 @@ export default {
   RecoverGiftCompleted: "恢复礼物完成！",
   RecoverGiftDescription: "收回 {amount} BCH 的礼物。继续？",
   RecoverIfUnclaimed: "无人认领时恢复",
+  RecoverFromDevice: "从设备恢复",
   RecoverNativeWallets: "从此设备恢复钱包",
   Recovered: "已恢复",
   RecoveringGift: "正在恢复礼物...",

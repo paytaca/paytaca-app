@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "Pemulihan hadiah selesai!",
   RecoverGiftDescription: "Pulihkan hadiah sebesar {amount} BCH.Melanjutkan?",
   RecoverIfUnclaimed: "Pulihkan jika tidak diklaim",
+  RecoverFromDevice: "Pulihkan dari perangkat",
   RecoverNativeWallets: "Pulihkan dompet dari perangkat ini",
   Recovered: "Sembuh",
   RecoveringGift: "Memulihkan hadiah...",

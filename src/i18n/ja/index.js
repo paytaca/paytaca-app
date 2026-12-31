@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "回復ギフト完成！",
   RecoverGiftDescription: "{amount} BCH のギフトを回収します。進む？",
   RecoverIfUnclaimed: "請求されていない場合は回復する",
+  RecoverFromDevice: "デバイスから復元",
   RecoverNativeWallets: "このデバイスからウォレットを復元します",
   Recovered: "回復しました",
   RecoveringGift: "ギフトを回収しています...",

@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "An kammala kyauta mai da!",
   RecoverGiftDescription: "Maido da kyautar {amount} BCH.Ci gaba?",
   RecoverIfUnclaimed: "Maida idan ba a yi da'awar ba",
+  RecoverFromDevice: "Mai da daga na'urar",
   RecoverNativeWallets: "Mai da wallet daga wannan na'urar",
   Recovered: "An warke",
   RecoveringGift: "Kyauta na farfadowa...",

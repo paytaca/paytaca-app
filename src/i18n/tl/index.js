@@ -2473,6 +2473,7 @@ export default {
   RecoverGiftCompleted: "Nakumpleto ang pagbawi ng regalo!",
   RecoverGiftDescription: "I-recover ang regalong {amount} BCH.Magpatuloy?",
   RecoverIfUnclaimed: "Mabawi kung hindi na-claim",
+  RecoverFromDevice: "I-recover mula sa device",
   RecoverNativeWallets: "I-recover ang mga wallet mula sa device na ito",
   Recovered: "Nakabawi",
   RecoveringGift: "Binabawi ang regalo...",

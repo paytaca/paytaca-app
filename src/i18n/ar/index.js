@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "اكتملت عملية استرداد الهدية!",
   RecoverGiftDescription: "احصل على هدية بقيمة {amount} BCH.يتابع؟",
   RecoverIfUnclaimed: "استرداد إذا لم يطالب بها أحد",
+  RecoverFromDevice: "استعادة من الجهاز",
   RecoverNativeWallets: "استعادة المحافظ من هذا الجهاز",
   Recovered: "تعافى",
   RecoveringGift: "استعادة الهدية...",

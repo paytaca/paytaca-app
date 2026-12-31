@@ -2481,6 +2481,7 @@ export default {
   RecoverGiftCompleted: "¡Recuperar regalo completado!",
   RecoverGiftDescription: "Recuperar regalo de {amount} BCH.¿Proceder?",
   RecoverIfUnclaimed: "Recuperar si no es reclamado",
+  RecoverFromDevice: "Recuperar desde el dispositivo",
   RecoverNativeWallets: "Recuperar billeteras de este dispositivo",
   Recovered: "Recuperado",
   RecoveringGift: "Recuperando regalo...",

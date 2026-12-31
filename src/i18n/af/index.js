@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "Herwin geskenk voltooi!",
   RecoverGiftDescription: "Herwin geskenk van {amount} BCH.Gaan voort?",
   RecoverIfUnclaimed: "Herstel indien onopgeëis",
+  RecoverFromDevice: "Herwin vanaf toestel",
   RecoverNativeWallets: "Herwin beursies vanaf hierdie toestel",
   Recovered: "Herwin",
   RecoveringGift: "Herwin tans geskenk...",

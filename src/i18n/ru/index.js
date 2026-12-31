@@ -2471,6 +2471,7 @@ export default {
   RecoverGiftCompleted: "Восстановление подарка завершено!",
   RecoverGiftDescription: "Получите подарок в размере {amount} BCH.Продолжить?",
   RecoverIfUnclaimed: "Восстановить, если невостребовано",
+  RecoverFromDevice: "Восстановить с устройства",
   RecoverNativeWallets: "Восстановить кошельки с этого устройства",
   Recovered: "Восстановлено",
   RecoveringGift: "Возвращение дара...",
