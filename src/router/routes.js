@@ -143,6 +143,13 @@ const routes = [
         name: 'app-crypto-swap',
         meta: { disableOnChipnet: true }
       },
+      {
+        path: 'crypto-swap/order/:shiftId',
+        component: () => import('src/pages/apps/crypto-swap-status.vue'),
+        name: 'app-crypto-swap-order',
+        props: true,
+        meta: { disableOnChipnet: true }
+      },
       { path: 'cash-in/swap', redirect: { name: 'app-crypto-swap' } },
       { path: 'get-bch', redirect: { name: 'transaction-index' } },
       { path: 'accept-bch-payments', component: () => import('src/pages/apps/accept-bch-payments.vue'), name: 'app-accept-bch-payments' },

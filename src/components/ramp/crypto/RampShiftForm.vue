@@ -232,9 +232,12 @@
     <RampDepositInfo
       :shiftData="shiftData"
       :refundAddress="refundAddress"
-      :type="depositInfoState"      
+      :type="depositInfoState"
+      :redirect-on-manual="mode === 'swap'"
       v-on:retry="updateState('form')"
       v-on:done="reset()"
+      v-on:sent="onShiftSent"
+      v-on:redirect="onShiftRedirect"
     />
   </div>
   <div style="position: fixed; z-index: 10;">
@@ -410,6 +413,23 @@ export default {
       const vm = this
       vm.updateState('deposit')
       vm.shiftData = data
+    },
+    goToShiftStatus (shift, options = {}) {
+      const shiftId = shift?.shift_id
+      if (!shiftId) return
+      this.$router.push({
+        name: 'app-crypto-swap-order',
+        params: { shiftId },
+        query: options.paid ? { paid: '1' } : {}
+      })
+    },
+    onShiftRedirect (shift) {
+      if (this.mode !== 'swap') return
+      this.goToShiftStatus(shift || this.shiftData)
+    },
+    onShiftSent (shift) {
+      if (this.mode !== 'swap') return
+      this.goToShiftStatus(shift || this.shiftData, { paid: true })
     },
     onKeyboardInput (e) {
       e.preventDefault()
