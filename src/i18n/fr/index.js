@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "Récupérer si non réclamé",
   RecoverFromDevice: "Récupérer depuis l'appareil",
   RecoverNativeWallets: "Récupérer les portefeuilles de cet appareil",
+  RecoveredSettingsApplyToAll: "Ces paramètres s'appliqueront à tous les portefeuilles récupérés.",
   Recovered: "Récupéré",
   RecoveringGift: "Cadeau de récupération...",
   RecurringPayments: "Paiements récurrents",

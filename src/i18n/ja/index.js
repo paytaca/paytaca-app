@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "請求されていない場合は回復する",
   RecoverFromDevice: "デバイスから復元",
   RecoverNativeWallets: "このデバイスからウォレットを復元します",
+  RecoveredSettingsApplyToAll: "これらの設定は復元されたすべてのウォレットに適用されます。",
   Recovered: "回復しました",
   RecoveringGift: "ギフトを回収しています...",
   RecurringPayments: "定期的な支払い",

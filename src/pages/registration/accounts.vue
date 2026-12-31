@@ -228,6 +228,10 @@
     <div v-if="(currentStep === 3 && !importSeedPhrase) || restoreStep === 3" class="content-section center-viewport step-3-container" :class="{'ios-safe-area': $q.platform.is.ios, 'mobile-safe-area': isMobile}">
       <h5 class="q-ma-none text-center text-bow step-title" :class="getDarkModeClass(darkMode)">{{ $t('OnBoardSettingHeader') }}</h5>
       <p class="text-center text-bow step-subtitle" :class="getDarkModeClass(darkMode)">{{ $t('OnBoardSettingDescription') }}</p>
+      <div v-if="recoverySettingsFlow" class="recovery-settings-notice q-my-sm" :class="getDarkModeClass(darkMode)">
+        <q-icon name="info" size="18px" />
+        <span>{{ $t('RecoveredSettingsApplyToAll', {}, 'These settings will apply to all recovered wallets.') }}</span>
+      </div>
       <div class="glass-panel q-mt-md" :class="getDarkModeClass(darkMode)">
         <q-list class="flat-list">
           <q-item class="glass-item" :class="getDarkModeClass(darkMode)">
@@ -274,6 +278,10 @@
 
     <!-- Step 4: Theme Selection -->
     <div v-if="(currentStep === 4 && !importSeedPhrase) || restoreStep === 4" class="content-section center-viewport step-4-container" :class="{'ios-safe-area': $q.platform.is.ios, 'mobile-safe-area': isMobile}">
+      <div v-if="recoverySettingsFlow" class="recovery-settings-notice q-my-sm" :class="getDarkModeClass(darkMode)">
+        <q-icon name="info" size="18px" />
+        <span>{{ $t('RecoveredSettingsApplyToAll', {}, 'These settings will apply to all recovered wallets.') }}</span>
+      </div>
       <ThemeSelectorPreview :choosePreferedSecurity="goToStep5" />
     </div>
 
@@ -307,6 +315,10 @@
     <div v-if="(currentStep === 6 && !importSeedPhrase) || restoreStep === 5" class="content-section center-viewport step-6-container" :class="{'ios-safe-area': $q.platform.is.ios, 'mobile-safe-area': isMobile}">
       <h5 class="q-ma-none text-center text-bow step-title" :class="getDarkModeClass(darkMode)">{{ $t('SecurityAuthentication') }}</h5>
       <p class="text-center text-bow step-subtitle" :class="getDarkModeClass(darkMode)">{{ $t('ChoosePreferredSecAuth') }}</p>
+      <div v-if="recoverySettingsFlow" class="recovery-settings-notice q-my-sm" :class="getDarkModeClass(darkMode)">
+        <q-icon name="info" size="18px" />
+        <span>{{ $t('RecoveredSettingsApplyToAll', {}, 'These settings will apply to all recovered wallets.') }}</span>
+      </div>
       <div class="glass-panel q-mt-md" :class="getDarkModeClass(darkMode)">
         <q-list class="flat-list">
           <q-item class="glass-item" :class="getDarkModeClass(darkMode)" clickable @click="setupSecurity('pin')">
@@ -761,7 +773,7 @@
 
 <script>
 import { Wallet, storeMnemonic, generateMnemonic, computeWalletHash } from '../../wallet'
-import { getMnemonic, getPin } from '../../wallet'
+import { getMnemonic, getPin, setPin } from '../../wallet'
 import { validateMnemonic, wordlists } from 'bip39'
 const EN_WORDLIST = wordlists.EN
 import { recoverNativeWallets, detectRecoverableNativeWallets } from 'src/wallet/mnemonic-migration'
@@ -893,6 +905,9 @@ export default {
       recoveringNative: false,
       nativeRecoverableFound: false,
       nativeRecoveryCheckId: 0,
+      recoverySettingsFlow: false,
+      recoveredWalletIndices: [],
+      recoveryPreviousActiveHash: '',
       restoreAttemptId: 0,
       mnemonicVerified: false,
       pinDialogAction: '',
@@ -964,6 +979,9 @@ export default {
         this.useTextArea = false
         this.walletRestoreError = ''
         this.walletRestoreInProgress = false
+        this.recoverySettingsFlow = false
+        this.recoveredWalletIndices = []
+        this.recoveryPreviousActiveHash = ''
         this.checkNativeRecoveryCandidates()
         this.restoreAttemptId += 1
 
@@ -1543,6 +1561,10 @@ export default {
       }
     },
     saveAndRedirect () {
+      if (this.recoverySettingsFlow) {
+        this.finishNativeRecoverySettings()
+        return
+      }
       const vm = this
       // Prevent multiple calls
       if (vm.isRedirecting) return
@@ -1918,7 +1940,7 @@ export default {
         : null
       const canRecover = hash => active() && this.canRecoverNativeWalletHash(hash)
       let authenticated = false
-      let firstRecoveredIndex = null
+      const recoveredIndices = []
       try {
         const { recovered, failed } = await recoverNativeWallets({
           authenticate: async () => {
@@ -1938,36 +1960,39 @@ export default {
               indexLookupTimeoutMs: NATIVE_RECOVERY_INDEX_LOOKUP_TIMEOUT_MS
             })
             if (!canRecover(hash)) throw new Error('Recovery cancelled')
-            const securityPreference = await this.getRecoveredSecurityPreference(phrase)
-            if (!canRecover(hash)) throw new Error('Recovery cancelled')
             const index = this.initializeVaultEntryForRestore(wallet, snapshot, {
-              securityPreference,
               canCommit: () => active() && canRecover(hash)
             })
-            if (firstRecoveredIndex === null) firstRecoveredIndex = index
+            if (!recoveredIndices.includes(index)) recoveredIndices.push(index)
           }
         })
         if (!active()) return
         if (recovered) {
           this.$store.commit('global/setNativeWalletsDetected', false)
-          const vault = getVault()
-          let targetIndex = previousActiveHash
-            ? vault.findIndex(entry => entry && !entry.deleted && entryHash(entry) === previousActiveHash)
-            : -1
-          if (targetIndex < 0) targetIndex = firstRecoveredIndex
-          if (targetIndex !== null && targetIndex >= 0 && vault[targetIndex]) {
-            this.walletIndex = targetIndex
-            this.$store.commit('global/updateWalletIndex', targetIndex)
-            this.$store.commit('global/updateCurrentWallet', targetIndex)
-            this.$store.commit('assets/updatedCurrentAssets', targetIndex)
-            this.$store.dispatch('global/syncSettingsToModules').catch(() => {})
-          }
           this.$q.notify({
             type: failed ? 'warning' : 'positive',
             message: failed
               ? this.$t('PartialNativeRecovery', {}, 'Some wallets were recovered. Other entries could not be verified. Keep your app data and try again.')
               : this.$t('NativeRecoveryComplete', { count: recovered }, 'Wallets recovered on this device: {count}')
           })
+          const vault = getVault()
+          const settingsIndex = recoveredIndices.find(index => vault[index] && !vault[index].deleted)
+          if (settingsIndex !== undefined) {
+            this.recoveredWalletIndices = recoveredIndices.slice()
+            this.recoveryPreviousActiveHash = previousActiveHash || ''
+            this.recoverySettingsFlow = true
+            this.importSeedPhrase = true
+            this.activateWalletIndex(settingsIndex)
+            await this.$router.replace('/accounts/restore/step-3')
+            return
+          }
+          let targetIndex = previousActiveHash
+            ? vault.findIndex(entry => entry && !entry.deleted && entryHash(entry) === previousActiveHash)
+            : -1
+          if (targetIndex < 0) targetIndex = recoveredIndices[0]
+          if (Number.isInteger(targetIndex) && targetIndex >= 0 && vault[targetIndex]) {
+            this.activateWalletIndex(targetIndex)
+          }
           await this.$router.replace('/')
         } else {
           this.checkNativeRecoveryCandidates()
@@ -1996,12 +2021,83 @@ export default {
         this.recoveringNative = false
       }
     },
-    async getRecoveredSecurityPreference (mnemonic) {
+    activateWalletIndex (index) {
+      const vault = this.$store.getters['global/getVault'] || []
+      if (!Number.isInteger(index) || index < 0 || !vault[index]) return false
+      this.walletIndex = index
+      this.$store.commit('global/updateWalletIndex', index)
+      this.$store.commit('global/updateCurrentWallet', index)
+      this.$store.commit('assets/updatedCurrentAssets', index)
+      this.$store.dispatch('global/syncSettingsToModules').catch(() => {})
+      return true
+    },
+    buildCurrentWalletSettings () {
+      return {
+        language: this.$store.getters['global/language'],
+        theme: this.$store.getters['global/theme'],
+        country: this.$store.getters['global/country'],
+        denomination: this.$store.getters['global/denomination'],
+        preferredSecurity: this.$store.getters['global/preferredSecurity'],
+        isChipnet: this.$store.getters['global/isChipnet'],
+        autoGenerateAddress: this.$store.getters['global/autoGenerateAddress'],
+        enableStablhedge: this.$store.getters['global/enableStablhedge'],
+        enableSLP: this.$store.getters['global/enableSLP'],
+        darkMode: this.$store.getters['darkmode/getStatus'],
+        currency: this.$store.getters['market/selectedCurrency']
+      }
+    },
+    async propagateRecoveryPin () {
+      const activeIndex = this.$store.getters['global/getWalletIndex']
+      const activeMnemonic = await getMnemonic(activeIndex)
+      if (!activeMnemonic) throw new Error('Active mnemonic unavailable')
+      const pin = await getPin(activeMnemonic)
+      if (!pin) throw new Error('Recovered wallet PIN unavailable')
+      for (const index of this.recoveredWalletIndices) {
+        const mnemonic = await getMnemonic(index)
+        if (!mnemonic) throw new Error(`Mnemonic unavailable for recovered wallet at index ${index}`)
+        await setPin(mnemonic, pin)
+      }
+    },
+    async finishNativeRecoverySettings () {
+      if (this.isRedirecting) return
+      this.isRedirecting = true
       try {
-        const storedPin = await getPin(mnemonic)
-        if (storedPin) return 'pin'
-      } catch {}
-      return 'biometric'
+        if (this.$store.getters['global/preferredSecurity'] === 'pin') {
+          await this.propagateRecoveryPin()
+        }
+        const currentSettings = this.buildCurrentWalletSettings()
+        for (const index of this.recoveredWalletIndices) {
+          this.$store.commit('global/updateWalletSettings', {
+            index,
+            settings: currentSettings
+          })
+        }
+        const vault = this.$store.getters['global/getVault'] || []
+        let targetIndex = this.recoveryPreviousActiveHash
+          ? vault.findIndex(entry => entry && !entry.deleted && this.getVaultWalletHash(entry) === this.recoveryPreviousActiveHash)
+          : -1
+        if (targetIndex < 0) {
+          targetIndex = this.recoveredWalletIndices.find(index => vault[index] && !vault[index].deleted)
+        }
+        if (targetIndex === undefined) targetIndex = -1
+        if (this.activateWalletIndex(targetIndex)) {
+          this.$store.dispatch('global/saveWalletPreferences').catch(error => {
+            console.warn('Failed to save wallet preferences:', error)
+          })
+        }
+        this.recoverySettingsFlow = false
+        this.recoveredWalletIndices = []
+        this.recoveryPreviousActiveHash = ''
+        await this.$router.replace('/')
+      } catch (error) {
+        console.error('Error applying recovered wallet settings:', error)
+        this.isRedirecting = false
+        this.$q.notify({
+          type: 'error',
+          message: this.$t('NativeRecoveryFailed', {}, 'Could not recover wallets. Keep your app data and try again.'),
+          timeout: 5000
+        })
+      }
     },
     async createWallets () {
       const vm = this
@@ -2655,12 +2751,6 @@ export default {
       this.$store.commit('global/updateVault', vaultEntry)
       const vaultLengthAfter = this.$store.getters['global/getVault'].length
       const newWalletIndex = vaultLengthAfter - 1
-      if (options.securityPreference) {
-        this.$store.commit('global/updateWalletSettings', {
-          index: newWalletIndex,
-          settings: { preferredSecurity: options.securityPreference }
-        })
-      }
       this.walletIndex = newWalletIndex
       this.$store.commit('global/updateWalletIndex', newWalletIndex)
       this.$store.commit('global/updateCurrentWallet', newWalletIndex)
@@ -2766,22 +2856,9 @@ export default {
       if (this.importSeedPhrase && this.restoreStep === 3) {
         const walletIndex = this.$store.getters['global/getWalletIndex']
         if (walletIndex >= 0) {
-          const currentSettings = {
-            language: this.$store.getters['global/language'],
-            theme: this.$store.getters['global/theme'],
-            country: this.$store.getters['global/country'],
-            denomination: this.$store.getters['global/denomination'],
-            preferredSecurity: this.$store.getters['global/preferredSecurity'],
-            isChipnet: this.$store.getters['global/isChipnet'],
-            autoGenerateAddress: this.$store.getters['global/autoGenerateAddress'],
-            enableStablhedge: this.$store.getters['global/enableStablhedge'],
-            enableSLP: this.$store.getters['global/enableSLP'],
-            darkMode: this.$store.getters['darkmode/getStatus'],
-            currency: this.$store.getters['market/selectedCurrency']
-          }
           this.$store.commit('global/updateWalletSettings', {
             index: walletIndex,
-            settings: currentSettings
+            settings: this.buildCurrentWalletSettings()
           })
         }
       }
@@ -3735,6 +3812,19 @@ export default {
 .wallet-recovery-banner {
   border: 1px solid rgba(128, 128, 128, 0.35);
   background: rgba(128, 128, 128, 0.12);
+}
+
+.recovery-settings-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(33, 150, 243, 0.35);
+  background: rgba(33, 150, 243, 0.12);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .center-viewport {

@@ -1909,6 +1909,7 @@ const phrases = {
       ErrorDeletingWallet: 'Error deleting wallet',
       ErrorRestoringWallet: 'Error restoring wallet',
       RecoverNativeWallets: "Recover wallets from this device",
+      RecoveredSettingsApplyToAll: "These settings will apply to all recovered wallets.",
       NativeWalletDetectedOnDevice: "A saved wallet was found on this device. Recover it below without creating a new wallet.",
       NativeRecoveryComplete: "Wallets recovered on this device: {count}",
       PartialNativeRecovery: "Some wallets were recovered. Other entries could not be verified. Keep your app data and try again.",

@@ -2474,6 +2474,7 @@ export default {
   RecoverIfUnclaimed: "无人认领时恢复",
   RecoverFromDevice: "从设备恢复",
   RecoverNativeWallets: "从此设备恢复钱包",
+  RecoveredSettingsApplyToAll: "这些设置将应用于所有已恢复的钱包。",
   Recovered: "已恢复",
   RecoveringGift: "正在恢复礼物...",
   RecurringPayments: "定期付款",

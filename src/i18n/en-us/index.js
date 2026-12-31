@@ -2631,6 +2631,7 @@ export default {
   RecoverIfUnclaimed: "Recover if unclaimed",
   RecoverFromDevice: "Recover from device",
   RecoverNativeWallets: "Recover wallets from this device",
+  RecoveredSettingsApplyToAll: "These settings will apply to all recovered wallets.",
   Recovered: "Recovered",
   RecoveringGift: "Recovering gift...",
   RecurringPayments: "Recurring Payments",

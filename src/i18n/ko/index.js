@@ -2473,6 +2473,7 @@ export default {
   RecoverIfUnclaimed: "청구되지 않은 경우 복구",
   RecoverFromDevice: "기기에서 복구",
   RecoverNativeWallets: "이 기기에서 지갑을 복구하세요",
+  RecoveredSettingsApplyToAll: "이 설정은 복구된 모든 지갑에 적용됩니다.",
   Recovered: "회수됨",
   RecoveringGift: "선물을 복구하는 중...",
   RecurringPayments: "반복 지불",
