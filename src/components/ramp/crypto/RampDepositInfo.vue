@@ -7,12 +7,14 @@
     <div v-if="!sendBCH">
       <div v-if="!shiftExpired">
         <div class="text-center justify-center text-h6">
-          <!--TODO:-->
-          Please send exactly <br>
-          <b style="letter-spacing: 1px;">
-            <span class="text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} {{ shiftInfo.shift_info.deposit.coin }}</span> 
-            <!-- (<span class="text-lowercase">{{ getNetwork(shiftInfo) }}</span>) -->
-          </b> to...
+          <i18n-t keypath="PleaseSendExactlyTo" scope="global">
+            <template #amount>
+              <br>
+              <b style="letter-spacing: 1px;">
+                <span class="text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} {{ shiftInfo.shift_info.deposit.coin }}</span>
+              </b>
+            </template>
+          </i18n-t>
         </div>
 
         <div class="row q-pt-sm">
@@ -67,9 +69,14 @@
     <div v-if="sendBCH">
       <div v-if="processing">
         <div class="text-center text-h5 q-px-lg send-bch-messages">
-          <!--TODO:-->
-          Sending <span class="text-weight-bold text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} BCH</span> to 
-          <span class="text-grad">{{ shiftInfo.shift_info.settle.address }}</span>
+          <i18n-t keypath="SendingBchTo" scope="global">
+            <template #amount>
+              <span class="text-weight-bold text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} BCH</span>
+            </template>
+            <template #address>
+              <span class="text-grad">{{ shiftInfo.shift_info.settle.address }}</span>
+            </template>
+          </i18n-t>
         </div>
         <div class="row justify-center q-py-lg">
           <ProgressLoader />
@@ -77,9 +84,14 @@
       </div>
       <div v-if="!sendFailed && !processing">
         <div class="text-center text-h5 q-px-lg send-bch-messages">
-          <!--TODO:-->
           <q-icon class="button button-text-primary q-pb-sm" size="80px" name="sym_o_check_circle"/>
-          <div><span class="text-weight-bold text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} BCH</span> Sent!</div>
+          <div>
+            <i18n-t keypath="BchSentAmount" scope="global">
+              <template #amount>
+                <span class="text-weight-bold text-grad">{{ formatAmount(shiftInfo.shift_info.deposit.amount) }} BCH</span>
+              </template>
+            </i18n-t>
+          </div>
         </div>
         <div class="q-pt-lg text-center">
           <q-btn rounded class="button full-width" :label="$t('Back')" @click="$emit('done')"></q-btn>

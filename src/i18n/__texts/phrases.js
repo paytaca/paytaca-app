@@ -937,6 +937,12 @@ const phrases = {
       RampShiftCreationFailed: 'Our server couldn\'t create the exchange order. Please try again.',
       RampTooManyRequests: 'Too many requests. Please wait a moment and try again.',
       RampWalletUnavailable: 'Could not access your wallet. Please try again.',
+      'CashIn.HistoryUnavailable': 'Could not load your conversions right now.',
+      SelectDestination: 'Select Destination',
+      ReceivingAddressRequired: 'Enter the receiving address for the destination currency',
+      PleaseCheckToConfirm: 'Please check to confirm...',
+      ProcessingOrder: 'Processing Order...',
+      TemporarilyDisabled: 'Temporarily disabled',
       DepositAmount: 'Deposit Amount',
       ReceivingAmount: 'Receiving Amount',
       DateCompleted: 'Date Completed',
@@ -3465,6 +3471,12 @@ const phrases = {
     {
       RampMinimumAmount: 'Minimum {amount} {coin}',
       RampMaximumAmount: 'Maximum {amount} {coin}'
+    },
+    // ===== Crypto Swap (dynamic) =====
+    {
+      PleaseSendExactlyTo: 'Please send exactly {amount} to...',
+      SendingBchTo: 'Sending {amount} to {address}',
+      BchSentAmount: '{amount} Sent!'
     },
     {
       PercentDataFragmentsReceived: '{percent}% of Data Fragments Received',

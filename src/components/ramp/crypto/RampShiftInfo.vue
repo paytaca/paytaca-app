@@ -2,7 +2,7 @@
   <div v-if="isloaded">
     <div class="pt-card q-ma-md br-15" :class="getDarkModeClass(darkMode)">
       
-      <div class="text-h5 text-center text-weight-bold md-font-size q-pt-md" v-if="state === 'confirmation'">Please check to confirm...</div>
+      <div class="text-h5 text-center text-weight-bold md-font-size q-pt-md" v-if="state === 'confirmation'">{{ $t('PleaseCheckToConfirm') }}</div>
       <!-- <div class="text-h5 text-center" style="font-size: 18px;" v-if="state === 'history'">{{ historyInfo.shift_status.toUpperCase() }}</div> -->
 
       <!-- <div v-if="historyInfo.ramp_type === 'on' && historyInfo.shift_status !== 'expired'" style="width: 100%; text-align: center; color: #3b7bf6;">

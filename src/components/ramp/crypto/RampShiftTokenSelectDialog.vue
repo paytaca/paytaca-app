@@ -49,7 +49,7 @@
                   </q-item-section>
                   <q-item-section>
                     <q-item-label>
-                      <span v-if="token.offline" style="color: red;">Temporarily disabled</span>
+                      <span v-if="token.offline" style="color: red;">{{ $t('TemporarilyDisabled') }}</span>
                     </q-item-label>
                   </q-item-section>
                 </q-item>

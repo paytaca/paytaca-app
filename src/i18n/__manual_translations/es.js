@@ -296,4 +296,6 @@ export default {
   OnHold: "En espera",
   SwapFromOtherCryptos: "Intercambio de otras criptomonedas",
   BuyFromP2PSellers: "Compra a vendedores P2P",
+  TemporarilyDisabled: "Temporalmente deshabilitado",
+  BchSentAmount: "¡{amount} enviado!",
 }

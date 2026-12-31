@@ -14,7 +14,7 @@
   <div class="row justify-center q-py-lg text-center" style="margin-top: 100px" v-if="!isloaded">
     <div>
       <div v-if="creatingShift" class="text-h6 text-grad text-center">
-        Processing Order...   
+        {{ $t('ProcessingOrder') }}
       </div>
       <ProgressLoader />
     </div>    
