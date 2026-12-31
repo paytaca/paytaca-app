@@ -220,21 +220,17 @@ async function postWithAuth (url, data, walletHash) {
 		headers: { 'wallet-hash': walletHash, 'Authorization': 'Bearer ' + (token || '') }
 	})
 
-	let response
 	try {
-		response = await send(await getAuthToken(walletHash))
+		const response = await send(await getAuthToken(walletHash))
+		return response.data
 	} catch (error) {
 		if (error.response?.status !== 401) throw error
 		deleteAuthToken(walletHash)
-		if (walletHash === getCurrentWalletHash()) {
-			await authToken()
-		} else {
-			await authTokenForWallet({ walletHash })
-		}
-		response = await send(await getAuthToken(walletHash))
+		const token = await singleFlight('auth:' + walletHash, () => runWalletAuth(walletHash))
+		if (!token) throw error
+		const response = await send(token)
+		return response.data
 	}
-
-	return response.data
 }
 
 export async function saveFavorites (list, options = {}) {
@@ -343,54 +339,90 @@ export async function initializeFavorites (list) {
 
 }
 
-export async function registerUser () {	
-	const walletHash = getCurrentWalletHash()
-	if (!walletHash) {
-		console.warn('No wallet hash available for registerUser')
-		return
-	}
+const authRequests = new Map()
 
+function singleFlight (key, run) {
+	const existing = authRequests.get(key)
+	if (existing) return existing
+
+	const request = run().finally(() => {
+		if (authRequests.get(key) === request) {
+			authRequests.delete(key)
+		}
+	})
+	authRequests.set(key, request)
+	return request
+}
+
+async function requestWalletAuth (walletHash) {
 	const user = 'ASSET_' + walletHash
 	const assetHash = await generateAssetHash(walletHash)
 
-	await backend.post(baseURL + '/app-setting/register/', {}, { headers: { 'x-auth-asset-wallethash': user, 'x-auth-asset-pass': assetHash}})
-		.then(async (response) => {
-			await authToken()
+	try {
+		const response = await backend.post(baseURL + '/app-setting/auth/', { username: user, password: assetHash })
+		await saveAuthToken(response.data.access, walletHash)
+		return { token: response.data.access, status: 200 }
+	} catch (error) {
+		if (error.response?.status !== 401 && error.response?.status !== 404) {
+			console.error(error.response || error)
+		}
+		return { token: null, status: error.response?.status }
+	}
+}
+
+async function requestWalletRegistration (walletHash) {
+	const user = 'ASSET_' + walletHash
+	const assetHash = await generateAssetHash(walletHash)
+
+	try {
+		await backend.post(baseURL + '/app-setting/register/', {}, {
+			headers: { 'x-auth-asset-wallethash': user, 'x-auth-asset-pass': assetHash }
 		})
-		.catch(async (error) => {
-			// Only log non-404 errors
-			if (error.response?.status !== 404) {
-				console.error(error.response)
-			}
-			if (error.response) {				
-				if (error.response.status === 400) {
-					await authToken()
-				}				
-			}
-		})	
+		return { ok: true, status: 200 }
+	} catch (error) {
+		if (error.response?.status !== 400 && error.response?.status !== 404) {
+			console.error(error.response || error)
+		}
+		return { ok: false, status: error.response?.status }
+	}
+}
+
+async function runWalletAuth (walletHash) {
+	const first = await requestWalletAuth(walletHash)
+	if (first.token) return first.token
+	if (first.status !== 401) return null
+
+	const registration = await requestWalletRegistration(walletHash)
+	if (!registration.ok) return null
+
+	const second = await requestWalletAuth(walletHash)
+	return second.token
+}
+
+async function runWalletRegistration (walletHash) {
+	const registration = await requestWalletRegistration(walletHash)
+	if (!registration.ok && registration.status !== 400) return null
+
+	const auth = await requestWalletAuth(walletHash)
+	return auth.token
+}
+
+export async function registerUser () {
+	const walletHash = getCurrentWalletHash()
+	if (!walletHash) {
+		console.warn('No wallet hash available for registerUser')
+		return null
+	}
+	return singleFlight('auth:' + walletHash, () => runWalletRegistration(walletHash))
 }
 
 export async function authToken () {
 	const walletHash = getCurrentWalletHash()
 	if (!walletHash) {
 		console.warn('No wallet hash available for authToken')
-		return
+		return null
 	}
-
-	const user = 'ASSET_' + walletHash
-	const assetHash = await generateAssetHash(walletHash)
-
-	await backend.post(baseURL + '/app-setting/auth/', { 'username': user, 'password': assetHash })
-		.then(async (response) => {			
-			await saveAuthToken(response.data.access)
-		})
-		.catch(error => {
-			// Only log non-404 errors
-			if (error.response?.status !== 404) {
-				console.error(error)
-			}
-			registerUser()
-		})
+	return singleFlight('auth:' + walletHash, () => runWalletAuth(walletHash))
 }
 
 /**
@@ -401,23 +433,9 @@ export async function authToken () {
 export async function authTokenForWallet ({ walletHash }) {
 	if (!walletHash) {
 		console.warn('No wallet hash available for authTokenForWallet')
-		return
+		return null
 	}
-
-	const user = 'ASSET_' + walletHash
-	const assetHash = await generateAssetHash(walletHash)
-
-	await backend.post(baseURL + '/app-setting/auth/', { 'username': user, 'password': assetHash })
-		.then(async (response) => {
-			await saveAuthToken(response.data.access, walletHash)
-		})
-		.catch(error => {
-			// Only log non-404 errors
-			if (error.response?.status !== 404) {
-				console.error(error)
-			}
-			registerUserForWallet({ walletHash })
-		})
+	return singleFlight('auth:' + walletHash, () => runWalletAuth(walletHash))
 }
 
 /**
@@ -428,33 +446,13 @@ export async function authTokenForWallet ({ walletHash }) {
 export async function registerUserForWallet ({ walletHash }) {
 	if (!walletHash) {
 		console.warn('No wallet hash available for registerUserForWallet')
-		return
+		return null
 	}
-
-	const user = 'ASSET_' + walletHash
-	const assetHash = await generateAssetHash(walletHash)
-
-	await backend.post(baseURL + '/app-setting/register/', {}, { headers: { 'x-auth-asset-wallethash': user, 'x-auth-asset-pass': assetHash }})
-		.then(async () => {
-			await authTokenForWallet({ walletHash })
-		})
-		.catch(async (error) => {
-			// Only log non-404 errors
-			if (error.response?.status !== 404) {
-				console.error(error.response)
-			}
-			if (error.response) {
-				if (error.response.status === 400) {
-					await authTokenForWallet({ walletHash })
-				}
-			}
-		})
+	return singleFlight('auth:' + walletHash, () => runWalletRegistration(walletHash))
 }
 
 export async function generateAssetHash (wallethash) {
  	const hashVal = 'ASSET_' + wallethash
-
- 	sha256(hashVal)
 
  	return sha256(hashVal)
 }
