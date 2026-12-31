@@ -211,7 +211,7 @@ export default {
     if (this.walletHash) {
       const cached = getCachedTransactions(this.walletHash, this.transactionsFilter)
       if (cached && Array.isArray(cached.transactions) && cached.transactions.length) {
-        this.transactions = cached.transactions.slice(0, 5)
+        this.transactions = this.prepareTransactionsForDisplay(cached.transactions).slice(0, 5)
         this.hasMoreTransactions = cached.hasMore
         this.transactionsLoaded = true
       }
@@ -261,6 +261,32 @@ export default {
         'glassmorphic-red': '#f54270'
       }
       return themeMap[this.theme] || '#42a5f5'
+    },
+    prepareTransactionsForDisplay (transactions) {
+      const isTokenTransaction = (tx) => {
+        const assetId = String(tx?.asset?.id || '')
+        if (assetId.startsWith('ct/') || assetId.startsWith('slp/')) return true
+        const rawAssetId = String(tx?.token?.asset_id || tx?.asset_id || tx?.token_id || '')
+        return rawAssetId.startsWith('ct/') || rawAssetId.startsWith('slp/')
+      }
+      const isBchTransaction = (tx) => {
+        const assetId = String(tx?.asset?.id || '')
+        return assetId === 'bch' || (assetId.startsWith('bch') && !assetId.includes('/'))
+      }
+      const tokenTxids = new Set(
+        transactions.filter(isTokenTransaction).map(tx => tx?.txid).filter(Boolean)
+      )
+      const filtered = transactions.filter(tx => {
+        if (!isBchTransaction(tx) || !tokenTxids.has(tx?.txid)) return true
+        const bchAmountSats = Math.round(Math.abs(Number(tx?.amount) || 0) * 10 ** 8)
+        return bchAmountSats > 1000
+      })
+      return filtered.sort((a, b) => {
+        const tA = Number(a.tx_timestamp || a.date_created || 0)
+        const tB = Number(b.tx_timestamp || b.date_created || 0)
+        if (tA !== tB) return tB - tA
+        return Number(isTokenTransaction(b)) - Number(isTokenTransaction(a))
+      })
     },
     getTutorialDummyTransactions () {
       const now = Date.now()
@@ -387,13 +413,9 @@ export default {
 
         // The server response is authoritative: never let the cache shadow fresh
         // data. The cache is only used for the instant pre-fetch paint in created().
-        enrichedTransactions.sort((a, b) => {
-          const tA = a.tx_timestamp || a.date_created || 0
-          const tB = b.tx_timestamp || b.date_created || 0
-          return tB - tA
-        })
+        const preparedTransactions = this.prepareTransactionsForDisplay(enrichedTransactions)
 
-        const display = enrichedTransactions.slice(0, 5)
+        const display = preparedTransactions.slice(0, 5)
         const hasMore = response.data?.has_next || enrichedTransactions.length > 5
 
         if (requestId !== this._loadRequestId) return
@@ -403,7 +425,7 @@ export default {
         this.transactionsLoaded = true
 
         if (this.txAssetFilter === 'all') {
-          setCachedTransactions(this.walletHash, this.transactionsFilter, enrichedTransactions, hasMore)
+          setCachedTransactions(this.walletHash, this.transactionsFilter, preparedTransactions, hasMore)
         }
       } catch (error) {
         console.error('Error loading latest transactions:', error)
@@ -696,7 +718,7 @@ export default {
       const cached = getCachedTransactions(this.walletHash, this.transactionsFilter)
       const hasCached = !!(cached && Array.isArray(cached.transactions) && cached.transactions.length)
       if (hasCached) {
-        this.transactions = cached.transactions.slice(0, 5)
+        this.transactions = this.prepareTransactionsForDisplay(cached.transactions).slice(0, 5)
         this.hasMoreTransactions = cached.hasMore
         this.transactionsLoaded = true
       }

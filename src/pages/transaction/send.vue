@@ -1233,7 +1233,7 @@ export default {
      * Build query and state for navigating to transaction-detail after a send.
      * Pass state so TransactionDetail can show the tx immediately without waiting for watchtower.
      * @param {string} txid - Transaction id
-     * @param {{ timestamp?: number, amount?: number }} [opts] - Optional timestamp and amount overrides
+     * @param {{ timestamp?: number, amount?: number, assetIds?: string[], asset?: object, symbol?: string, useSummaryPage?: boolean }} [opts] - Optional overrides
      * @returns {{ route: '', query: object, state: { tx: object, fromWebsocket: true } }}
      */
     buildTransactionDetailState (txid, opts = {}) {
@@ -1241,23 +1241,23 @@ export default {
       const amount = opts.amount ?? Math.abs(this.totalAmountSent || 0)
 
       // Extract assetIds used to supply the send transaction
-      const assetIds = this.inputExtras
-        .map(extra => {
-          // If not cauldron, the usual send that asset used to send is the asset being sent
-          if (!extra?.cauldron?.enable) return this.assetId;
+      const assetIds = (opts.assetIds ?? this.inputExtras.map(extra => {
+        // If not cauldron, the usual send that asset used to send is the asset being sent
+        if (!extra?.cauldron?.enable) return this.assetId;
 
-          // If cauldron enabled, bch is used to send cashtokens
-          if (this.assetId !== 'bch' && this.assetId?.startsWith?.('ct/')) return 'bch'
+        // If cauldron enabled, bch is used to send cashtokens
+        if (this.assetId !== 'bch' && this.assetId?.startsWith?.('ct/')) return 'bch'
 
-          // At this point it assumes it is cauldron enabled and bch is being sent
-          if (!extra.cauldron?.token?.token_id) return '';
-          return `ct/${extra.cauldron?.token?.token_id}`;
-        })
+        // At this point it assumes it is cauldron enabled and bch is being sent
+        if (!extra.cauldron?.token?.token_id) return '';
+        return `ct/${extra.cauldron?.token?.token_id}`;
+      }))
         .filter(Boolean)
         .filter((assetId, index, list) => list.indexOf(assetId) === index)
+      if (!assetIds.length && this.assetId) assetIds.push(this.assetId)
 
       // Determine if we need summary page (multiple assets involved)
-      const useSummaryPage = assetIds.length > 1
+      const useSummaryPage = opts.useSummaryPage ?? assetIds.length > 1
 
       if (useSummaryPage) {
         // Use transaction-summary page for multiple assets
@@ -1286,7 +1286,7 @@ export default {
 
       // Single asset - use transaction-detail as before
       const effectiveAssetId = assetIds[0];
-      const asset = sendPageUtils.getAsset(effectiveAssetId, this.symbol) || this.asset;
+      const asset = opts.asset ?? sendPageUtils.getAsset(effectiveAssetId, opts.symbol ?? this.symbol) ?? this.asset;
       const sendTx = {
         txid,
         record_type: 'outgoing',
@@ -1606,6 +1606,61 @@ export default {
       return [address, amountValue, currency, fungibleTokenAmount]
     },
 
+    getJppAssetTransfers () {
+      const outputs = this.jpp?.parsed?.outputs || []
+      const tokenTotals = new Map()
+      const assetIds = []
+      let bchSats = 0
+      let hasBchOutput = false
+      let hasNft = false
+
+      for (const output of outputs) {
+        const category = output?.token?.category
+        if (category) {
+          const assetId = `ct/${category}`
+          if (!assetIds.includes(assetId)) assetIds.push(assetId)
+          if (output?.token?.nft?.capability) {
+            hasNft = true
+            continue
+          }
+          const amount = Number(output?.token?.amount || 0)
+          if (amount) tokenTotals.set(category, (tokenTotals.get(category) || 0) + amount)
+        } else {
+          hasBchOutput = true
+          bchSats += Number(output?.amount || 0)
+          if (!assetIds.includes('bch')) assetIds.push('bch')
+        }
+      }
+
+      const transfers = []
+      tokenTotals.forEach((amount, category) => {
+        transfers.push({ assetId: `ct/${category}`, amount })
+      })
+      if (hasBchOutput) transfers.push({ assetId: 'bch', amount: bchSats / 10 ** 8 })
+
+      return { transfers, assetIds, hasNft }
+    },
+
+    async resolveTokenAsset (assetId) {
+      const assets = this.$store.getters['assets/getAssets'] || []
+      let asset = assets.find(item => item?.id === assetId)
+
+      if (!asset || !asset.symbol || asset.decimals === undefined || asset.decimals === null || Number(asset.decimals) === 0) {
+        try {
+          const metadata = await this.$store.dispatch('assets/getAssetMetadata', assetId)
+          if (metadata) asset = { ...(asset || {}), ...metadata }
+        } catch {}
+      }
+
+      const fallbackSymbol = assetId.split('/')[1]?.slice(0, 8)?.toUpperCase() || 'TOKEN'
+      return {
+        ...(asset || {}),
+        id: assetId,
+        symbol: asset?.symbol || fallbackSymbol,
+        decimals: Number(asset?.decimals) || 0
+      }
+    },
+
     // jpp
     async onJppPaymentSucess () {
       this.$forceUpdate()
@@ -1669,8 +1724,28 @@ export default {
       } else if (isConsolidation) {
         this.showSendSuccess()
       } else {
+        const { transfers, assetIds, hasNft } = this.getJppAssetTransfers()
+        const singleAsset = !hasNft && transfers.length === 1 ? transfers[0] : null
+        let detailOpts = {
+          timestamp: this.txTimestamp,
+          assetIds,
+          useSummaryPage: hasNft || !singleAsset
+        }
+
+        if (singleAsset) {
+          const asset = singleAsset.assetId === 'bch'
+            ? sendPageUtils.getAsset('bch', 'BCH')
+            : await this.resolveTokenAsset(singleAsset.assetId)
+          detailOpts = {
+            ...detailOpts,
+            amount: singleAsset.amount,
+            assetIds: [singleAsset.assetId],
+            asset
+          }
+        }
+
         // Redirect to transaction detail with state so it can show tx before watchtower indexes
-        const { route, query, state } = this.buildTransactionDetailState(txid, { timestamp: this.txTimestamp })
+        const { route, query, state } = this.buildTransactionDetailState(txid, detailOpts)
         this.$router.push({
           name: route,
           params: { txid },
