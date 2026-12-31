@@ -204,9 +204,14 @@
 import HeaderNav from 'src/components/header-nav'
 import { getDarkModeClass } from 'src/utils/theme-darkmode-utils'
 import { formatWithLocale } from 'src/utils/denomination-utils'
-
-const TERMINAL_STATUSES = ['settled', 'refunded', 'expired']
-const REFUND_STATUSES = ['refund', 'refunding', 'refunded']
+import {
+  REFUND_SWAP_STATUSES,
+  isSwapOrderPaid,
+  isTerminalSwapStatus,
+  networkName,
+  normalizeShiftStatus,
+  parseShiftExpiry
+} from 'src/utils/crypto-swap-utils'
 
 export default {
   name: 'CryptoSwapStatusPage',
@@ -237,13 +242,11 @@ export default {
       if (String(value || '') === String(oldValue || '')) return
       this.stopPolling()
       this.stopCountdown()
-      this.requestId++
-      this.fetching = false
       this.shift = null
       this.loading = true
       this.loadError = ''
       this.pollError = ''
-      this.fetchShift(true)
+      this.fetchShift(true, true)
     }
   },
   computed: {
@@ -263,31 +266,20 @@ export default {
       return themeMap[this.theme] || '#2196F3'
     },
     paidFromWallet () {
-      return String(this.$route?.query?.paid || '') === '1'
-    },
-    rawStatus () {
-      return String(this.shift?.status || '').toLowerCase()
+      return isSwapOrderPaid(this.shiftId)
     },
     shiftStatus () {
-      if (this.rawStatus !== 'multiple') return this.rawStatus
-      const deposits = Array.isArray(this.shift?.deposits) ? this.shift.deposits : []
-      if (!deposits.length) return this.rawStatus
-      const statuses = deposits.map(deposit => String(deposit?.status || '').toLowerCase())
-      if (statuses.some(status => !TERMINAL_STATUSES.includes(status))) return this.rawStatus
-      if (statuses.includes('settled')) return 'settled'
-      if (statuses.includes('refunded')) return 'refunded'
-      if (statuses.includes('expired')) return 'expired'
-      return this.rawStatus
+      return normalizeShiftStatus(this.shift)
     },
     isTerminal () {
-      return TERMINAL_STATUSES.includes(this.shiftStatus)
+      return isTerminalSwapStatus(this.shiftStatus)
     },
     isRefund () {
-      return REFUND_STATUSES.includes(this.shiftStatus)
+      return REFUND_SWAP_STATUSES.includes(this.shiftStatus)
     },
     statusColor () {
       if (this.shiftStatus === 'settled') return 'positive'
-      if (REFUND_STATUSES.includes(this.shiftStatus)) return 'warning'
+      if (REFUND_SWAP_STATUSES.includes(this.shiftStatus)) return 'warning'
       if (this.shiftStatus === 'expired') return 'grey-7'
       if (this.shiftStatus === 'review') return 'info'
       return 'primary'
@@ -366,8 +358,8 @@ export default {
       }
     },
     remainingMs () {
-      const expiresAt = Date.parse(this.shift?.expiresAt || '')
-      if (!Number.isFinite(expiresAt)) return null
+      const expiresAt = parseShiftExpiry(this.shift?.expiresAt)
+      if (expiresAt === null) return null
       return expiresAt - this.now
     },
     depositExpired () {
@@ -433,7 +425,7 @@ export default {
       return deposit?.settleHash || ''
     },
     txLabel () {
-      return REFUND_STATUSES.includes(this.shiftStatus)
+      return REFUND_SWAP_STATUSES.includes(this.shiftStatus)
         ? this.$t('RefundTransaction', {}, 'Refund transaction')
         : this.$t('SettlementTransaction', {}, 'Settlement transaction')
     },
@@ -451,27 +443,10 @@ export default {
   },
   methods: {
     getDarkModeClass,
+    networkName,
     formatAmount (value) {
       if (value === '' || value === null || value === undefined) return ''
       return formatWithLocale(value, { max: 8 })
-    },
-    networkName (network) {
-      const key = String(network || '').toLowerCase()
-      const names = {
-        bitcoin: 'Bitcoin',
-        bitcoincash: 'Bitcoin Cash',
-        ethereum: 'Ethereum',
-        litecoin: 'Litecoin',
-        bsc: 'BNB Smart Chain',
-        polygon: 'Polygon',
-        tron: 'Tron',
-        solana: 'Solana',
-        arbitrum: 'Arbitrum',
-        optimism: 'Optimism',
-        base: 'Base',
-        avalanche: 'Avalanche'
-      }
-      return names[key] || key.toUpperCase()
     },
     formatDate (date) {
       const dateObj = new Date(date)
@@ -526,9 +501,11 @@ export default {
         this.countdownTimer = null
       }
     },
-    async fetchShift (showSkeleton = true) {
-      if (this.fetching) return
+    async fetchShift (showSkeleton = true, force = false) {
+      if (this.fetching && !force) return
       const shiftId = String(this.shiftId || '').trim()
+      const requestId = ++this.requestId
+      this.fetching = true
 
       if (showSkeleton) {
         this.loading = true
@@ -536,13 +513,11 @@ export default {
       }
 
       if (!shiftId) {
+        this.fetching = false
         this.loading = false
         this.loadError = this.$t('SwapOrderNotFound', {}, 'Swap order not found.')
         return
       }
-
-      const requestId = ++this.requestId
-      this.fetching = true
       try {
         const response = await this.$axios.get('https://sideshift.ai/api/v2/shifts/' + encodeURIComponent(shiftId))
         if (requestId !== this.requestId) return
@@ -605,7 +580,6 @@ export default {
   },
   beforeUnmount () {
     this.requestId++
-    this.fetching = false
     this.stopPolling()
     this.stopCountdown()
   }

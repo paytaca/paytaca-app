@@ -42,6 +42,7 @@
         mode="swap"
         :is-allowed="isAllowed"
         v-on:update:state="onStateChange"
+        v-on:shift-created="onShiftCreated"
       />
     </template>
   </div>
@@ -118,10 +119,11 @@ export default {
     onStateChange (state) {
       this.legState = state
       this.$emit('update:state', state)
-      if (state === 'deposit' && !this.createdEmitted) {
-        this.createdEmitted = true
-        this.$emit('created')
-      }
+    },
+    onShiftCreated () {
+      if (this.createdEmitted) return
+      this.createdEmitted = true
+      this.$emit('created')
     },
     reset () {
       this.createdEmitted = false
