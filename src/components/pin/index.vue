@@ -328,6 +328,11 @@ export default {
               }
             }, 500)
           })
+          .catch(() => {
+            vm.loader = false
+            vm.removeKey('reset')
+            vm.validationMsg = vm.$t('PinSetupIncomplete')
+          })
       }
 
       function resetAll () {

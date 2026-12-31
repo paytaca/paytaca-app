@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-const { detectNativeWalletKeys, migrateMnemonicsToWalletHash, recoverNativeWallets } = await import('../src/wallet/mnemonic-migration.ts')
+const { detectNativeWalletKeys, detectRecoverableNativeWallets, migrateMnemonicsToWalletHash, recoverNativeWallets } = await import('../src/wallet/mnemonic-migration.ts')
 const { SecureStoragePlugin } = await import('capacitor-secure-storage-plugin')
 const { computeWalletHash } = await import('./mocks/wallet-index.mjs')
 
@@ -134,6 +134,54 @@ await scenario('mn0 legacy key is detected, migrated, and recovered', async () =
   assert.equal(migrated.migrated, 1)
   assert.equal(SecureStoragePlugin._store.get(target), phrase)
   assert.equal(SecureStoragePlugin._store.has('mn0'), false)
+})
+
+await scenario('recoverable detection excludes vaulted hashed keys and reports candidates', async () => {
+  reset({ secrets: { [target]: phrase } })
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'ios', canRecover: () => false }),
+    { status: 'none', platform: 'ios', recoverable: false }
+  )
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'ios', canRecover: walletHash => walletHash === hash }),
+    { status: 'found', platform: 'ios', recoverable: true }
+  )
+})
+
+await scenario('recoverable detection validates legacy keys and filters vaulted hashes', async () => {
+  reset({ secrets: { mn: phrase } })
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'ios', canRecover: () => false }),
+    { status: 'none', platform: 'ios', recoverable: false }
+  )
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'ios', canRecover: walletHash => walletHash === hash }),
+    { status: 'found', platform: 'ios', recoverable: true }
+  )
+
+  reset({ secrets: { mn: 'not a valid mnemonic' } })
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'ios', canRecover: () => true }),
+    { status: 'none', platform: 'ios', recoverable: false }
+  )
+})
+
+await scenario('recoverable detection reports unavailable platforms and listing failures', async () => {
+  reset({ secrets: { [target]: phrase } })
+  assert.deepEqual(
+    await detectRecoverableNativeWallets({ platform: 'web', canRecover: () => true }),
+    { status: 'unavailable', platform: 'web', reason: 'not-native', recoverable: false }
+  )
+
+  SecureStoragePlugin.keys = async () => { throw new Error('device locked') }
+  try {
+    assert.deepEqual(
+      await detectRecoverableNativeWallets({ platform: 'ios', canRecover: () => true }),
+      { status: 'unavailable', platform: 'ios', reason: 'keys-failed', recoverable: false }
+    )
+  } finally {
+    SecureStoragePlugin.keys = originalKeys
+  }
 })
 
 await scenario('deleted target hash is never restored or written', async () => {
