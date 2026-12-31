@@ -148,6 +148,50 @@ export async function detectNativeWalletKeys (options: NativeKeyDetectionOptions
   }
 }
 
+interface NativeRecoverableDetectionOptions {
+  platform?: string
+  canRecover: (walletHash: string) => boolean
+}
+
+/**
+ * Report whether native secure storage contains at least one mnemonic that is
+ * not already present in the vault and can therefore be recovered. Hashed keys
+ * are matched by name; legacy keys are validated and hashed without exposing
+ * their values.
+ */
+export async function detectRecoverableNativeWallets (options: NativeRecoverableDetectionOptions) {
+  const platform = options.platform || Capacitor.getPlatform()
+  if (!isNativeMigrationPlatform(platform)) {
+    return { status: 'unavailable' as const, platform, reason: 'not-native', recoverable: false }
+  }
+
+  try {
+    const keys = await listNativeKeys()
+    for (const key of keys) {
+      const hashed = /^mn_([a-f0-9]{64})$/.exec(key)
+      if (hashed) {
+        const walletHash = hashed[1]
+        if (walletHash && options.canRecover(walletHash)) {
+          return { status: 'found' as const, platform, recoverable: true }
+        }
+        continue
+      }
+
+      const legacy = /^mn(?:0|([1-9]\d*))?$/.exec(key)
+      if (!legacy) continue
+      const stored = await readLegacyMnemonicAt(Number(legacy[1] || 0), key)
+      if (stored.fatal || !stored.mnemonic) continue
+      if (!validateMnemonic(stored.mnemonic, wordlists.EN)) continue
+      if (options.canRecover(computeWalletHash(stored.mnemonic))) {
+        return { status: 'found' as const, platform, recoverable: true }
+      }
+    }
+    return { status: 'none' as const, platform, recoverable: false }
+  } catch {
+    return { status: 'unavailable' as const, platform, reason: 'keys-failed', recoverable: false }
+  }
+}
+
 async function readNativeKey (key: string) {
   try {
     const result = await SecureStoragePlugin.get({ key })

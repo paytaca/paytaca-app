@@ -108,6 +108,29 @@
                 </div>
               </div>
             </transition>
+
+            <transition appear @enter="onButtonEnter" :style="{ '--delay': '0.7s' }">
+              <div
+                v-if="nativeRecoveryAvailable"
+                id="recover-from-device"
+                class="action-glass-card pt-card bg-grad text-bow"
+                :class="[
+                  getDarkModeClass(darkMode),
+                  recoveringNative ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                ]"
+                @click="recoverFromDevice"
+              >
+                <div class="action-icon-wrapper">
+                  <div class="row justify-center">
+                    <q-icon name="mdi-shield-key-outline" class="col-12" :color="darkMode ? 'primary' : 'black'" size="29px"></q-icon>
+                  </div>
+                </div>
+                <div class="action-content">
+                  <div class="text-subtitle1 q-mb-xs">{{ $t('RecoverFromDevice', {}, 'Recover from device') }}</div>
+                  <div class="text-body2 q-mt-xs">{{ $t('RecoverNativeWallets', {}, 'Recover wallets from this device') }}</div>
+                </div>
+              </div>
+            </transition>
           </div>
 
           <!-- Back Button with Animation -->
@@ -131,15 +154,6 @@
           {{ $t('NoInternetConnectionNotice') }} &#128533;
         </div>
       </div>
-      <q-btn
-        v-if="nativeRecoveryAvailable"
-        flat
-        no-caps
-        icon="mdi-shield-key-outline"
-        :label="$t('RecoverNativeWallets', {}, 'Recover wallets from this device')"
-        :loading="recoveringNative"
-        @click="recoverFromDevice"
-      />
     </div>
     <!-- Step 1: Seed Phrase Generation with Animation -->
     <!-- Also show during wallet restoration -->
@@ -750,7 +764,7 @@ import { Wallet, storeMnemonic, generateMnemonic, computeWalletHash } from '../.
 import { getMnemonic, getPin } from '../../wallet'
 import { validateMnemonic, wordlists } from 'bip39'
 const EN_WORDLIST = wordlists.EN
-import { recoverNativeWallets } from 'src/wallet/mnemonic-migration'
+import { recoverNativeWallets, detectRecoverableNativeWallets } from 'src/wallet/mnemonic-migration'
 import { isNativeMigrationPlatform } from 'src/wallet/secure-storage-migration'
 import { isDeletedWalletHash, vaultHasUsableWallet } from 'src/utils/wallet-storage'
 import { assertVaultRestoreCommitAllowed } from 'src/utils/indexed-db-rollback/rollback-vuex-storage'
@@ -877,6 +891,8 @@ export default {
       walletRestoreInProgress: false,
       walletRestoreError: '',
       recoveringNative: false,
+      nativeRecoverableFound: false,
+      nativeRecoveryCheckId: 0,
       restoreAttemptId: 0,
       mnemonicVerified: false,
       pinDialogAction: '',
@@ -948,6 +964,7 @@ export default {
         this.useTextArea = false
         this.walletRestoreError = ''
         this.walletRestoreInProgress = false
+        this.checkNativeRecoveryCandidates()
         this.restoreAttemptId += 1
 
         // If user lands back on the main /accounts view and is already blocked by tier limits,
@@ -1041,8 +1058,13 @@ export default {
     },
     nativeRecoveryAvailable () {
       return isNativeMigrationPlatform() &&
-        !this.hasUsableVaultWallet &&
-        (this.isVaultEmpty || this.nativeWalletDetected || this.$store.getters['global/isUnlocked'])
+        this.nativeRecoverableFound &&
+        (
+          this.isVaultEmpty ||
+          this.nativeWalletDetected ||
+          !this.$store.getters['global/lockApp'] ||
+          this.$store.getters['global/isUnlocked']
+        )
     },
     walletNameTaken () {
       return isWalletNameTaken(this.walletName)
@@ -1847,19 +1869,46 @@ export default {
       }
       return { valid: true, error: '' }
     },
+    getVaultWalletHash (entry) {
+      return entry?.wallet?.bch?.walletHash ||
+        entry?.wallet?.BCH?.walletHash ||
+        entry?.BCH?.walletHash ||
+        entry?.bch?.walletHash ||
+        entry?.walletHash ||
+        null
+    },
+    canRecoverNativeWalletHash (hash) {
+      if (!hash || isDeletedWalletHash(hash)) return false
+      const vault = this.$store.getters['global/getVault'] || []
+      return !vault.some(entry => this.getVaultWalletHash(entry) === hash)
+    },
+    async checkNativeRecoveryCandidates () {
+      const checkId = ++this.nativeRecoveryCheckId
+      this.nativeRecoverableFound = false
+      if (!isNativeMigrationPlatform()) return
+      const route = this.$route
+      const active = () =>
+        !this._unmounted &&
+        checkId === this.nativeRecoveryCheckId &&
+        this.$route === route
+      try {
+        const result = await detectRecoverableNativeWallets({
+          canRecover: hash => this.canRecoverNativeWalletHash(hash)
+        })
+        if (!active()) return
+        this.nativeRecoverableFound = result.status === 'found'
+      } catch {
+        if (!active()) return
+        this.nativeRecoverableFound = false
+      }
+    },
     async recoverFromDevice () {
       if (!this.nativeRecoveryAvailable || this.recoveringNative) return
       this.recoveringNative = true
       const route = this.$route
       const active = () => !this._unmounted && this.$route === route
       const getVault = () => this.$store.getters['global/getVault'] || []
-      const entryHash = entry =>
-        entry?.wallet?.bch?.walletHash ||
-        entry?.wallet?.BCH?.walletHash ||
-        entry?.BCH?.walletHash ||
-        entry?.bch?.walletHash ||
-        entry?.walletHash ||
-        null
+      const entryHash = entry => this.getVaultWalletHash(entry)
       const previousActiveIndex = this.$store.getters['global/getWalletIndex']
       const previousActiveEntry = Number.isInteger(previousActiveIndex)
         ? getVault()[previousActiveIndex]
@@ -1867,9 +1916,7 @@ export default {
       const previousActiveHash = previousActiveEntry && !previousActiveEntry.deleted
         ? entryHash(previousActiveEntry)
         : null
-      const canRecover = hash => active() &&
-        !isDeletedWalletHash(hash) &&
-        !getVault().some(entry => entryHash(entry) === hash)
+      const canRecover = hash => active() && this.canRecoverNativeWalletHash(hash)
       let authenticated = false
       let firstRecoveredIndex = null
       try {
@@ -1923,6 +1970,7 @@ export default {
           })
           await this.$router.replace('/')
         } else {
+          this.checkNativeRecoveryCandidates()
           this.$q.notify({
             type: 'warning',
             message: failed
@@ -3462,6 +3510,7 @@ export default {
     }
   },
   async mounted () {
+    this.checkNativeRecoveryCandidates()
     this.isOnboarding = this.isVaultEmpty
     
     // Check subscription status on mount to enable/disable buttons
@@ -3552,6 +3601,7 @@ export default {
   },
   beforeUnmount () {
     this._unmounted = true
+    this.nativeRecoveryCheckId += 1
     // Drop the seed phrase and backup phrase references so they can be garbage collected
     this.mnemonic = ''
     this.seedPhraseBackup = null

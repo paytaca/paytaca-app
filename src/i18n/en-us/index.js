@@ -2629,6 +2629,7 @@ export default {
   RecoverGiftCompleted: "Recover gift completed!",
   RecoverGiftDescription: "Recover gift of {amount} BCH. Proceed?",
   RecoverIfUnclaimed: "Recover if unclaimed",
+  RecoverFromDevice: "Recover from device",
   RecoverNativeWallets: "Recover wallets from this device",
   Recovered: "Recovered",
   RecoveringGift: "Recovering gift...",
