@@ -51,7 +51,7 @@
                   :model-value="shiftAmountDisplay"
                   :readonly="readonlyState"
                   @pointerdown="openCustomKeyboard('deposit')"
-                  @focus="openCustomKeyboard('deposit')"
+                  @focus="onAmountFocus('deposit')"
                   @keydown="onKeyboardInput"
                 >
                   <template v-slot:append>
@@ -62,7 +62,6 @@
             </div>
 
             <KeyboardTooltip v-if="showTooltip" :dark-mode="darkMode" :key="'tip-' + tipCounter" />
-            <div v-if="errorMsg" class="swap-error">{{ errorMsg }}</div>
           </div>
 
           <div class="swap-arrow-wrapper">
@@ -117,7 +116,7 @@
                   :model-value="settleAmountDisplay"
                   :readonly="readonlyState"
                   @pointerdown="openCustomKeyboard('settle')"
-                  @focus="openCustomKeyboard('settle')"
+                  @focus="onAmountFocus('settle')"
                   @keydown="onKeyboardInput"
                 >
                   <template v-slot:append>
@@ -129,9 +128,15 @@
 
             <div v-if="settleAmount && shiftAmount && convertionRate" class="swap-received-rate">
               1 {{ deposit.coin }} = {{ formattedRate }} {{ settle.coin }}
+              <q-icon name="info_outline" size="14px" class="swap-rate-info">
+                <q-tooltip anchor="top middle" self="bottom middle">
+                  {{ $t('SwapRateDisclaimer', {}, 'Rates are indicative and may vary slightly with the final deposit amount.') }}
+                </q-tooltip>
+              </q-icon>
             </div>
           </div>
         </div>
+        <div v-if="errorMsg" class="swap-error">{{ errorMsg }}</div>
 
         <div
           v-if="canSelectSettle && !isToBCH"
@@ -459,11 +464,18 @@ export default {
       this.showKeyboardTooltip()
     },
     openCustomKeyboard (field = 'deposit') {
-      this.editingField = field === 'settle' ? 'settle' : 'deposit'
+      const nextField = field === 'settle' ? 'settle' : 'deposit'
+      const fieldChanged = nextField !== this.editingField
+      this.editingField = nextField
       this.readonlyState = true
       this.customKeyboardState = 'show'
       this.autoDismissArmed = false
       this.clearAutoDismissKeyboardTimer()
+      if (fieldChanged && this.errorMsg) this.checkErrorMsg()
+    },
+    onAmountFocus (field) {
+      if (this.customKeyboardState === 'show' && this.editingField === field) return
+      this.openCustomKeyboard(field)
     },
     markAmountEdited () {
       if (this.customKeyboardState !== 'show') return
@@ -578,10 +590,20 @@ export default {
 
       vm.shiftAmount = 0
       vm.settleAmount = 0
+      vm.convertionRate = ''
+      vm.minimum = '~'
+      vm.maximum = '~'
+      vm.pairUnavailable = false
+      vm.rateErrorMessage = ''
+      vm.invalidAmount = false
+      vm.errorMsg = ''
+      vm.hasError = false
+      vm.amountLoaded = true
       vm.settleAddress = ''
       vm.refundAddress = ''
       vm.editingField = 'deposit'
       vm.quoteRequestId++
+      vm.dismissCustomKeyboard()
     },
     swapCoin () {
       const vm = this
@@ -709,6 +731,19 @@ export default {
       vm.errorMsg = ''
       vm.hasError = false
 
+      const formatLimitError = (limit, key, fallback) => {
+        let displayLimit = String(limit)
+        let coin = vm.deposit.coin
+        if (vm.editingField === 'settle' && Number(vm.convertionRate) > 0) {
+          const converted = depositToSettleAmount(limit, vm.convertionRate)
+          if (converted) {
+            displayLimit = converted
+            coin = vm.settle.coin
+          }
+        }
+        return vm.$t(key, { amount: formatWithLocale(displayLimit, { max: 8 }), coin }, fallback)
+      }
+
       if (vm.pairUnavailable) {
         vm.errorMsg = vm.$t('PairNotAvailable', {}, 'This pair is not available right now. Choose another coin.')
         vm.hasError = true
@@ -721,9 +756,9 @@ export default {
       } else if (vm.invalidAmount) {
         vm.errorMsg = vm.$t('InvalidAmount', {}, 'Invalid amount')
       } else if (!isNaN(min) && !isNaN(amount) && min > amount) {
-        vm.errorMsg = vm.$t('RampMinimumAmount', { amount: formatWithLocale(vm.minimum, { max: 8 }), coin: vm.deposit.coin }, 'Minimum {amount} {coin}')
+        vm.errorMsg = formatLimitError(vm.minimum, 'RampMinimumAmount', 'Minimum {amount} {coin}')
       } else if (!isNaN(max) && !isNaN(amount) && max < amount) {
-        vm.errorMsg = vm.$t('RampMaximumAmount', { amount: formatWithLocale(vm.maximum, { max: 8 }), coin: vm.deposit.coin }, 'Maximum {amount} {coin}')
+        vm.errorMsg = formatLimitError(vm.maximum, 'RampMaximumAmount', 'Maximum {amount} {coin}')
       }
 
       // balance checking - compare with dynamically generated address
@@ -1333,6 +1368,12 @@ export default {
     font-size: 12px;
     text-align: right;
     opacity: 0.6;
+  }
+
+  .swap-rate-info {
+    margin-left: 4px;
+    vertical-align: middle;
+    cursor: help;
   }
 
   .address-panel {
