@@ -274,6 +274,7 @@ const phrases = {
       SlippageToleranceDescription: "The swap will be reverted if price changes unfavorably by this percentage",
       SlpAddress: "SLP Address",
       SlpAddresses: "SLP Addresses",
+      SwapRateDisclaimer: "Rates are indicative and may vary slightly with the final deposit amount.",
       SwapRatio: "Swap ratio",
       SwapAgain: "Swap Again",
       SwapFrom: "Swap from",

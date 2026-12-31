@@ -11,7 +11,10 @@
     <q-card class="br-15 pt-card-2" :class="getDarkModeClass(darkMode)">
       <q-card-section>
         <div class="swap-stack">
-          <div class="swap-panel" :class="getDarkModeClass(darkMode)">
+          <div
+            class="swap-panel"
+            :class="[getDarkModeClass(darkMode), { 'swap-panel--active': activeAmountField === 'deposit' }]"
+          >
             <div class="swap-panel-header">
               <span class="swap-panel-title">{{ $t('YouSend', {}, 'You send') }}</span>
               <span v-if="deposit.coin === 'BCH'" class="swap-panel-balance">
@@ -47,7 +50,8 @@
                   inputmode="none"
                   :model-value="shiftAmountDisplay"
                   :readonly="readonlyState"
-                  @focus="openCustomKeyboard(true)"
+                  @pointerdown="openCustomKeyboard('deposit')"
+                  @focus="onAmountFocus('deposit')"
                   @keydown="onKeyboardInput"
                 >
                   <template v-slot:append>
@@ -58,7 +62,6 @@
             </div>
 
             <KeyboardTooltip v-if="showTooltip" :dark-mode="darkMode" :key="'tip-' + tipCounter" />
-            <div v-if="errorMsg" class="swap-error">{{ errorMsg }}</div>
           </div>
 
           <div class="swap-arrow-wrapper">
@@ -76,7 +79,10 @@
             </div>
           </div>
 
-          <div class="swap-panel" :class="getDarkModeClass(darkMode)">
+          <div
+            class="swap-panel"
+            :class="[getDarkModeClass(darkMode), { 'swap-panel--active': activeAmountField === 'settle' }]"
+          >
             <div class="swap-panel-header">
               <span class="swap-panel-title">{{ $t('YouReceive', {}, 'You receive') }}</span>
             </div>
@@ -100,20 +106,37 @@
                 <q-icon v-if="canSelectSettle" name="expand_more" class="token-chevron" />
               </button>
 
-              <div class="swap-received">
-                <q-skeleton v-if="!amountLoaded && shiftAmount" type="text" width="60%" class="swap-received-skeleton" />
-                <template v-else>
-                  <span class="swap-received-value">{{ formattedSettleAmount }}</span>
-                  <span class="swap-amount-ticker">{{ settle.coin }}</span>
-                </template>
+              <div class="swap-amount">
+                <q-input
+                  dense
+                  borderless
+                  input-class="swap-amount-field"
+                  :dark="darkMode"
+                  inputmode="none"
+                  :model-value="settleAmountDisplay"
+                  :readonly="readonlyState"
+                  @pointerdown="openCustomKeyboard('settle')"
+                  @focus="onAmountFocus('settle')"
+                  @keydown="onKeyboardInput"
+                >
+                  <template v-slot:append>
+                    <span class="swap-amount-ticker">{{ settle.coin }}</span>
+                  </template>
+                </q-input>
               </div>
             </div>
 
             <div v-if="settleAmount && shiftAmount && convertionRate" class="swap-received-rate">
               1 {{ deposit.coin }} = {{ formattedRate }} {{ settle.coin }}
+              <q-icon name="info_outline" size="14px" class="swap-rate-info">
+                <q-tooltip anchor="top middle" self="bottom middle">
+                  {{ $t('SwapRateDisclaimer', {}, 'Rates are indicative and may vary slightly with the final deposit amount.') }}
+                </q-tooltip>
+              </q-icon>
             </div>
           </div>
         </div>
+        <div v-if="errorMsg" class="swap-error">{{ errorMsg }}</div>
 
         <div
           v-if="canSelectSettle && !isToBCH"
@@ -245,7 +268,7 @@
       :custom-keyboard-state="customKeyboardState"
       v-on:addKey="setAmount"
       v-on:makeKeyAction="makeKeyAction"
-      @backPressed="customKeyboardState = 'dismiss'"
+      @backPressed="dismissCustomKeyboard"
     />
     </div>
 </template>
@@ -266,7 +289,12 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType
 } from 'src/utils/address-generation-utils'
-import { CHAIN_LABELS, markSwapOrderPaid } from 'src/utils/crypto-swap-utils'
+import {
+  CHAIN_LABELS,
+  depositToSettleAmount,
+  markSwapOrderPaid,
+  settleToDepositAmount
+} from 'src/utils/crypto-swap-utils'
 // import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
 // import { ConsensusCommon, vmNumberToBigInt } from '@bitauth/libauth'
 
@@ -346,12 +374,28 @@ export default {
       depositInfoState: 'created',
       readonlyState: false,
       customKeyboardState: 'dismiss',
-      scanTarget: 'refund'
+      scanTarget: 'refund',
+      editingField: 'deposit',
+      quoteRequestId: 0,
+      autoDismissKeyboardTimer: null,
+      autoDismissArmed: false
     }
   },
   watch: {
     state (val) {
       this.$emit('update:state', val)
+    },
+    shiftAmount () {
+      this.scheduleAutoDismissKeyboard()
+    },
+    settleAmount () {
+      this.scheduleAutoDismissKeyboard()
+    },
+    amountLoaded () {
+      this.scheduleAutoDismissKeyboard()
+    },
+    convertionRate () {
+      this.scheduleAutoDismissKeyboard()
     }
   },
   emits: ['update:state', 'shift-created'],
@@ -419,58 +463,80 @@ export default {
       e.preventDefault()
       this.showKeyboardTooltip()
     },
-    openCustomKeyboard (state) {
-      this.readonlyState = state
-
-      if (state) {
-        this.customKeyboardState = 'show'
-      } else {
-        this.customKeyboardState = 'dismiss'
-      }
+    openCustomKeyboard (field = 'deposit') {
+      const nextField = field === 'settle' ? 'settle' : 'deposit'
+      const fieldChanged = nextField !== this.editingField
+      this.editingField = nextField
+      this.readonlyState = true
+      this.customKeyboardState = 'show'
+      this.autoDismissArmed = false
+      this.clearAutoDismissKeyboardTimer()
+      if (fieldChanged && this.errorMsg) this.checkErrorMsg()
     },
-    setAmount (key) {      
-      let receiveAmount, finalAmount
-      receiveAmount = this.shiftAmount
-
-      receiveAmount = receiveAmount === null ? '' : receiveAmount
-        if (key === '.' && receiveAmount === '') {
-          finalAmount = '0.'
-        } else {
-          finalAmount = receiveAmount.toString()
-          const hasPeriod = finalAmount.indexOf('.')
-          if (hasPeriod < 1) {
-            if (Number(finalAmount) === 0 && Number(key) > 0) {
-              finalAmount = key
-            } else {
-              // Check amount if still zero
-              if (Number(finalAmount) === 0 && Number(finalAmount) === Number(key)) {
-                finalAmount = 0
-              } else {
-                finalAmount += key.toString()
-              }
-            }
-          } else {
-            finalAmount += key !== '.' ? key.toString() : ''
-          }
-        }
-        this.shiftAmount = finalAmount
-        this.hideKeyboardTooltip()
-        this.updateConvertionRate()        
+    onAmountFocus (field) {
+      if (this.customKeyboardState === 'show' && this.editingField === field) return
+      this.openCustomKeyboard(field)
+    },
+    markAmountEdited () {
+      if (this.customKeyboardState !== 'show') return
+      this.autoDismissArmed = true
+      this.scheduleAutoDismissKeyboard()
+    },
+    appendAmountKey (current, key) {
+      const amount = current === null || current === undefined ? '' : current.toString()
+      if (key === '.' && amount === '') return '0.'
+      const hasPeriod = amount.indexOf('.') >= 0
+      if (!hasPeriod) {
+        if (Number(amount) === 0 && Number(key) > 0) return key.toString()
+        if (Number(amount) === 0 && Number(key) === 0) return '0'
+        return amount + key.toString()
+      }
+      return key !== '.' ? amount + key.toString() : amount
+    },
+    setAmount (key) {
+      const field = this.editingField
+      const amountKey = field === 'settle' ? 'settleAmount' : 'shiftAmount'
+      this[amountKey] = this.appendAmountKey(this[amountKey], key)
+      this.hideKeyboardTooltip()
+      this.markAmountEdited()
+      this.updateConvertionRate(field)
     },
     makeKeyAction (action) {
       this.hideKeyboardTooltip()
+      const field = this.editingField
+      const amountKey = field === 'settle' ? 'settleAmount' : 'shiftAmount'
       if (action === 'backspace') {
-        // Backspace
-        this.shiftAmount = String(this.shiftAmount).slice(0, -1)
-        this.updateConvertionRate()        
+        this[amountKey] = String(this[amountKey] ?? '').slice(0, -1)
+        this.markAmountEdited()
+        this.updateConvertionRate(field)
       } else if (action === 'delete') {
-        // Delete
-        this.shiftAmount = '0'
-        this.updateConvertionRate()        
+        this[amountKey] = '0'
+        this.markAmountEdited()
+        this.updateConvertionRate(field)
       } else {
-        this.customKeyboardState = 'dismiss'
-        this.readonlyState = false
+        this.dismissCustomKeyboard()
       }
+    },
+    dismissCustomKeyboard () {
+      this.clearAutoDismissKeyboardTimer()
+      this.autoDismissArmed = false
+      this.customKeyboardState = 'dismiss'
+      this.readonlyState = false
+    },
+    scheduleAutoDismissKeyboard () {
+      this.clearAutoDismissKeyboardTimer()
+      if (!this.autoDismissArmed || this.customKeyboardState !== 'show' || !this.bothAmountsSet) return
+      this.autoDismissKeyboardTimer = setTimeout(() => {
+        this.autoDismissKeyboardTimer = null
+        if (this.autoDismissArmed && this.customKeyboardState === 'show' && this.bothAmountsSet) {
+          this.dismissCustomKeyboard()
+        }
+      }, 2000)
+    },
+    clearAutoDismissKeyboardTimer () {
+      if (!this.autoDismissKeyboardTimer) return
+      clearTimeout(this.autoDismissKeyboardTimer)
+      this.autoDismissKeyboardTimer = null
     },
     selectSourceToken () {
       if (this.mode === 'swap' || !this.isFromBCH) {
@@ -489,7 +555,7 @@ export default {
               this.deposit = coin
             }
             this.refundAddress = ''
-            this.updateConvertionRate()
+            this.updateConvertionRate(this.editingField)
           })
       }
       this.setBCHAddress()
@@ -513,7 +579,7 @@ export default {
             this.settle = coin
           }
           this.settleAddress = ''
-          this.updateConvertionRate()
+          this.updateConvertionRate(this.editingField)
         })
       this.setBCHAddress()
     },
@@ -524,8 +590,20 @@ export default {
 
       vm.shiftAmount = 0
       vm.settleAmount = 0
+      vm.convertionRate = ''
+      vm.minimum = '~'
+      vm.maximum = '~'
+      vm.pairUnavailable = false
+      vm.rateErrorMessage = ''
+      vm.invalidAmount = false
+      vm.errorMsg = ''
+      vm.hasError = false
+      vm.amountLoaded = true
       vm.settleAddress = ''
       vm.refundAddress = ''
+      vm.editingField = 'deposit'
+      vm.quoteRequestId++
+      vm.dismissCustomKeyboard()
     },
     swapCoin () {
       const vm = this
@@ -538,8 +616,9 @@ export default {
 
       vm.settleAddress = ''
       vm.refundAddress = ''
+      vm.editingField = 'deposit'
       vm.setBCHAddress()
-      vm.updateConvertionRate()
+      vm.updateConvertionRate('deposit')
     },
     checkData () {
       const vm = this
@@ -652,6 +731,19 @@ export default {
       vm.errorMsg = ''
       vm.hasError = false
 
+      const formatLimitError = (limit, key, fallback) => {
+        let displayLimit = String(limit)
+        let coin = vm.deposit.coin
+        if (vm.editingField === 'settle' && Number(vm.convertionRate) > 0) {
+          const converted = depositToSettleAmount(limit, vm.convertionRate)
+          if (converted) {
+            displayLimit = converted
+            coin = vm.settle.coin
+          }
+        }
+        return vm.$t(key, { amount: formatWithLocale(displayLimit, { max: 8 }), coin }, fallback)
+      }
+
       if (vm.pairUnavailable) {
         vm.errorMsg = vm.$t('PairNotAvailable', {}, 'This pair is not available right now. Choose another coin.')
         vm.hasError = true
@@ -664,9 +756,9 @@ export default {
       } else if (vm.invalidAmount) {
         vm.errorMsg = vm.$t('InvalidAmount', {}, 'Invalid amount')
       } else if (!isNaN(min) && !isNaN(amount) && min > amount) {
-        vm.errorMsg = vm.$t('RampMinimumAmount', { amount: formatWithLocale(vm.minimum, { max: 8 }), coin: vm.deposit.coin }, 'Minimum {amount} {coin}')
+        vm.errorMsg = formatLimitError(vm.minimum, 'RampMinimumAmount', 'Minimum {amount} {coin}')
       } else if (!isNaN(max) && !isNaN(amount) && max < amount) {
-        vm.errorMsg = vm.$t('RampMaximumAmount', { amount: formatWithLocale(vm.maximum, { max: 8 }), coin: vm.deposit.coin }, 'Maximum {amount} {coin}')
+        vm.errorMsg = formatLimitError(vm.maximum, 'RampMaximumAmount', 'Maximum {amount} {coin}')
       }
 
       // balance checking - compare with dynamically generated address
@@ -686,8 +778,16 @@ export default {
         vm.amountLoaded = true
       }
     },
-    updateConvertionRate: debounce(async function () {
+    updateConvertionRate: debounce(async function (field) {
       const vm = this
+      const source = field === 'settle' ? 'settle' : 'deposit'
+      const typedAmount = source === 'settle' ? vm.settleAmount : vm.shiftAmount
+      const requestId = ++vm.quoteRequestId
+      const clearCounterAmount = () => {
+        if (source === 'deposit') vm.settleAmount = ''
+        else vm.shiftAmount = ''
+      }
+
       vm.invalidAmount = false
       vm.pairUnavailable = false
       vm.rateErrorMessage = ''
@@ -696,60 +796,65 @@ export default {
       vm.minimum = '~'
       vm.maximum = '~'
 
-      //check if valid amount
-      if (vm.shiftAmount) {        
-        if (vm.isAmountValid(vm.shiftAmount)) {
-          vm.convertionRate = 0.0
-
-          // check exchange rate
-          const amount = String(vm.shiftAmount).replace(/,/g, '')
-          const url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network + '?amount=' + amount
-          const resp = await vm.$axios.get(url).catch(function (err) {
-            const response = err && err.response
-            if (!response) {
-              vm.rateErrorMessage = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
-            } else {
-              const body = response.data || {}
-              const sideShiftError = body.error || {}
-              if (response.status === 400 && sideShiftError.code === 'QUOTE_UNAVAILABLE') {
-                if (sideShiftError.depositRangeMin) vm.minimum = sideShiftError.depositRangeMin
-                if (sideShiftError.depositRangeMax) vm.maximum = sideShiftError.depositRangeMax
-                if (!sideShiftError.depositRangeMin && !sideShiftError.depositRangeMax) {
-                  vm.rateErrorMessage = sideShiftError.message || vm.$t('RampQuoteUnavailable', {}, 'This amount is outside the allowed range for this pair.')
-                }
-              } else if (response.status === 400) {
-                vm.pairUnavailable = true
-              } else if (response.status === 429) {
-                vm.rateErrorMessage = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
-              } else {
-                vm.rateErrorMessage = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
+      if (!typedAmount) {
+        clearCounterAmount()
+        vm.amountLoaded = true
+      } else if (!vm.isAmountValid(typedAmount)) {
+        vm.invalidAmount = true
+        clearCounterAmount()
+        vm.amountLoaded = true
+      } else {
+        vm.convertionRate = 0.0
+        const amount = String(typedAmount).replace(/,/g, '')
+        let url = 'https://sideshift.ai/api/v2/pair/' + vm.deposit.coin + '-' + vm.deposit.network + '/' + vm.settle.coin + '-' + vm.settle.network
+        if (source === 'deposit') url += '?amount=' + amount
+        const resp = await vm.$axios.get(url).catch(function (err) {
+          if (requestId !== vm.quoteRequestId) return null
+          const response = err && err.response
+          if (!response) {
+            vm.rateErrorMessage = vm.$t('RampQuoteNetworkError', {}, "Couldn't reach SideShift. Check your internet connection and try again.")
+          } else {
+            const body = response.data || {}
+            const sideShiftError = body.error || {}
+            if (response.status === 400 && sideShiftError.code === 'QUOTE_UNAVAILABLE') {
+              if (sideShiftError.depositRangeMin) vm.minimum = sideShiftError.depositRangeMin
+              if (sideShiftError.depositRangeMax) vm.maximum = sideShiftError.depositRangeMax
+              if (!sideShiftError.depositRangeMin && !sideShiftError.depositRangeMax) {
+                vm.rateErrorMessage = sideShiftError.message || vm.$t('RampQuoteUnavailable', {}, 'This amount is outside the allowed range for this pair.')
               }
+            } else if (response.status === 400) {
+              vm.pairUnavailable = true
+            } else if (response.status === 429) {
+              vm.rateErrorMessage = vm.$t('RampTooManyRequests', {}, 'Too many requests. Please wait a moment and try again.')
+            } else {
+              vm.rateErrorMessage = vm.$t('RampServiceUnavailable', {}, 'SideShift is temporarily unavailable. Please try again in a moment.')
             }
+          }
+          vm.convertionRate = ''
+          clearCounterAmount()
+          vm.amountLoaded = true
+          return null
+        })
+
+        if (requestId !== vm.quoteRequestId) return
+        if (resp) {
+          const rate = parseFloat(resp.data?.rate)
+          if (!Number.isFinite(rate) || rate <= 0) {
             vm.convertionRate = ''
-            vm.settleAmount = ''
-            vm.amountLoaded = true
-            return null
-          })
-
-          if (resp) {
-            vm.convertionRate = parseFloat(resp.data.rate)
-            const shift = parseFloat(vm.shiftAmount)
-
-            vm.settleAmount = shift * vm.convertionRate
-            vm.settleAmount = vm.settleAmount.toFixed(8)
+            clearCounterAmount()
+            vm.rateErrorMessage = vm.$t('RampQuoteUnavailable', {}, 'This amount is outside the allowed range for this pair.')
+          } else {
+            vm.convertionRate = rate
+            if (source === 'deposit') {
+              vm.settleAmount = depositToSettleAmount(amount, rate)
+            } else {
+              vm.shiftAmount = settleToDepositAmount(amount, rate)
+            }
             vm.minimum = resp.data.min
             vm.maximum = resp.data.max
-
-            vm.amountLoaded = true
           }
-        } else {
-          vm.invalidAmount = true
-          vm.settleAmount = ''
-          vm.amountLoaded = true // Set to true to stop skeleton loader for invalid amounts
+          vm.amountLoaded = true
         }
-      } else {
-        vm.settleAmount = ''
-        vm.amountLoaded = true // Set to true to stop skeleton loader when shiftAmount is empty
       }
       await vm.checkErrorMsg()
       vm.setBCHAddress()
@@ -960,9 +1065,6 @@ export default {
     canSelectSettle () {
       return !this.isSettleLocked
     },
-    formattedSettleAmount () {
-      return formatWithLocale(this.settleAmount || 0, { max: 8 })
-    },
     formattedRate () {
       if (!this.convertionRate) return ''
       return formatWithLocale(parseFloat(this.convertionRate).toFixed(8), { max: 8 })
@@ -971,6 +1073,20 @@ export default {
       const amount = this.shiftAmount
       if (amount === '' || amount === null || amount === undefined) return ''
       return formatWithLocale(amount, { preserveTrailingDecimals: true })
+    },
+    settleAmountDisplay () {
+      const amount = this.settleAmount
+      if (amount === '' || amount === null || amount === undefined) return ''
+      return formatWithLocale(amount, { preserveTrailingDecimals: true })
+    },
+    activeAmountField () {
+      return this.customKeyboardState === 'show' ? this.editingField : ''
+    },
+    bothAmountsSet () {
+      return Boolean(this.amountLoaded) &&
+        Number(this.convertionRate) > 0 &&
+        Number(this.shiftAmount) > 0 &&
+        Number(this.settleAmount) > 0
     },
     canSwitchDirection () {
       return !this.isSettleLocked
@@ -994,6 +1110,9 @@ export default {
     await vm.setBCHAddress()
 
     vm.getTokenList()
+  },
+  beforeUnmount () {
+    this.clearAutoDismissKeyboardTimer()
   }
 }
 </script>
@@ -1017,11 +1136,21 @@ export default {
     border-radius: 16px;
     padding: 12px 14px;
     background: rgba(0, 0, 0, 0.02);
-    transition: border-color 0.2s ease, background 0.2s ease;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 
     &.dark {
       border-color: rgba(255, 255, 255, 0.1);
       background: rgba(255, 255, 255, 0.04);
+    }
+
+    &.swap-panel--active {
+      border-color: var(--q-primary);
+      background: color-mix(in srgb, var(--q-primary) 8%, rgba(0, 0, 0, 0.02));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--q-primary) 20%, transparent);
+
+      &.dark {
+        background: color-mix(in srgb, var(--q-primary) 14%, rgba(255, 255, 255, 0.04));
+      }
     }
   }
 
@@ -1234,33 +1363,17 @@ export default {
     }
   }
 
-  .swap-received {
-    display: flex;
-    align-items: baseline;
-    justify-content: flex-end;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .swap-received-value {
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .swap-received-skeleton {
-    margin-left: auto;
-  }
-
   .swap-received-rate {
     margin-top: 6px;
     font-size: 12px;
     text-align: right;
     opacity: 0.6;
+  }
+
+  .swap-rate-info {
+    margin-left: 4px;
+    vertical-align: middle;
+    cursor: help;
   }
 
   .address-panel {

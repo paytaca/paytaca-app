@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import {
+  depositToSettleAmount,
   isSwapOrderPaid,
   isTerminalSwapStatus,
   markSwapOrderPaid,
   networkName,
   normalizeShiftStatus,
   parseShiftExpiry,
+  settleToDepositAmount,
 } from '../src/utils/crypto-swap-utils.js'
 
 function makeStorage (initial = {}) {
@@ -95,6 +97,26 @@ describe('crypto swap status model', () => {
       assert.equal(parseShiftExpiry('not-a-date'), null)
       assert.equal(parseShiftExpiry(Number.NaN), null)
       assert.equal(parseShiftExpiry(Number.POSITIVE_INFINITY), null)
+    })
+  })
+
+  describe('swap amount conversion', () => {
+    it('converts deposit amounts to settle amounts and back', () => {
+      assert.equal(depositToSettleAmount('0.01', 263.36574), '2.6336574')
+      assert.equal(settleToDepositAmount('2.6336574', 263.36574), '0.01')
+      assert.equal(depositToSettleAmount('1', 263.36), '263.36')
+      assert.equal(settleToDepositAmount('100', 263.36), '0.37970838')
+      assert.equal(depositToSettleAmount('2', 0.0036602), '0.0073204')
+      assert.equal(settleToDepositAmount('0.0073204', 0.0036602), '2')
+      assert.equal(settleToDepositAmount('0.01', 0.0036602), '2.73209114')
+    })
+
+    it('returns empty for invalid amounts or rates', () => {
+      assert.equal(depositToSettleAmount('', 263.36), '')
+      assert.equal(depositToSettleAmount('0', 263.36), '')
+      assert.equal(depositToSettleAmount('1', 0), '')
+      assert.equal(settleToDepositAmount('abc', 263.36), '')
+      assert.equal(settleToDepositAmount('1', Number.NaN), '')
     })
   })
 

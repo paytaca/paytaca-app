@@ -3371,6 +3371,7 @@ export default {
   SwapOrderNotFound: "Swap order not found.",
   SwapProcessing: "Processing swap",
   SwapProcessingDesc: "Deposit confirmed. SideShift is processing your swap.",
+  SwapRateDisclaimer: "Rates are indicative and may vary slightly with the final deposit amount.",
   SwapRatio: "Swap ratio",
   SwapRefundQueued: "Refund queued",
   SwapRefundQueuedDesc: "A refund is queued for this swap.",

@@ -47,6 +47,25 @@ export function isTerminalSwapStatus (status) {
   return TERMINAL_SWAP_STATUSES.includes(status)
 }
 
+function normalizeSwapAmount (value) {
+  if (!Number.isFinite(value) || value <= 0) return ''
+  return value.toFixed(8).replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1')
+}
+
+export function depositToSettleAmount (depositAmount, rate) {
+  const amount = Number(depositAmount)
+  const price = Number(rate)
+  if (!Number.isFinite(amount) || !Number.isFinite(price) || price <= 0) return ''
+  return normalizeSwapAmount(amount * price)
+}
+
+export function settleToDepositAmount (settleAmount, rate) {
+  const amount = Number(settleAmount)
+  const price = Number(rate)
+  if (!Number.isFinite(amount) || !Number.isFinite(price) || price <= 0) return ''
+  return normalizeSwapAmount(amount / price)
+}
+
 export function parseShiftExpiry (expiresAt) {
   if (expiresAt === null || expiresAt === undefined || expiresAt === '') return null
   if (typeof expiresAt === 'number') {
