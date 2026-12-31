@@ -138,9 +138,13 @@ export default {
     type: {
       type: String,
       default: 'created'
+    },
+    redirectOnManual: {
+      type: Boolean,
+      default: false
     }
   },
-  emits: ['retry', 'done'],
+  emits: ['retry', 'done', 'sent', 'redirect'],
   components: {
     ProgressLoader
   },
@@ -221,38 +225,45 @@ export default {
       const vm = this
       vm.processing = true
       vm.sendFailed = false
-      const mnemonic = await getMnemonic(vm.$store.getters['global/getWalletIndex']).catch(() => null)
-      const wallet = new Wallet(mnemonic)
-
-      const amount = parseFloat(vm.shiftInfo.shift_info.deposit.amount)
-
-      const changeAddress = await getChangeAddress('bch', { isChipnet: wallet.BCH.isChipnet })
-      await wallet.BCH.sendBch(amount, vm.shiftInfo.shift_info.deposit.address, changeAddress).then(function (result, err) {
-        if (result.success) {
-          console.log('success')
+      let sent = false
+      try {
+        const mnemonic = await getMnemonic(vm.$store.getters['global/getWalletIndex']).catch(() => null)
+        if (!mnemonic) throw new Error('Wallet unavailable')
+        const wallet = new Wallet(mnemonic)
+        const amount = parseFloat(vm.shiftInfo.shift_info.deposit.amount)
+        const changeAddress = await getChangeAddress('bch', { isChipnet: wallet.BCH.isChipnet })
+        const result = await wallet.BCH.sendBch(amount, vm.shiftInfo.shift_info.deposit.address, changeAddress)
+        if (result && result.success) {
+          sent = true
         } else {
           vm.sendFailed = true
           vm.expireShift()
         }
-      }).catch((error) => {
-        console.log(error)
+      } catch (error) {
+        console.error(error)
         vm.sendFailed = true
         vm.expireShift()
-      })
-      vm.processing = false
+      } finally {
+        vm.processing = false
+      }
+      if (sent) {
+        vm.$emit('sent', vm.shiftData)
+      }
     },
     async expireShift () {
       const vm = this
-      const shiftId = vm.shiftData.id
-
-      const response = await vm.$axios.post(
-        vm.baseUrl + '/ramp/expire',
-        {
-          shift_id: shiftId
-        }
-      ).catch(function () {
-        vm.error = true
-      })
+      const shiftId = vm.shiftData?.shift_id
+      if (!shiftId) return
+      try {
+        await vm.$axios.post(
+          vm.baseUrl + '/ramp/expire',
+          {
+            shift_id: shiftId
+          }
+        )
+      } catch (error) {
+        console.error(error)
+      }
     }
   },
   async mounted () {
@@ -263,7 +274,10 @@ export default {
     vm.depositAddress = vm.shiftInfo.shift_info.deposit.address
     vm.state = vm.type
     if (vm.state === 'created') {
-      // Generate BCH address dynamically for comparison
+      if (vm.redirectOnManual && vm.shiftInfo.shift_info.deposit.coin !== 'BCH') {
+        vm.$emit('redirect', vm.shiftData)
+        return
+      }
       const addressIndex = vm.$store.getters['global/getLastAddressIndex']('bch')
       const validAddressIndex = typeof addressIndex === 'number' && addressIndex >= 0 ? addressIndex : 0
       const bchAddress = await generateReceivingAddress({
@@ -272,11 +286,16 @@ export default {
         addressIndex: validAddressIndex,
         isChipnet: vm.$store.getters['global/isChipnet']
       })
-      
+
       if (vm.shiftInfo.shift_info.deposit.coin === 'BCH' && bchAddress && vm.refundAddress === bchAddress) {
         vm.sendBCH = true
+        vm.processing = true
+        vm.isloaded = true
         await vm.sendingBCH()
+      } else if (vm.redirectOnManual) {
+        vm.$emit('redirect', vm.shiftData)
       } else {
+        vm.isloaded = true
         vm.countingDown()
       }
     } else if (vm.state === 'history') {
@@ -285,9 +304,10 @@ export default {
       } else {
         vm.countingDown()
       }
+      vm.isloaded = true
+    } else {
+      vm.isloaded = true
     }
-
-    vm.isloaded = true
   },
   beforeUnmount () {
     clearInterval(this.countDownInterval)

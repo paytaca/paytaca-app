@@ -232,9 +232,12 @@
     <RampDepositInfo
       :shiftData="shiftData"
       :refundAddress="refundAddress"
-      :type="depositInfoState"      
+      :type="depositInfoState"
+      :redirect-on-manual="mode === 'swap'"
       v-on:retry="updateState('form')"
       v-on:done="reset()"
+      v-on:sent="onShiftSent"
+      v-on:redirect="onShiftRedirect"
     />
   </div>
   <div style="position: fixed; z-index: 10;">
@@ -263,29 +266,11 @@ import {
   generateReceivingAddress,
   getDerivationPathForWalletType
 } from 'src/utils/address-generation-utils'
+import { CHAIN_LABELS, markSwapOrderPaid } from 'src/utils/crypto-swap-utils'
 // import { anyhedgeBackend } from 'src/wallet/anyhedge/backend'
 // import { ConsensusCommon, vmNumberToBigInt } from '@bitauth/libauth'
 
-// SideShift network ids, the chain they belong to, and the token standard for non-native coins
-const CHAIN_LABELS = {
-  bitcoin: 'Bitcoin',
-  bitcoincash: 'Bitcoin Cash',
-  ethereum: 'Ethereum',
-  tron: 'Tron',
-  bsc: 'BNB Smart Chain',
-  solana: 'Solana',
-  polygon: 'Polygon',
-  base: 'Base',
-  arbitrum: 'Arbitrum',
-  optimism: 'Optimism',
-  avax: 'Avalanche',
-  aptos: 'Aptos',
-  ton: 'TON',
-  liquid: 'Liquid',
-  robinhood: 'Robinhood Chain',
-  zksyncera: 'zkSync Era',
-  internal: 'Internal'
-}
+// Token standard for non-native coins on SideShift networks
 const TOKEN_STANDARDS = { ethereum: 'ERC-20', tron: 'TRC-20', bsc: 'BEP-20' }
 const NATIVE_COINS = { ethereum: 'eth', tron: 'trx', bsc: 'bnb' }
 
@@ -369,7 +354,7 @@ export default {
       this.$emit('update:state', val)
     }
   },
-  emits: ['update:state'],
+  emits: ['update:state', 'shift-created'],
   methods: {
     iconSrc,
     getDarkModeClass,
@@ -408,8 +393,27 @@ export default {
     },
     shiftCreated (data) {
       const vm = this
-      vm.updateState('deposit')
       vm.shiftData = data
+      vm.$emit('shift-created', data)
+      vm.updateState('deposit')
+    },
+    goToShiftStatus (shift) {
+      const shiftId = shift?.shift_id
+      if (!shiftId) return
+      this.$router.push({
+        name: 'app-crypto-swap-order',
+        params: { shiftId }
+      })
+    },
+    onShiftRedirect (shift) {
+      if (this.mode !== 'swap') return
+      this.goToShiftStatus(shift || this.shiftData)
+    },
+    onShiftSent (shift) {
+      if (this.mode !== 'swap') return
+      const data = shift || this.shiftData
+      markSwapOrderPaid(data?.shift_id)
+      this.goToShiftStatus(data)
     },
     onKeyboardInput (e) {
       e.preventDefault()
