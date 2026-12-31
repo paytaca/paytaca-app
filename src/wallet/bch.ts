@@ -29,6 +29,12 @@ interface BchSendToken {
   tokenId?: string
 }
 
+interface BchUtxoSelection {
+  amount?: number
+  maxInputs?: number
+  order?: 'asc' | 'desc'
+}
+
 interface BchSendData {
   sender: { walletHash: string, mnemonic: string, derivationPath: string }
   recipients: BchRecipient[]
@@ -37,6 +43,7 @@ interface BchSendData {
   token: BchSendToken | undefined
   broadcast: boolean
   price_id?: string | number
+  utxoSelection?: BchUtxoSelection
 }
 
 interface OutputFiatAmount {
@@ -407,7 +414,7 @@ export class BchWallet {
     }
   }
 
-  async _sendBch (changeAddress: string, token: BchSendToken | undefined, recipients: BchRecipient[], broadcast = true, priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null) {
+  async _sendBch (changeAddress: string, token: BchSendToken | undefined, recipients: BchRecipient[], broadcast = true, priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null, utxoSelection?: BchUtxoSelection) {
     const data: BchSendData = {
       sender: {
         walletHash: this.walletHash,
@@ -425,6 +432,9 @@ export class BchWallet {
     }
     if (priceId) {
       data.price_id = priceId
+    }
+    if (utxoSelection) {
+      data.utxoSelection = utxoSelection
     }
 
     // If fiat amounts are provided, we need to build transaction without broadcasting,
@@ -554,8 +564,9 @@ export class BchWallet {
    * @param {String|Number} priceId - Optional price ID from BIP21 URI
    * @param {Array} fiatAmounts - Optional array of fiat amounts matching recipients order
    * @param {String} fiatCurrency - Optional fiat currency code (e.g., "PHP")
+   * @param {Object} utxoSelection - Optional server-side UTXO selection (amount in sats, maxInputs, order)
    */
-  async sendBch (amount: number | string, address: string, changeAddress: string, token: BchSendToken | undefined, tokenAmount: number | string | undefined, recipients: BchRecipient[] = [], priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null) {
+  async sendBch (amount: number | string, address: string, changeAddress: string, token: BchSendToken | undefined, tokenAmount: number | string | undefined, recipients: BchRecipient[] = [], priceId?: string | number, fiatAmounts: (number | string)[] | null = null, fiatCurrency: string | null = null, utxoSelection?: BchUtxoSelection) {
     const finalRecipients: BchRecipient[] = []
     if (recipients.length > 0) {
       finalRecipients.push(...recipients)
@@ -563,7 +574,7 @@ export class BchWallet {
       finalRecipients.push({ address, amount, tokenAmount })
     }
 
-    return this._sendBch(changeAddress, token, finalRecipients, true, priceId, fiatAmounts, fiatCurrency)
+    return this._sendBch(changeAddress, token, finalRecipients, true, priceId, fiatAmounts, fiatCurrency, utxoSelection)
   }
 
   /**

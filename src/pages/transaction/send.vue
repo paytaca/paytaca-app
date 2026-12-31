@@ -583,6 +583,25 @@ const erc721IdRegexp = /erc721\/(0x[0-9a-f]{40}):(\d+)/i
 const SEND_SUCCESS_PENDING_KEY = 'paytaca-send-success-pending'
 // Maximum age for pending success state (24 hours in milliseconds)
 const SEND_SUCCESS_PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000
+// Cap BCH inputs so wallets with thousands of UTXOs select the largest
+// handful server-side instead of building an unbounded transaction.
+const BCH_SEND_MAX_INPUTS = 400
+const BCH_FEE_RATE = 1.2
+const TX_OVERHEAD_SIZE = 10
+const P2PKH_INPUT_SIZE = 148
+const P2PKH_OUTPUT_SIZE = 34
+const TOKEN_INPUT_SIZE = 192
+const TOKEN_OUTPUT_SIZE = 77
+const TOKEN_OUTPUT_DUST = 1000
+
+function getProjectedSendFee ({ inputCount = 0, outputCount = 0, tokenInputCount = 0, tokenOutputCount = 0 }) {
+  const size = TX_OVERHEAD_SIZE +
+    inputCount * P2PKH_INPUT_SIZE +
+    outputCount * P2PKH_OUTPUT_SIZE +
+    tokenInputCount * TOKEN_INPUT_SIZE +
+    tokenOutputCount * TOKEN_OUTPUT_SIZE
+  return Math.ceil(size * BCH_FEE_RATE)
+}
 
 export default {
   name: 'Send-page',
@@ -2254,9 +2273,33 @@ export default {
           }
 
           const bchBalanceBefore = { balance: vm.asset.balance, spendable: vm.asset.spendable }
+          const isTokenSend = Boolean(token?.tokenId)
+          const tokenChangeOutputs = isTokenSend && !vm.isNFT ? 1 : 0
+          const recipientCount = toSendBchRecipients.length
+          const projectedFee = isTokenSend
+            ? getProjectedSendFee({
+              inputCount: 1,
+              outputCount: 1,
+              tokenInputCount: 1,
+              tokenOutputCount: recipientCount + tokenChangeOutputs
+            })
+            : getProjectedSendFee({
+              inputCount: 1,
+              outputCount: recipientCount + 1
+            })
+          const utxoSelection = {
+            maxInputs: BCH_SEND_MAX_INPUTS,
+            order: 'desc',
+            amount: (isTokenSend
+              ? (recipientCount + tokenChangeOutputs) * TOKEN_OUTPUT_DUST
+              : toSendBchRecipients.reduce((total, recipient) => {
+                return total + Math.round(Number(recipient.amount || 0) * 1e8)
+              }, 0)
+            ) + projectedFee
+          }
           sendPageUtils.withTimeout(
             getWalletByNetwork(vm.wallet, 'bch')
-              .sendBch(0, '', changeAddress, token, undefined, toSendBchRecipients, priceIdToUse, fiatAmounts, fiatCurrency)
+              .sendBch(0, '', changeAddress, token, undefined, toSendBchRecipients, priceIdToUse, fiatAmounts, fiatCurrency, utxoSelection)
           )
             .then(result => vm.submitPromiseResponseHandler(result, vm.walletType))
             .catch(error => vm.handleBroadcastError(error, bchBalanceBefore))
