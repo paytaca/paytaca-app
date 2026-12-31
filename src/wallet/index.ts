@@ -623,6 +623,11 @@ export async function getMnemonicByIndexLegacy (index = 0) {
 
 export async function setPin (mnemonic: string, pin: string) {
   await SecureStoragePlugin.set({ key: `pin-${sha256(mnemonic)}`, value: pin })
+  await SecureStoragePlugin.remove({ key: `pin ${mnemonic}` }).catch(() => {})
+}
+
+export async function removePin (mnemonic: string) {
+  await SecureStoragePlugin.remove({ key: `pin-${sha256(mnemonic)}` })
 }
 
 /**

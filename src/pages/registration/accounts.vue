@@ -773,7 +773,7 @@
 
 <script>
 import { Wallet, storeMnemonic, generateMnemonic, computeWalletHash } from '../../wallet'
-import { getMnemonic, getPin, setPin } from '../../wallet'
+import { getMnemonic, getPin, setPin, removePin } from '../../wallet'
 import { validateMnemonic, wordlists } from 'bip39'
 const EN_WORDLIST = wordlists.EN
 import { recoverNativeWallets, detectRecoverableNativeWallets } from 'src/wallet/mnemonic-migration'
@@ -973,6 +973,10 @@ export default {
     async $route (to) {
       // Reset restore flow state when navigating back to /accounts
       if (to.path === '/accounts' || to.path === '/accounts/') {
+        if (this.recoverySettingsFlow && this.recoveredWalletIndices.length > 0) {
+          this.$router.replace('/accounts/restore/step-3')
+          return
+        }
         this.importSeedPhrase = false
         this.authenticationPhase = 'options'
         this.seedPhraseBackup = null
@@ -2052,11 +2056,54 @@ export default {
       if (!activeMnemonic) throw new Error('Active mnemonic unavailable')
       const pin = await getPin(activeMnemonic)
       if (!pin) throw new Error('Recovered wallet PIN unavailable')
+
+      const targets = []
       for (const index of this.recoveredWalletIndices) {
         const mnemonic = await getMnemonic(index)
         if (!mnemonic) throw new Error(`Mnemonic unavailable for recovered wallet at index ${index}`)
-        await setPin(mnemonic, pin)
+        const previousPin = await getPin(mnemonic).catch(() => null)
+        targets.push({ index, mnemonic, previousPin })
       }
+
+      const updated = []
+      let failure = null
+      for (const target of targets) {
+        try {
+          await setPin(target.mnemonic, pin)
+          updated.push(target)
+        } catch (error) {
+          failure = error
+          break
+        }
+      }
+
+      if (!failure) return
+
+      let rollbackFailures = 0
+      for (const target of updated) {
+        try {
+          if (target.previousPin) {
+            await setPin(target.mnemonic, target.previousPin)
+          } else {
+            await removePin(target.mnemonic)
+          }
+        } catch {
+          rollbackFailures++
+        }
+      }
+
+      const appliedCount = updated.length
+      const totalCount = targets.length
+      console.error('[native-recovery] PIN propagation failed', {
+        appliedCount,
+        totalCount,
+        rollbackFailures,
+        error: failure
+      })
+      if (rollbackFailures > 0) {
+        throw new Error(`PIN propagation failed after updating ${appliedCount} of ${totalCount} wallets with ${rollbackFailures} rollback failures`)
+      }
+      throw failure
     },
     async finishNativeRecoverySettings () {
       if (this.isRedirecting) return
